@@ -10,27 +10,36 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { search } from "../../src/services/youtube";
-import type { SearchResults } from "../../src/services/types";
+import type { SearchResults, Track } from "../../src/services/types";
 import { artistLine } from "../../src/services/types";
-import { Artwork, CollectionTile, EmptyState, Icon, SectionHeader, TrackRow } from "../../src/ui/components";
+import { Artwork, CollectionTile, EmptyState, Icon, IconButton, SectionHeader, TrackRow } from "../../src/ui/components";
 import { BOTTOM_SPACE, openCollection } from "../../src/ui/Shelves";
+import { ProfileButton } from "../../src/ui/ProfileButton";
+import { CATEGORIES } from "../../src/ui/categories";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
 import { colors, radius, space, type } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
+import { usePlaylists } from "../../src/store/playlists";
 import { readJson, writeJson } from "../../src/store/storage";
 
-const HISTORY_KEY = "search.history";
+const HISTORY_KEY = "search.history.v2";
+
+type HistoryItem = { query: string; track?: Track };
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
+  const { addTo } = useLocalSearchParams<{ addTo?: string }>();
+  const target = usePlaylists((s) => (addTo ? s.playlists.find((p) => p.id === addTo) : undefined));
+  const [focused, setFocused] = useState(Boolean(addTo));
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState(false);
-  const [history, setHistory] = useState<string[]>(() => readJson(HISTORY_KEY, []));
-
+  const [history, setHistory] = useState<HistoryItem[]>(() => readJson(HISTORY_KEY, []));
   const latest = useRef(0);
 
   const fetchResults = (value: string) => {
@@ -43,125 +52,188 @@ export default function SearchScreen() {
       .finally(() => id === latest.current && setLoading(false));
   };
 
-  // results while typing (no need to press search)
+  // results while typing
   useEffect(() => {
     const text = query.trim();
-    if (!text) return;
-    if (text === submitted) return;
+    if (!text || text === submitted) return;
     const timer = setTimeout(() => fetchResults(text), 400);
     return () => clearTimeout(timer);
   }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const remember = (value: string) => {
-    const nextHistory = [value, ...history.filter((item) => item !== value)].slice(0, 12);
-    setHistory(nextHistory);
-    writeJson(HISTORY_KEY, nextHistory);
+  const remember = (item: HistoryItem) => {
+    const key = (entry: HistoryItem) => entry.track?.id ?? entry.query;
+    const next = [item, ...history.filter((entry) => key(entry) !== key(item))].slice(0, 15);
+    setHistory(next);
+    writeJson(HISTORY_KEY, next);
   };
 
-  const run = (text: string) => {
-    const value = text.trim();
-    if (!value) return;
+  const cancel = () => {
     Keyboard.dismiss();
-    setQuery(value);
-    remember(value);
-    if (value !== submitted) fetchResults(value);
+    setFocused(false);
+    setQuery("");
+    setSubmitted("");
+    setResults(null);
+    if (addTo) router.back();
   };
 
-  const top = results?.top;
+  const playOrAdd = (track: Track) => {
+    remember({ query: track.title, track });
+    if (target) {
+      usePlaylists.getState().addTracks(target.id, [track]);
+      return;
+    }
+    void usePlayer.getState().playTrack(track);
+  };
+
+  const added = (track: Track) => Boolean(target?.tracks.some((t) => t.id === track.id));
+
+  // the colored browse page
+  if (!focused)
+    return (
+      <ScrollView style={styles.root} contentContainerStyle={{ paddingTop: insets.top + space(2), paddingBottom: BOTTOM_SPACE }}>
+        <View style={styles.header}>
+          <ProfileButton />
+          <Text style={type.largeTitle}>Axtar</Text>
+        </View>
+        <Pressable
+          onPress={() => setFocused(true)}
+          style={styles.fakeField}
+        >
+          <Icon name="search" size={22} color="#121212" />
+          <Text style={styles.fakeText}>Nə dinləmək istəyirsən?</Text>
+        </Pressable>
+        <Text style={[type.title, styles.browseTitle]}>Hamısına bax</Text>
+        <View style={styles.grid}>
+          {CATEGORIES.map((category, i) => (
+            <Pressable
+              key={category.id}
+              onPress={() => router.push(`/category/${category.id}`)}
+              style={({ pressed }) => [styles.category, { backgroundColor: category.color }, pressed && { opacity: 0.8 }]}
+            >
+              <Text style={styles.categoryTitle}>{category.title}</Text>
+              <LinearGradient
+                colors={["rgba(255,255,255,0.35)", "rgba(0,0,0,0.25)"]}
+                style={[styles.categoryArt, { transform: [{ rotate: i % 2 ? "22deg" : "25deg" }] }]}
+              >
+                <Icon name="musical-notes" size={30} color="rgba(255,255,255,0.9)" />
+              </LinearGradient>
+            </Pressable>
+          ))}
+        </View>
+      </ScrollView>
+    );
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + space(3) }]}>
-      <Text style={[type.largeTitle, styles.title]}>Axtar</Text>
-      <View style={styles.field}>
-        <Icon name="search" size={18} color={colors.secondary} />
-        <TextInput
-          value={query}
-          onChangeText={(text) => {
-            setQuery(text);
-            if (!text) {
-              setSubmitted("");
-              setResults(null);
-            }
-          }}
-          onSubmitEditing={() => run(query)}
-          placeholder="Mahnılar, sənətçilər, albomlar"
-          placeholderTextColor={colors.tertiary}
-          returnKeyType="search"
-          autoCorrect={false}
-          style={styles.input}
-        />
-        {query ? (
-          <Pressable
-            hitSlop={10}
-            onPress={() => {
-              setQuery("");
-              setSubmitted("");
-              setResults(null);
+    <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
+      {target ? <Text style={styles.addingTo}>“{target.name}” playlistinə əlavə et</Text> : null}
+      <View style={styles.searchRow}>
+        <View style={styles.field}>
+          <Icon name="search" size={18} color={colors.secondary} />
+          <TextInput
+            autoFocus
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text);
+              if (!text) {
+                setSubmitted("");
+                setResults(null);
+              }
             }}
-          >
-            <Icon name="close-circle" size={18} color={colors.tertiary} />
-          </Pressable>
-        ) : null}
+            onSubmitEditing={() => {
+              const value = query.trim();
+              if (!value) return;
+              remember({ query: value });
+              if (value !== submitted) fetchResults(value);
+            }}
+            placeholder="Nə dinləmək istəyirsən?"
+            placeholderTextColor={colors.tertiary}
+            returnKeyType="search"
+            autoCorrect={false}
+            style={styles.input}
+          />
+          {query ? (
+            <Pressable hitSlop={10} onPress={() => setQuery("")}>
+              <Icon name="close-circle" size={18} color={colors.tertiary} />
+            </Pressable>
+          ) : null}
+        </View>
+        <Pressable onPress={cancel} hitSlop={8}>
+          <Text style={styles.cancel}>Ləğv et</Text>
+        </Pressable>
       </View>
 
       {!submitted ? (
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}>
-          {history.length ? (
-            <>
-              <SectionHeader
-                title="Son axtarışlar"
-                action={
-                  <Pressable
-                    onPress={() => {
-                      setHistory([]);
-                      writeJson(HISTORY_KEY, []);
-                    }}
-                  >
-                    <Text style={styles.clear}>Təmizlə</Text>
-                  </Pressable>
-                }
+        <FlatList
+          data={history}
+          keyboardShouldPersistTaps="handled"
+          keyExtractor={(item) => item.track?.id ?? `q:${item.query}`}
+          ListHeaderComponent={history.length ? <Text style={[type.title, styles.recentTitle]}>Son axtarışlar</Text> : undefined}
+          ListEmptyComponent={<EmptyState icon="musical-notes-outline" title="Nə dinləmək istəyirsən?" body="Mahnı, sənətçi və ya albom adı yaz." />}
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => (item.track ? playOrAdd(item.track) : (setQuery(item.query), fetchResults(item.query)))}
+              style={styles.historyRow}
+            >
+              {item.track ? (
+                <Artwork uri={item.track.artwork} size={52} />
+              ) : (
+                <View style={styles.queryIcon}>
+                  <Icon name="search" size={20} color={colors.secondary} />
+                </View>
+              )}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[type.body, { fontWeight: "600" }]} numberOfLines={1}>
+                  {item.track?.title ?? item.query}
+                </Text>
+                {item.track ? (
+                  <Text style={type.subhead} numberOfLines={1}>
+                    Mahnı • {artistLine(item.track.artists)}
+                  </Text>
+                ) : null}
+              </View>
+              {item.track ? (
+                <IconButton name="add-circle-outline" size={24} color={colors.secondary} onPress={() => usePlayer.getState().addToQueue(item.track!)} label="Add to queue" />
+              ) : null}
+              <IconButton
+                name="close"
+                size={20}
+                color={colors.secondary}
+                onPress={() => {
+                  const next = history.filter((entry) => entry !== item);
+                  setHistory(next);
+                  writeJson(HISTORY_KEY, next);
+                }}
+                label="Remove"
               />
-              {history.map((item) => (
-                <Pressable key={item} onPress={() => run(item)} style={styles.suggestion}>
-                  <Icon name="time-outline" size={16} color={colors.tertiary} />
-                  <Text style={type.body}>{item}</Text>
-                </Pressable>
-              ))}
-            </>
-          ) : (
-            <EmptyState icon="musical-notes-outline" title="Nə dinləmək istəyirsən?" body="Mahnı, sənətçi və ya albom adı yaz." />
+            </Pressable>
           )}
-        </ScrollView>
+        />
       ) : loading && !results ? (
         <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} />
       ) : results ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}>
-          {top ? (
+          {results.top && !target ? (
             <>
               <SectionHeader title="Ən uyğun nəticə" />
               <Pressable
-                onPress={() =>
-                  top.type === "track"
-                    ? void usePlayer.getState().playTrack(top.track)
-                    : openCollection(top.collection)
-                }
+                onPress={() => (results.top!.type === "track" ? playOrAdd(results.top!.track) : openCollection(results.top!.collection))}
                 style={({ pressed }) => [styles.top, pressed && { opacity: 0.8 }]}
               >
                 <Artwork
-                  uri={top.type === "track" ? top.track.artwork : top.collection.artwork}
+                  uri={results.top.type === "track" ? results.top.track.artwork : results.top.collection.artwork}
                   size={92}
-                  round={top.type === "collection" && top.collection.kind === "artist"}
+                  round={results.top.type === "collection" && results.top.collection.kind === "artist"}
                 />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={type.title} numberOfLines={2}>
-                    {top.type === "track" ? top.track.title : top.collection.title}
+                    {results.top.type === "track" ? results.top.track.title : results.top.collection.title}
                   </Text>
                   <Text style={type.subhead} numberOfLines={1}>
-                    {top.type === "track"
-                      ? ["Mahnı", artistLine(top.track.artists)].filter(Boolean).join(" · ")
-                      : top.collection.kind === "artist"
+                    {results.top.type === "track"
+                      ? ["Mahnı", artistLine(results.top.track.artists)].filter(Boolean).join(" · ")
+                      : results.top.collection.kind === "artist"
                         ? "Sənətçi"
-                        : top.collection.subtitle}
+                        : results.top.collection.subtitle}
                   </Text>
                 </View>
               </Pressable>
@@ -169,41 +241,49 @@ export default function SearchScreen() {
           ) : null}
 
           {results.songs.length ? <SectionHeader title="Mahnılar" /> : null}
-          {results.songs.slice(0, 8).map((track) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              onPress={() => {
-                remember(query.trim());
-                void usePlayer.getState().playTrack(track);
-              }}
-              onMore={() => openTrackMenu(track)}
-            />
-          ))}
-
-          {(
-            [
-              ["Sənətçilər", results.artists],
-              ["Albomlar", results.albums],
-              ["Playlistlər", results.playlists],
-            ] as const
-          ).map(([title, cards]) =>
-            cards.length ? (
-              <View key={title}>
-                <SectionHeader title={title} />
-                <FlatList
-                  horizontal
-                  data={cards}
-                  keyExtractor={(card) => card.id}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ paddingHorizontal: space(4), gap: space(3) }}
-                  renderItem={({ item }) => (
-                    <CollectionTile card={item} width={140} onPress={() => openCollection(item)} />
-                  )}
+          {results.songs.slice(0, target ? 20 : 8).map((track) =>
+            target ? (
+              <View key={track.id} style={styles.addRow}>
+                <View style={{ flex: 1 }}>
+                  <TrackRow track={track} onPress={() => playOrAdd(track)} />
+                </View>
+                <IconButton
+                  name={added(track) ? "checkmark-circle" : "add-circle-outline"}
+                  size={26}
+                  color={added(track) ? colors.success : colors.text}
+                  onPress={() => playOrAdd(track)}
+                  style={{ marginRight: space(3) }}
+                  label="Add"
                 />
               </View>
-            ) : null,
+            ) : (
+              <TrackRow key={track.id} track={track} onPress={() => playOrAdd(track)} onMore={() => openTrackMenu(track)} />
+            ),
           )}
+
+          {!target
+            ? (
+                [
+                  ["Sənətçilər", results.artists],
+                  ["Albomlar", results.albums],
+                  ["Playlistlər", results.playlists],
+                ] as const
+              ).map(([title, cards]) =>
+                cards.length ? (
+                  <View key={title}>
+                    <SectionHeader title={title} />
+                    <FlatList
+                      horizontal
+                      data={cards}
+                      keyExtractor={(card) => card.id}
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ paddingHorizontal: space(4), gap: space(3) }}
+                      renderItem={({ item }) => <CollectionTile card={item} width={140} onPress={() => openCollection(item)} />}
+                    />
+                  </View>
+                ) : null,
+              )
+            : null}
         </ScrollView>
       ) : (
         <EmptyState icon="alert-circle-outline" title="Axtarış alınmadı" body="İnterneti yoxla və yenidən cəhd et." />
@@ -214,33 +294,50 @@ export default function SearchScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  title: { paddingHorizontal: space(4), marginBottom: space(3) },
-  field: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space(2),
-    marginHorizontal: space(4),
-    paddingHorizontal: space(3),
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.elevated,
-  },
-  input: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: 0 },
-  suggestion: {
+  header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
+  fakeField: {
     flexDirection: "row",
     alignItems: "center",
     gap: space(3),
-    paddingHorizontal: space(4),
-    paddingVertical: space(3),
+    marginHorizontal: space(4),
+    marginTop: space(4),
+    height: 48,
+    borderRadius: radius.sm + 2,
+    paddingHorizontal: space(3.5),
+    backgroundColor: "#FFFFFF",
   },
-  clear: { color: colors.accent, fontSize: 14, fontWeight: "600" },
-  top: {
+  fakeText: { color: "#121212", fontSize: 16, fontWeight: "700" },
+  browseTitle: { paddingHorizontal: space(4), marginTop: space(7), marginBottom: space(3) },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
+  category: { width: "47.8%", height: 100, borderRadius: radius.sm + 2, overflow: "hidden", padding: space(3) },
+  categoryTitle: { color: "#fff", fontSize: 17, fontWeight: "800", maxWidth: "75%" },
+  categoryArt: {
+    position: "absolute",
+    right: -14,
+    bottom: -8,
+    width: 70,
+    height: 70,
+    borderRadius: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addingTo: { color: colors.accent, fontSize: 13, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
+  field: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: space(4),
-    marginHorizontal: space(4),
-    padding: space(4),
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
+    gap: space(2),
+    paddingHorizontal: space(3),
+    height: 42,
+    borderRadius: radius.pill,
+    backgroundColor: colors.elevated,
   },
+  input: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: 0 },
+  cancel: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  recentTitle: { paddingHorizontal: space(4), marginTop: space(5), marginBottom: space(2) },
+  historyRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
+  queryIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
+  top: { flexDirection: "row", alignItems: "center", gap: space(4), marginHorizontal: space(4), padding: space(4), borderRadius: radius.lg, backgroundColor: colors.surface },
+  addRow: { flexDirection: "row", alignItems: "center" },
 });

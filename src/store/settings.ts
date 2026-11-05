@@ -13,6 +13,8 @@ export interface Settings {
   keepEffects: boolean;
   /** seconds songs blend into each other (0 = straight cut) */
   crossfade: number;
+  /** shown on the profile button and in the menu */
+  displayName: string;
 }
 
 const DEFAULTS: Settings = {
@@ -21,6 +23,7 @@ const DEFAULTS: Settings = {
   ambientMotion: true,
   keepEffects: true,
   crossfade: 6,
+  displayName: "Elcan",
 };
 
 const KEY = "settings.v1";

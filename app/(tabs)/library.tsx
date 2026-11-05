@@ -1,80 +1,163 @@
-import { useMemo, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { useMemo, useState, type ReactNode } from "react";
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Track } from "../../src/services/types";
-import { Chip, EmptyState, Icon, TrackRow } from "../../src/ui/components";
+import { LinearGradient } from "expo-linear-gradient";
+import { Icon, IconButton } from "../../src/ui/components";
+import { LikedCover, PlaylistCover } from "../../src/ui/PlaylistCover";
+import { MixCover } from "../../src/ui/HomeTiles";
+import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
-import { openTrackMenu } from "../../src/ui/TrackMenu";
 import { colors, radius, space, type } from "../../src/ui/theme";
 import { useLibrary } from "../../src/store/library";
-import { usePlayer } from "../../src/store/player";
+import { useMixes } from "../../src/store/mixes";
+import { usePlaylists } from "../../src/store/playlists";
+import { readJson, writeJson } from "../../src/store/storage";
 
-type Tab = "liked" | "downloads" | "recent";
+type Filter = "all" | "playlists" | "mixes";
 
-const formatBytes = (bytes: number) =>
-  bytes > 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
+interface Entry {
+  key: string;
+  title: string;
+  subtitle: string;
+  cover: (size: number) => ReactNode;
+  open: () => void;
+  pinned?: boolean;
+}
 
+const VIEW_KEY = "library.view";
+
+function DownloadsCover({ size }: { size: number }) {
+  return (
+    <LinearGradient colors={["#047857", "#064E3B"]} style={[styles.square, { width: size, height: size }]}>
+      <Icon name="arrow-down-circle" size={size * 0.42} />
+    </LinearGradient>
+  );
+}
+
+// spotify's "your library": liked songs and downloads pinned on top, then your
+// playlists and mixes, as a list or a grid
 export default function LibraryScreen() {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<Tab>("liked");
-  const liked = useLibrary((s) => s.liked);
-  const downloads = useLibrary((s) => s.downloads);
-  const recent = useLibrary((s) => s.recent);
+  const { width } = useWindowDimensions();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [grid, setGrid] = useState<boolean>(() => readJson(VIEW_KEY, false));
+  const liked = useLibrary((s) => s.liked.length);
+  const downloads = useLibrary((s) => Object.keys(s.downloads).length);
+  const playlists = usePlaylists((s) => s.playlists);
+  const mixes = useMixes((s) => s.mixes);
 
-  const downloaded = useMemo(
-    () => Object.values(downloads).sort((a, b) => b.savedAt - a.savedAt),
-    [downloads],
-  );
-  const tracks: Track[] =
-    tab === "liked" ? liked : tab === "downloads" ? downloaded.map((d) => d.track) : recent;
-  const bytes = downloaded.reduce((sum, d) => sum + d.bytes, 0);
+  const entries = useMemo<Entry[]>(() => {
+    const pinned: Entry[] = [
+      {
+        key: "liked",
+        title: "Bəyənilən mahnılar",
+        subtitle: `Playlist · ${liked} mahnı`,
+        cover: (size) => <LikedCover size={size} />,
+        open: () => router.push("/list/liked"),
+        pinned: true,
+      },
+      {
+        key: "downloads",
+        title: "Yükləmələr",
+        subtitle: `Telefonda · ${downloads} mahnı`,
+        cover: (size) => <DownloadsCover size={size} />,
+        open: () => router.push("/list/downloads"),
+        pinned: true,
+      },
+    ];
+    const own: Entry[] = [...playlists]
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map((playlist) => ({
+        key: playlist.id,
+        title: playlist.name,
+        subtitle: `Playlist · ${playlist.tracks.length} mahnı`,
+        cover: (size) => <PlaylistCover playlist={playlist} size={size} />,
+        open: () => router.push(`/playlist/${playlist.id}`),
+      }));
+    const made: Entry[] = mixes.map((mix) => ({
+      key: mix.id,
+      title: mix.title,
+      subtitle: `Miks · ${mix.subtitle}`,
+      cover: (size) => <MixCover mix={mix} size={size} />,
+      open: () => router.push(`/mix/${mix.id}`),
+    }));
+    if (filter === "playlists") return [...pinned.slice(0, 1), ...own];
+    if (filter === "mixes") return made;
+    return [...pinned, ...own, ...made];
+  }, [filter, liked, downloads, playlists, mixes]);
 
-  const play = (index: number, shuffle = false) => {
-    if (!tracks.length) return;
-    usePlayer.getState().setShuffle(shuffle);
-    void usePlayer.getState().playTracks(tracks, index, { radio: tab !== "downloads" });
-  };
+  const tile = (width - space(4) * 2 - space(3) * 2) / 3;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + space(3) }]}>
-      <Text style={[type.largeTitle, styles.title]}>Kitabxana</Text>
-      <View style={styles.tabs}>
-        <Chip label={`Bəyənilənlər${liked.length ? ` · ${liked.length}` : ""}`} active={tab === "liked"} onPress={() => setTab("liked")} />
-        <Chip label={`Yükləmələr${downloaded.length ? ` · ${downloaded.length}` : ""}`} active={tab === "downloads"} onPress={() => setTab("downloads")} />
-        <Chip label="Son" active={tab === "recent"} onPress={() => setTab("recent")} />
+    <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
+      <View style={styles.header}>
+        <ProfileButton />
+        <Text style={[type.largeTitle, { flex: 1 }]}>Kitabxana</Text>
+        <IconButton name="add" size={28} onPress={() => router.push("/create")} label="Create" />
       </View>
-
+      <View style={styles.filters}>
+        {(
+          [
+            ["all", "Hamısı"],
+            ["playlists", "Playlistlər"],
+            ["mixes", "Mikslər"],
+          ] as const
+        ).map(([id, label]) => (
+          <Pressable key={id} onPress={() => setFilter(id)} style={[styles.filter, filter === id && styles.filterOn]}>
+            <Text style={[styles.filterText, filter === id && { color: colors.bg }]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.sortRow}>
+        <Icon name="swap-vertical" size={16} color={colors.secondary} />
+        <Text style={styles.sortText}>Son dəyişənlər</Text>
+        <View style={{ flex: 1 }} />
+        <IconButton
+          name={grid ? "list-outline" : "grid-outline"}
+          size={20}
+          onPress={() => {
+            writeJson(VIEW_KEY, !grid);
+            setGrid(!grid);
+          }}
+          label="View"
+        />
+      </View>
       <FlatList
-        data={tracks}
-        keyExtractor={(track) => track.id}
-        contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}
-        ListHeaderComponent={
-          tracks.length ? (
-            <View style={styles.actions}>
-              <Pressable onPress={() => play(0)} style={[styles.action, { backgroundColor: colors.accent }]}>
-                <Icon name="play" size={18} color={colors.bg} />
-                <Text style={[styles.actionText, { color: colors.bg }]}>Çal</Text>
-              </Pressable>
-              <Pressable onPress={() => play(Math.floor(Math.random() * tracks.length), true)} style={styles.action}>
-                <Icon name="shuffle" size={18} color={colors.text} />
-                <Text style={styles.actionText}>Qarışdır</Text>
-              </Pressable>
-              {tab === "downloads" ? <Text style={styles.size}>{formatBytes(bytes)} · telefonda</Text> : null}
-            </View>
-          ) : undefined
-        }
-        ListEmptyComponent={
-          tab === "liked" ? (
-            <EmptyState icon="heart-outline" title="Hələ bəyəndiyin mahnı yoxdur" body="Pleyerdəki ürəyə toxun, mahnı burada görünəcək." />
-          ) : tab === "downloads" ? (
-            <EmptyState icon="arrow-down-circle-outline" title="Yüklənmiş mahnı yoxdur" body="Mahnının menyusunda “Yüklə” seç — internetsiz də çalacaq." />
+        key={grid ? "grid" : "list"}
+        data={entries}
+        numColumns={grid ? 3 : 1}
+        keyExtractor={(entry) => entry.key}
+        columnWrapperStyle={grid ? { gap: space(3), paddingHorizontal: space(4) } : undefined}
+        contentContainerStyle={{ paddingBottom: BOTTOM_SPACE, gap: grid ? space(4) : 0 }}
+        renderItem={({ item }) =>
+          grid ? (
+            <Pressable onPress={item.open} style={({ pressed }) => [{ width: tile, opacity: pressed ? 0.7 : 1 }]}>
+              {item.cover(tile)}
+              <Text style={styles.gridTitle} numberOfLines={1}>
+                {item.title}
+              </Text>
+              <Text style={styles.gridSubtitle} numberOfLines={1}>
+                {item.subtitle}
+              </Text>
+            </Pressable>
           ) : (
-            <EmptyState icon="time-outline" title="Hələ heç nə dinləməmisən" />
+            <Pressable onPress={item.open} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}>
+              {item.cover(64)}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[type.body, { fontWeight: "600" }]} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                <View style={styles.subRow}>
+                  {item.pinned ? <Icon name="checkmark-circle" size={13} color={colors.success} /> : null}
+                  <Text style={type.subhead} numberOfLines={1}>
+                    {item.subtitle}
+                  </Text>
+                </View>
+              </View>
+            </Pressable>
           )
         }
-        renderItem={({ item, index }) => (
-          <TrackRow track={item} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
-        )}
       />
     </View>
   );
@@ -82,18 +165,16 @@ export default function LibraryScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  title: { paddingHorizontal: space(4), marginBottom: space(3) },
-  tabs: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginBottom: space(2) },
-  actions: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(4), paddingVertical: space(3) },
-  action: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space(1.5),
-    paddingHorizontal: space(4),
-    height: 38,
-    borderRadius: radius.pill,
-    backgroundColor: colors.elevated,
-  },
-  actionText: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  size: { marginLeft: "auto", color: colors.tertiary, fontSize: 13 },
+  header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
+  filters: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginTop: space(4) },
+  filter: { height: 34, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, justifyContent: "center" },
+  filterOn: { backgroundColor: colors.accent },
+  filterText: { color: colors.text, fontWeight: "600", fontSize: 14 },
+  sortRow: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2) },
+  sortText: { color: colors.text, fontSize: 14, fontWeight: "600" },
+  row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
+  subRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  square: { borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  gridTitle: { color: colors.text, fontSize: 13, fontWeight: "600", marginTop: space(2) },
+  gridSubtitle: { color: colors.secondary, fontSize: 12 },
 });

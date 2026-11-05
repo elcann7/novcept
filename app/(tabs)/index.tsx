@@ -9,6 +9,7 @@ import { BOTTOM_SPACE, ShelfRow } from "../../src/ui/Shelves";
 import { AmbientBackground } from "../../src/ui/AmbientBackground";
 import { MixTile, QuickGrid } from "../../src/ui/HomeTiles";
 import { EmptyState, IconButton, SectionHeader } from "../../src/ui/components";
+import { ProfileButton } from "../../src/ui/ProfileButton";
 import { colors, space, type } from "../../src/ui/theme";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
@@ -77,7 +78,10 @@ export default function HomeScreen() {
         }
       >
         <View style={styles.header}>
-          <View>
+          <View style={{ marginBottom: 4 }}>
+            <ProfileButton size={36} />
+          </View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.overline}>{greeting()}</Text>
             <Text style={type.largeTitle}>Dinlə</Text>
           </View>
@@ -131,7 +135,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 520 },
-  header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: space(4) },
+  header: { flexDirection: "row", alignItems: "flex-end", gap: space(3), paddingHorizontal: space(4) },
   overline: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   gear: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 20, width: 40, height: 40, marginBottom: 4 },
   row: { paddingHorizontal: space(4), gap: space(3) },

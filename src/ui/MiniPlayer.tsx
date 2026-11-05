@@ -12,7 +12,8 @@ const SWIPE = 70;
 
 // spotify-style floating player above the tab bar, tinted by the artwork itself
 // (a heavily blurred copy of the cover sits behind it)
-export function MiniPlayer() {
+export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory" }) {
+  const accessory = variant === "accessory";
   const track = usePlayer((state) => state.queue[state.index]);
   const playing = usePlayer((state) => state.playing);
   const loading = usePlayer((state) => state.loading);
@@ -37,10 +38,19 @@ export function MiniPlayer() {
   if (!track) return null;
 
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
-      <Pressable onPress={() => router.push("/player")} style={styles.card} {...pan.panHandlers}>
-        <Image source={{ uri: track.artwork }} style={styles.tint} blurRadius={40} contentFit="cover" />
-        <View style={styles.shade} />
+    <View style={accessory ? styles.accessoryWrap : styles.wrap} pointerEvents="box-none">
+      <Pressable
+        onPress={() => router.push("/player")}
+        style={accessory ? styles.accessory : styles.card}
+        {...pan.panHandlers}
+      >
+        {/* on the tab bar accessory the system draws the glass behind us */}
+        {accessory ? null : (
+          <>
+            <Image source={{ uri: track.artwork }} style={styles.tint} blurRadius={40} contentFit="cover" />
+            <View style={styles.shade} />
+          </>
+        )}
         <Animated.View style={[styles.content, { transform: [{ translateX: shift }] }]}>
           <Artwork uri={track.artwork} size={40} />
           <View style={styles.text}>
@@ -64,7 +74,7 @@ export function MiniPlayer() {
           onPress={() => usePlayer.getState().toggle()}
           label={playing ? "Pause" : "Play"}
         />
-        <View style={styles.progressTrack}>
+        <View style={[styles.progressTrack, accessory && { left: space(4), right: space(4) }]}>
           <View style={[styles.progress, { width: `${Math.min(100, progress * 100)}%` }]} />
         </View>
       </Pressable>
@@ -74,6 +84,8 @@ export function MiniPlayer() {
 
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: space(2), paddingBottom: space(1.5) },
+  accessoryWrap: { flex: 1 },
+  accessory: { flex: 1, flexDirection: "row", alignItems: "center", paddingLeft: space(3), paddingRight: space(1.5) },
   card: {
     height: 58,
     borderRadius: radius.md,
