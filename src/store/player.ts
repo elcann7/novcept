@@ -22,6 +22,9 @@ export interface Effects {
   /** 0 ... 100 */
   reverb: number;
   reverbPreset: number;
+  eqOn: boolean;
+  /** dB per band, EQ_BANDS */
+  eq: number[];
 }
 
 export const NORMAL_EFFECTS: Effects = {
@@ -30,23 +33,24 @@ export const NORMAL_EFFECTS: Effects = {
   semitones: 0,
   reverb: 0,
   reverbPreset: ReverbPreset.largeHall,
+  eqOn: false,
+  eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
 };
 
-export const EFFECT_PRESETS: { id: string; label: string; effects: Effects }[] = [
-  { id: "normal", label: "Normal", effects: NORMAL_EFFECTS },
-  {
-    id: "slowed-reverb",
-    label: "Slowed + Reverb",
-    effects: { ...NORMAL_EFFECTS, rate: 0.85, reverb: 38, reverbPreset: ReverbPreset.largeHall2 },
-  },
-  { id: "slowed", label: "Slowed", effects: { ...NORMAL_EFFECTS, rate: 0.85 } },
-  { id: "nightcore", label: "Nightcore", effects: { ...NORMAL_EFFECTS, rate: 1.25 } },
-  {
-    id: "concert",
-    label: "Konsert",
-    effects: { ...NORMAL_EFFECTS, reverb: 45, reverbPreset: ReverbPreset.cathedral },
-  },
+// sound shapes for the 10 bands (32 Hz ... 16 kHz)
+export const EQ_PRESETS: { id: string; label: string; gains: number[] }[] = [
+  { id: "flat", label: "Düz", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: "hifi", label: "Hi-Fi", gains: [3, 2, 1, 0, -1, 0, 1, 2, 3, 3] },
+  { id: "clarity", label: "Aydınlıq", gains: [-1, -1, 0, 0, 1, 2, 3, 3, 2, 1] },
+  { id: "warmth", label: "İstilik", gains: [3, 3, 2, 1, 0, -1, -1, -1, -2, -2] },
+  { id: "bass", label: "Bas", gains: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
+  { id: "vocal", label: "Vokal", gains: [-2, -2, -1, 0, 2, 3, 3, 2, 0, -1] },
+  { id: "spacious", label: "Geniş", gains: [2, 1, 0, -1, -1, 0, 1, 2, 3, 4] },
+  { id: "headphones", label: "Qulaqlıq", gains: [2, 2, 1, 0, 0, 0, 1, 1, 2, 2] },
+  { id: "night", label: "Gecə", gains: [-3, -2, -1, 0, 1, 1, 0, -1, -2, -3] },
+  { id: "punch", label: "Zərbə", gains: [4, 4, 2, 0, -1, 0, 1, 2, 1, 0] },
 ];
+
 
 interface PlayerState {
   queue: Track[];
@@ -108,6 +112,7 @@ function applyEffects(effects: Effects) {
   const cents = effects.linked ? 1200 * Math.log2(effects.rate) : effects.semitones * 100;
   void EchoAudio.setPitch(cents);
   void EchoAudio.setReverb(effects.reverb, effects.reverbPreset);
+  void EchoAudio.setEqualizer(effects.eqOn, effects.eq);
 }
 
 const unique = (tracks: Track[], exclude: Set<string>) => {

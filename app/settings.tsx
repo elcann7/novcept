@@ -129,13 +129,6 @@ export default function SettingsScreen() {
 
         <Group title="Sözlər">
           <Row
-            icon="mic"
-            tint="#F59E0B"
-            title="Söz-söz irəliləsin"
-            detail="Oxunan sözlər karaoke kimi işıqlanır"
-            right={<Toggle value={settings.wordByWord} onChange={(wordByWord) => settings.set({ wordByWord })} />}
-          />
-          <Row
             icon="text"
             tint="#F59E0B"
             title="Yazı ölçüsü"

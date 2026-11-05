@@ -1,0 +1,104 @@
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Artwork, Icon, type IconName } from "../src/ui/components";
+import { useTrackMenu } from "../src/ui/TrackMenu";
+import { colors, space, type } from "../src/ui/theme";
+import { artistLine } from "../src/services/types";
+import { useLibrary } from "../src/store/library";
+import { usePlayer } from "../src/store/player";
+
+function Action({ icon, label, onPress, tint }: { icon: IconName; label: string; onPress: () => void; tint?: string }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.action, pressed && { backgroundColor: "rgba(255,255,255,0.06)" }]}>
+      <Icon name={icon} size={21} color={tint ?? colors.text} />
+      <Text style={[type.body, styles.label, tint ? { color: tint } : null]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** close every sheet / modal, then open a page on the main stack */
+function goTo(path: string) {
+  if (router.canDismiss()) router.dismissAll();
+  setTimeout(() => router.push(path as never), 30);
+}
+
+export default function TrackMenuScreen() {
+  const track = useTrackMenu((state) => state.track);
+  const insets = useSafeAreaInsets();
+  const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
+  const saved = useLibrary((s) => (track ? Boolean(s.downloads[track.id]) : false));
+  const busy = useLibrary((s) => (track ? Boolean(s.downloading[track.id]) : false));
+  if (!track) return null;
+
+  const close = () => router.back();
+  const run = (action: () => void) => () => {
+    close();
+    action();
+  };
+
+  return (
+    <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: insets.bottom + space(4) }}>
+      <View style={styles.header}>
+        <Artwork uri={track.artwork} size={54} />
+        <View style={{ flex: 1 }}>
+          <Text style={type.headline} numberOfLines={1}>
+            {track.title}
+          </Text>
+          <Text style={type.subhead} numberOfLines={1}>
+            {[artistLine(track.artists), track.album?.name].filter(Boolean).join(" • ")}
+          </Text>
+        </View>
+      </View>
+      <Action
+        icon={liked ? "heart" : "heart-outline"}
+        label={liked ? "Bəyənilənlərdən çıxar" : "Bəyən"}
+        tint={liked ? colors.accent : undefined}
+        onPress={() => useLibrary.getState().toggleLike(track)}
+      />
+      <Action icon="add-circle-outline" label="Playlistə əlavə et" onPress={() => router.push("/add-to-playlist")} />
+      <Action
+        icon={saved ? "trash-outline" : "arrow-down-circle-outline"}
+        label={busy ? "Yüklənir…" : saved ? "Yükləməni sil" : "Yüklə"}
+        onPress={run(() =>
+          saved ? useLibrary.getState().removeDownload(track.id) : void useLibrary.getState().download(track),
+        )}
+      />
+      <Action icon="play-forward" label="Növbəti çal" onPress={run(() => usePlayer.getState().playNext(track))} />
+      <Action icon="list" label="Növbəyə əlavə et" onPress={run(() => usePlayer.getState().addToQueue(track))} />
+      <Action icon="radio" label="Radioya keç" onPress={run(() => void usePlayer.getState().playTrack(track))} />
+      <Action
+        icon="share-outline"
+        label="Paylaş"
+        onPress={() =>
+          void Share.share({
+            message: `${track.title} — ${artistLine(track.artists)}\nhttps://music.youtube.com/watch?v=${track.id}`,
+          })
+        }
+      />
+      {track.artists[0]?.id ? (
+        <Action icon="person-outline" label="Sənətçiyə keç" onPress={() => goTo(`/collection/artist/${track.artists[0].id}`)} />
+      ) : null}
+      {track.album?.id ? (
+        <Action icon="disc-outline" label="Alboma keç" onPress={() => goTo(`/collection/album/${track.album!.id}`)} />
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space(3),
+    paddingHorizontal: space(5),
+    paddingTop: space(6),
+    paddingBottom: space(4),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.line,
+    marginBottom: space(1),
+  },
+  action: { flexDirection: "row", alignItems: "center", gap: space(4), paddingHorizontal: space(5), paddingVertical: space(3.5) },
+  label: { fontWeight: "500" },
+});

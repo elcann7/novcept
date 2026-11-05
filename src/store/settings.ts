@@ -6,8 +6,6 @@ export type LyricsSize = "small" | "medium" | "large";
 export interface Settings {
   /** keep playing songs in the same taste when a queue ends */
   radio: boolean;
-  /** karaoke: light up the words as they are sung */
-  wordByWord: boolean;
   lyricsSize: LyricsSize;
   /** the moving color backdrop (off = still, saves battery) */
   ambientMotion: boolean;
@@ -17,7 +15,6 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   radio: true,
-  wordByWord: true,
   lyricsSize: "medium",
   ambientMotion: true,
   keepEffects: true,

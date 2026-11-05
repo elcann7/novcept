@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, IconButton } from "../src/ui/components";
 import { Slider } from "../src/ui/Slider";
 import { LyricsView } from "../src/ui/player/LyricsView";
-import { EffectsSheet } from "../src/ui/player/EffectsSheet";
 import { openTrackMenu } from "../src/ui/TrackMenu";
 import { colors, formatTime, space } from "../src/ui/theme";
 import { artistLine } from "../src/services/types";
@@ -140,7 +139,8 @@ export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [mode, setMode] = useState<View_>("art");
-  const [effectsOpen, setEffectsOpen] = useState(false);
+  const saved = useLibrary((s) => (track ? Boolean(s.downloads[track.id]) : false));
+  const busy = useLibrary((s) => (track ? Boolean(s.downloading[track.id]) : false));
   const scale = useRef(new Animated.Value(1)).current;
 
   // apple music: the cover settles back a little while paused
@@ -243,12 +243,22 @@ export default function PlayerScreen() {
             onPress={() => setMode(mode === "lyrics" ? "art" : "lyrics")}
             label="Lyrics"
           />
-          <Pressable onPress={() => setEffectsOpen(true)} style={[styles.fxButton, effectsOn && styles.fxOn]}>
+          <IconButton
+            name={saved ? "checkmark-circle" : "arrow-down-circle-outline"}
+            size={22}
+            color={saved ? colors.success : busy ? colors.secondary : "rgba(255,255,255,0.8)"}
+            onPress={() => {
+              if (saved) useLibrary.getState().removeDownload(track.id);
+              else void useLibrary.getState().download(track);
+            }}
+            label={saved ? "Downloaded" : "Download"}
+          />
+          <Pressable onPress={() => router.push("/effects")} style={[styles.fxButton, effectsOn && styles.fxOn]}>
             <IconButton
               name="color-wand-outline"
               size={18}
               color={effectsOn ? colors.bg : "rgba(255,255,255,0.85)"}
-              onPress={() => setEffectsOpen(true)}
+              onPress={() => router.push("/effects")}
             />
             <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
               {effectsOn ? (effects.reverb > 0 ? `x${effects.rate.toFixed(2)} · yankı` : `x${effects.rate.toFixed(2)}`) : "Effektlər"}
@@ -264,7 +274,6 @@ export default function PlayerScreen() {
         </View>
       </View>
 
-      <EffectsSheet visible={effectsOpen} onClose={() => setEffectsOpen(false)} />
     </View>
   );
 }

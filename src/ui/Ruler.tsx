@@ -11,6 +11,7 @@ export function Ruler({
   min,
   max,
   step,
+  dragStep,
   neutral,
   format,
   onChange,
@@ -19,7 +20,10 @@ export function Ruler({
   value: number;
   min: number;
   max: number;
+  /** − / + buttons */
   step: number;
+  /** finger on the ruler (finer than the buttons) */
+  dragStep?: number;
   neutral?: number;
   format: (value: number) => string;
   onChange: (value: number) => void;
@@ -28,18 +32,18 @@ export function Ruler({
   const [width, setWidth] = useState(0);
   const widthRef = useRef(0);
   const startX = useRef(0);
-  const live = useRef({ min, max, step, onChange });
-  live.current = { min, max, step, onChange };
+  const live = useRef({ min, max, step, dragStep: dragStep ?? step, onChange });
+  live.current = { min, max, step, dragStep: dragStep ?? step, onChange };
 
-  const snap = (raw: number) => {
-    const { min: lo, max: hi, step: s } = live.current;
+  const snap = (raw: number, s = live.current.step) => {
+    const { min: lo, max: hi } = live.current;
     const snapped = Math.round(raw / s) * s;
     return Math.max(lo, Math.min(hi, Number(snapped.toFixed(4))));
   };
   const valueAt = (x: number) => {
     const { min: lo, max: hi } = live.current;
     const ratio = widthRef.current ? Math.max(0, Math.min(1, x / widthRef.current)) : 0;
-    return snap(lo + ratio * (hi - lo));
+    return snap(lo + ratio * (hi - lo), live.current.dragStep);
   };
 
   const pan = useRef(

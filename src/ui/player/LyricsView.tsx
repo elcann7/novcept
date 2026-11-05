@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -9,10 +9,11 @@ import {
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from "react-native";
-import { lyricsFor, activeLine, type LyricLine, type Lyrics } from "../../services/lyrics";
+import { lyricsFor, activeLine, type Lyrics } from "../../services/lyrics";
 import type { Track } from "../../services/types";
 import { usePlayer } from "../../store/player";
 import { useSettings, type LyricsSize } from "../../store/settings";
+import { readJson, writeJson } from "../../store/storage";
 import { colors, space } from "../theme";
 
 const FONT: Record<LyricsSize, { size: number; line: number }> = {
@@ -24,7 +25,11 @@ const FONT: Record<LyricsSize, { size: number; line: number }> = {
 const LEAD_MS = 200;
 
 export function useLyrics(track: Track | null) {
-  const [state, setState] = useState<{ id: string | null; lyrics: Lyrics | null; loading: boolean }>({
+  const [state, setState] = useState<{
+    id: string | null;
+    lyrics: Lyrics | null;
+    loading: boolean;
+  }>({
     id: null,
     lyrics: null,
     loading: false,
@@ -40,93 +45,70 @@ export function useLyrics(track: Track | null) {
       alive = false;
     };
   }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  return state.id === track?.id ? state : { id: null, lyrics: null, loading: true };
+  return state.id === track?.id
+    ? state
+    : { id: null, lyrics: null, loading: true };
 }
 
-/**
- * the player reports its position four times a second; between reports the
- * position is extrapolated at the playback rate so the words move smoothly
- */
-function useSmoothPositionMs(active: boolean): number {
-  const [now, setNow] = useState(0);
-  const anchor = useRef({ position: usePlayer.getState().position, at: Date.now() });
-  useEffect(
-    () =>
-      usePlayer.subscribe((state, prev) => {
-        if (state.position !== prev.position) anchor.current = { position: state.position, at: Date.now() };
-      }),
-    [],
-  );
-  useEffect(() => {
-    if (!active) return;
-    let frame = 0;
-    let last = 0;
-    const tick = (time: number) => {
-      if (time - last > 33) {
-        last = time;
-        const { playing, effects } = usePlayer.getState();
-        const { position, at } = anchor.current;
-        setNow((position + (playing ? ((Date.now() - at) / 1000) * effects.rate : 0)) * 1000);
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [active]);
-  return now;
+// per-song timing fix, in ms: positive shows the lines later, negative earlier
+const OFFSETS_KEY = "lyrics.offsets";
+const offsets = readJson<Record<string, number>>(OFFSETS_KEY, {});
+
+function useOffset(trackId: string): [number, (ms: number) => void] {
+  const [value, setValue] = useState(offsets[trackId] ?? 0);
+  useEffect(() => setValue(offsets[trackId] ?? 0), [trackId]);
+  const update = (ms: number) => {
+    const next = Math.max(-10000, Math.min(10000, Math.round(ms / 100) * 100));
+    if (next === 0) delete offsets[trackId];
+    else offsets[trackId] = next;
+    writeJson(OFFSETS_KEY, offsets);
+    setValue(next);
+  };
+  return [value, update];
 }
 
-/** how long a line is actually sung: lrc only marks starts, gaps can be long */
-function sungDuration(line: LyricLine, next?: LyricLine): number {
-  const gap = next ? next.timeMs - line.timeMs : 4000;
-  const guess = Math.max(1200, line.text.length * 75);
-  return Math.max(400, Math.min(gap - 150, guess));
-}
-
-// the line being sung, lit word by word (karaoke)
-const ActiveLine = memo(function ActiveLine({
-  line,
-  next,
-  font,
-  wordByWord,
+function OffsetBar({
+  value,
+  onChange,
 }: {
-  line: LyricLine;
-  next?: LyricLine;
-  font: { size: number; line: number };
-  wordByWord: boolean;
+  value: number;
+  onChange: (ms: number) => void;
 }) {
-  const position = useSmoothPositionMs(wordByWord);
-  const words = useMemo(() => line.text.split(/(\s+)/).filter(Boolean), [line.text]);
-  const total = words.reduce((sum, word) => sum + (word.trim() ? word.length : 0), 0) || 1;
-  const progress = wordByWord
-    ? Math.max(0, Math.min(1, (position + LEAD_MS - line.timeMs) / sungDuration(line, next)))
-    : 1;
-
-  let done = 0;
-  return (
-    <Text style={[styles.line, { fontSize: font.size, lineHeight: font.line }]}>
-      {words.map((word, i) => {
-        if (!word.trim()) return word;
-        const start = done / total;
-        done += word.length;
-        const end = done / total;
-        const lit = progress >= end ? 1 : progress <= start ? 0 : (progress - start) / (end - start);
-        return (
-          <Text key={i} style={{ color: `rgba(255,255,255,${0.38 + 0.62 * lit})` }}>
-            {word}
-          </Text>
-        );
-      })}
-    </Text>
+  const step = (delta: number, label: string) => (
+    <Pressable
+      onPress={() => onChange(value + delta)}
+      style={styles.offsetButton}
+      hitSlop={4}
+    >
+      <Text style={styles.offsetText}>{label}</Text>
+    </Pressable>
   );
-});
+  return (
+    <View style={styles.offsetBar}>
+      {step(-500, "−0.5")}
+      {step(-100, "−0.1")}
+      <Pressable
+        onPress={() => onChange(0)}
+        style={[styles.offsetValue, value !== 0 && styles.offsetActive]}
+      >
+        <Text style={[styles.offsetText, value !== 0 && { color: colors.bg }]}>
+          {value === 0
+            ? "Sinxron"
+            : `${value > 0 ? "+" : ""}${(value / 1000).toFixed(1)} san`}
+        </Text>
+      </Pressable>
+      {step(100, "+0.1")}
+      {step(500, "+0.5")}
+    </View>
+  );
+}
 
 // apple music style: big bold lines, the sung one bright (word by word), the rest
 // dimmed; it follows the song and a tap on a line jumps there
 export function LyricsView({ track }: { track: Track }) {
   const { lyrics, loading } = useLyrics(track);
   const position = usePlayer((state) => state.position);
-  const wordByWord = useSettings((state) => state.wordByWord);
+  const [offset, setOffset] = useOffset(track.id);
   const font = FONT[useSettings((state) => state.lyricsSize)];
   const scroll = useRef<ScrollViewInstance>(null);
   const offsets = useRef<number[]>([]);
@@ -134,14 +116,20 @@ export function LyricsView({ track }: { track: Track }) {
   const userScrolledAt = useRef(0);
 
   const lines = lyrics?.synced ?? null;
-  const current = useMemo(() => (lines ? activeLine(lines, position * 1000 + LEAD_MS) : -1), [lines, position]);
+  const current = useMemo(
+    () => (lines ? activeLine(lines, position * 1000 + LEAD_MS - offset) : -1),
+    [lines, position, offset],
+  );
 
   useEffect(() => {
     if (current < 0 || !height) return;
     if (Date.now() - userScrolledAt.current < 3500) return;
     const y = offsets.current[current];
     if (y === undefined) return;
-    scroll.current?.scrollTo({ y: Math.max(0, y - height * 0.3), animated: true });
+    scroll.current?.scrollTo({
+      y: Math.max(0, y - height * 0.3),
+      animated: true,
+    });
   }, [current, height]);
 
   if (loading)
@@ -153,61 +141,123 @@ export function LyricsView({ track }: { track: Track }) {
   if (!lyrics || (!lines && !lyrics.plain))
     return (
       <View style={styles.center}>
-        <Text style={styles.missing}>{lyrics?.instrumental ? "Instrumental ♪" : "Bu mahnı üçün söz tapılmadı"}</Text>
+        <Text style={styles.missing}>
+          {lyrics?.instrumental
+            ? "Instrumental ♪"
+            : "Bu mahnı üçün söz tapılmadı"}
+        </Text>
       </View>
     );
 
   return (
-    <ScrollView
-      ref={scroll}
-      onLayout={(event: LayoutChangeEvent) => setHeight(event.nativeEvent.layout.height)}
-      onScrollBeginDrag={() => {
-        userScrolledAt.current = Date.now();
-      }}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={styles.content}
-    >
-      {lines ? (
-        lines.map((line, i) => (
-          <Pressable
-            key={`${line.timeMs}-${i}`}
-            onLayout={(event) => {
-              offsets.current[i] = event.nativeEvent.layout.y;
-            }}
-            onPress={() => usePlayer.getState().seek(line.timeMs / 1000)}
-            style={styles.lineBox}
-          >
-            {i === current ? (
-              <ActiveLine line={line} next={lines[i + 1]} font={font} wordByWord={wordByWord} />
-            ) : (
+    <View style={{ flex: 1 }}>
+      {lines ? <OffsetBar value={offset} onChange={setOffset} /> : null}
+      <ScrollView
+        ref={scroll}
+        onLayout={(event: LayoutChangeEvent) =>
+          setHeight(event.nativeEvent.layout.height)
+        }
+        onScrollBeginDrag={() => {
+          userScrolledAt.current = Date.now();
+        }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
+        {lines ? (
+          lines.map((line, i) => (
+            <Pressable
+              key={`${line.timeMs}-${i}`}
+              onLayout={(event) => {
+                offsets.current[i] = event.nativeEvent.layout.y;
+              }}
+              onPress={() =>
+                usePlayer
+                  .getState()
+                  .seek(Math.max(0, (line.timeMs + offset) / 1000))
+              }
+              style={styles.lineBox}
+            >
               <Text
                 style={[
                   styles.line,
                   { fontSize: font.size, lineHeight: font.line },
-                  i < current ? styles.past : styles.future,
+                  i === current
+                    ? styles.active
+                    : i < current
+                      ? styles.past
+                      : styles.future,
                 ]}
               >
                 {line.text || "♪"}
               </Text>
-            )}
-          </Pressable>
-        ))
-      ) : (
-        <Text style={[styles.plain, { fontSize: font.size * 0.72, lineHeight: font.line * 0.82 }]}>{lyrics.plain}</Text>
-      )}
-      <Text style={styles.source}>Sözlər: LRCLIB</Text>
-    </ScrollView>
+            </Pressable>
+          ))
+        ) : (
+          <Text
+            style={[
+              styles.plain,
+              { fontSize: font.size * 0.72, lineHeight: font.line * 0.82 },
+            ]}
+          >
+            {lyrics.plain}
+          </Text>
+        )}
+        <Text style={styles.source}>
+          Sözlər: LRCLIB · vaxt düz deyilsə yuxarıdan sürüşdür
+        </Text>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   missing: { color: "rgba(255,255,255,0.6)", fontSize: 17, fontWeight: "600" },
-  content: { paddingHorizontal: space(6), paddingTop: space(6), paddingBottom: space(40) },
+  content: {
+    paddingHorizontal: space(6),
+    paddingTop: space(6),
+    paddingBottom: space(40),
+  },
   lineBox: { marginBottom: space(4.5) },
   line: { fontWeight: "800", letterSpacing: -0.4, color: colors.text },
+  active: { color: colors.text },
+  offsetBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space(2),
+    paddingTop: space(1),
+    paddingBottom: space(2),
+  },
+  offsetButton: {
+    paddingHorizontal: space(3),
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    justifyContent: "center",
+  },
+  offsetValue: {
+    paddingHorizontal: space(3.5),
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    justifyContent: "center",
+    minWidth: 84,
+    alignItems: "center",
+  },
+  offsetActive: { backgroundColor: colors.text },
+  offsetText: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
   past: { color: "rgba(255,255,255,0.28)" },
   future: { color: "rgba(255,255,255,0.38)" },
   plain: { color: "rgba(255,255,255,0.85)", fontWeight: "700" },
-  source: { color: "rgba(255,255,255,0.35)", fontSize: 12, marginTop: space(6) },
+  source: {
+    color: "rgba(255,255,255,0.35)",
+    fontSize: 12,
+    marginTop: space(6),
+  },
 });

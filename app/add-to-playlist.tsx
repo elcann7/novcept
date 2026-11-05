@@ -1,0 +1,119 @@
+import { useState } from "react";
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Icon } from "../src/ui/components";
+import { PlaylistCover } from "../src/ui/PlaylistCover";
+import { useTrackMenu } from "../src/ui/TrackMenu";
+import { colors, radius, space, type } from "../src/ui/theme";
+import { usePlaylists } from "../src/store/playlists";
+
+// choose a playlist for the song from the track menu (or make a new one)
+export default function AddToPlaylistScreen() {
+  const track = useTrackMenu((state) => state.track);
+  const playlists = usePlaylists((state) => state.playlists);
+  const insets = useSafeAreaInsets();
+  const [name, setName] = useState("");
+  const [creating, setCreating] = useState(false);
+  if (!track) return null;
+
+  const done = () => {
+    if (router.canDismiss()) router.dismiss(2);
+    else router.back();
+  };
+
+  return (
+    <View style={[styles.root, { paddingBottom: insets.bottom }]}>
+      <Text style={[type.title, styles.title]}>Playlistə əlavə et</Text>
+      {creating ? (
+        <View style={styles.createRow}>
+          <TextInput
+            autoFocus
+            value={name}
+            onChangeText={setName}
+            placeholder="Playlistin adı"
+            placeholderTextColor={colors.tertiary}
+            style={styles.input}
+            onSubmitEditing={() => {
+              const playlist = usePlaylists.getState().create(name, [track]);
+              if (playlist) done();
+            }}
+            returnKeyType="done"
+          />
+          <Pressable
+            onPress={() => {
+              usePlaylists.getState().create(name, [track]);
+              done();
+            }}
+            style={styles.save}
+          >
+            <Text style={styles.saveText}>Yarat</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable onPress={() => setCreating(true)} style={styles.newButton}>
+          <Icon name="add" size={20} color={colors.bg} />
+          <Text style={styles.newText}>Yeni playlist</Text>
+        </Pressable>
+      )}
+      <FlatList
+        data={playlists}
+        keyExtractor={(playlist) => playlist.id}
+        renderItem={({ item }) => {
+          const has = item.tracks.some((t) => t.id === track.id);
+          return (
+            <Pressable
+              disabled={has}
+              onPress={() => {
+                usePlaylists.getState().addTracks(item.id, [track]);
+                done();
+              }}
+              style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
+            >
+              <PlaylistCover playlist={item} size={52} />
+              <View style={{ flex: 1 }}>
+                <Text style={type.body} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={type.subhead}>{item.tracks.length} mahnı</Text>
+              </View>
+              {has ? <Icon name="checkmark-circle" size={22} color={colors.success} /> : null}
+            </Pressable>
+          );
+        }}
+        ListEmptyComponent={<Text style={[type.subhead, styles.empty]}>Hələ playlistin yoxdur</Text>}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, paddingTop: space(6) },
+  title: { textAlign: "center", marginBottom: space(4) },
+  newButton: {
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space(1.5),
+    paddingHorizontal: space(5),
+    height: 42,
+    borderRadius: radius.pill,
+    backgroundColor: colors.text,
+    marginBottom: space(4),
+  },
+  newText: { color: colors.bg, fontWeight: "700", fontSize: 15 },
+  createRow: { flexDirection: "row", gap: space(2), paddingHorizontal: space(5), marginBottom: space(4) },
+  input: {
+    flex: 1,
+    height: 44,
+    borderRadius: radius.md,
+    paddingHorizontal: space(3),
+    color: colors.text,
+    fontSize: 16,
+    backgroundColor: "rgba(255,255,255,0.1)",
+  },
+  save: { height: 44, paddingHorizontal: space(4), borderRadius: radius.md, backgroundColor: colors.accent, justifyContent: "center" },
+  saveText: { color: colors.bg, fontWeight: "700" },
+  row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(5), paddingVertical: space(2) },
+  empty: { textAlign: "center", marginTop: space(6) },
+});
