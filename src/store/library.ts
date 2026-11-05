@@ -1,0 +1,109 @@
+// the user's own library: liked songs, downloads (files on the phone) and history
+import { create } from "zustand";
+import { Directory, File, Paths } from "expo-file-system";
+import { Platform } from "react-native";
+import type { Track } from "../services/types";
+import { resolveStream } from "../services/stream";
+import { readJson, writeJson } from "./storage";
+
+export interface Download {
+  track: Track;
+  file: string;
+  bytes: number;
+  savedAt: number;
+}
+
+interface LibraryState {
+  liked: Track[];
+  downloads: Record<string, Download>;
+  downloading: Record<string, true>;
+  recent: Track[];
+  isLiked: (id: string) => boolean;
+  toggleLike: (track: Track) => void;
+  download: (track: Track) => Promise<boolean>;
+  removeDownload: (id: string) => void;
+  downloadAll: (tracks: Track[]) => Promise<void>;
+  played: (track: Track) => void;
+}
+
+const LIKED_KEY = "library.liked";
+const DOWNLOADS_KEY = "library.downloads";
+const RECENT_KEY = "library.recent";
+
+const downloadsDir = () => {
+  const dir = new Directory(Paths.document, "downloads");
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  return dir;
+};
+
+export const useLibrary = create<LibraryState>((set, get) => ({
+  liked: readJson<Track[]>(LIKED_KEY, []),
+  downloads: readJson<Record<string, Download>>(DOWNLOADS_KEY, {}),
+  downloading: {},
+  recent: readJson<Track[]>(RECENT_KEY, []),
+
+  isLiked: (id) => get().liked.some((track) => track.id === id),
+
+  toggleLike: (track) => {
+    const liked = get().isLiked(track.id)
+      ? get().liked.filter((item) => item.id !== track.id)
+      : [track, ...get().liked];
+    writeJson(LIKED_KEY, liked);
+    set({ liked });
+  },
+
+  download: async (track) => {
+    if (get().downloads[track.id] || get().downloading[track.id]) return true;
+    if (Platform.OS === "web") return false;
+    set({ downloading: { ...get().downloading, [track.id]: true } });
+    try {
+      const stream = await resolveStream(track.id);
+      const target = new File(downloadsDir(), `${track.id}.m4a`);
+      if (target.exists) target.delete();
+      const file = await File.downloadFileAsync(stream.url, target, {
+        headers: stream.contentLength
+          ? { range: `bytes=0-${stream.contentLength - 1}` }
+          : {},
+      });
+      const downloads = {
+        ...get().downloads,
+        [track.id]: { track, file: file.uri, bytes: file.size ?? 0, savedAt: Date.now() },
+      };
+      writeJson(DOWNLOADS_KEY, downloads);
+      set({ downloads });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      const downloading = { ...get().downloading };
+      delete downloading[track.id];
+      set({ downloading });
+    }
+  },
+
+  removeDownload: (id) => {
+    const entry = get().downloads[id];
+    if (entry) {
+      try {
+        const file = new File(entry.file);
+        if (file.exists) file.delete();
+      } catch {
+        // already gone
+      }
+    }
+    const downloads = { ...get().downloads };
+    delete downloads[id];
+    writeJson(DOWNLOADS_KEY, downloads);
+    set({ downloads });
+  },
+
+  downloadAll: async (tracks) => {
+    for (const track of tracks) await get().download(track);
+  },
+
+  played: (track) => {
+    const recent = [track, ...get().recent.filter((item) => item.id !== track.id)].slice(0, 60);
+    writeJson(RECENT_KEY, recent);
+    set({ recent });
+  },
+}));

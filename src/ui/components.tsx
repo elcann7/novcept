@@ -1,0 +1,276 @@
+import { memo, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
+import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
+import { colors, radius, space, type } from "./theme";
+import type { CollectionCard, Track } from "../services/types";
+import { artistLine } from "../services/types";
+import { formatTime } from "./theme";
+import { useLibrary } from "../store/library";
+import { usePlayer } from "../store/player";
+
+export type IconName = keyof typeof Ionicons.glyphMap;
+
+export function Icon({ name, size = 22, color = colors.text }: { name: IconName; size?: number; color?: string }) {
+  return <Ionicons name={name} size={size} color={color} />;
+}
+
+export function IconButton({
+  name,
+  size = 22,
+  color = colors.text,
+  onPress,
+  disabled,
+  style,
+  label,
+}: {
+  name: IconName;
+  size?: number;
+  color?: string;
+  onPress?: () => void;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+  label?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => [
+        styles.iconButton,
+        { opacity: disabled ? 0.3 : pressed ? 0.55 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] },
+        style,
+      ]}
+    >
+      <Ionicons name={name} size={size} color={color} />
+    </Pressable>
+  );
+}
+
+export function Artwork({
+  uri,
+  size,
+  round,
+  style,
+}: {
+  uri?: string;
+  size: number;
+  round?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View
+      style={[
+        { width: size, height: size, borderRadius: round ? size / 2 : size > 100 ? radius.md : radius.sm },
+        styles.artwork,
+        style,
+      ]}
+    >
+      {uri ? (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={180}
+          recyclingKey={uri}
+        />
+      ) : (
+        <Ionicons name="musical-notes" size={size * 0.35} color={colors.tertiary} />
+      )}
+    </View>
+  );
+}
+
+export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
+  return (
+    <View style={styles.sectionHeader}>
+      <Text style={type.title} numberOfLines={1}>
+        {title}
+      </Text>
+      {action}
+    </View>
+  );
+}
+
+export function DownloadBadge({ id }: { id: string }) {
+  const saved = useLibrary((state) => Boolean(state.downloads[id]));
+  const busy = useLibrary((state) => Boolean(state.downloading[id]));
+  if (busy) return <ActivityIndicator size="small" color={colors.success} style={{ marginRight: 2 }} />;
+  if (!saved) return null;
+  return <Ionicons name="arrow-down-circle" size={15} color={colors.success} />;
+}
+
+export const TrackRow = memo(function TrackRow({
+  track,
+  index,
+  onPress,
+  onMore,
+  showArtwork = true,
+}: {
+  track: Track;
+  index?: number;
+  onPress: () => void;
+  onMore?: () => void;
+  showArtwork?: boolean;
+}) {
+  const playingId = usePlayer((state) => state.queue[state.index]?.id);
+  const active = playingId === track.id;
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.elevated }]}
+    >
+      {showArtwork ? (
+        <Artwork uri={track.artwork} size={48} />
+      ) : (
+        <Text style={[styles.rowIndex, active && { color: colors.accent }]}>{(index ?? 0) + 1}</Text>
+      )}
+      <View style={styles.rowText}>
+        <Text style={[type.body, styles.rowTitle, active && { color: colors.accent }]} numberOfLines={1}>
+          {track.title}
+        </Text>
+        <View style={styles.rowMeta}>
+          <DownloadBadge id={track.id} />
+          {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
+          <Text style={type.subhead} numberOfLines={1}>
+            {artistLine(track.artists)}
+            {track.durationMs ? ` · ${formatTime(track.durationMs / 1000)}` : ""}
+          </Text>
+        </View>
+      </View>
+      {onMore ? (
+        <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label="More" />
+      ) : null}
+    </Pressable>
+  );
+});
+
+export const CollectionTile = memo(function CollectionTile({
+  card,
+  width = 150,
+  onPress,
+}: {
+  card: CollectionCard;
+  width?: number;
+  onPress: () => void;
+}) {
+  const round = card.kind === "artist";
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [{ width, opacity: pressed ? 0.7 : 1 }]}>
+      <Artwork uri={card.artwork} size={width} round={round} />
+      <Text style={[type.body, styles.tileTitle, round && { textAlign: "center" }]} numberOfLines={1}>
+        {card.title}
+      </Text>
+      {card.subtitle ? (
+        <Text style={[type.subhead, round && { textAlign: "center" }]} numberOfLines={1}>
+          {card.subtitle}
+        </Text>
+      ) : null}
+    </Pressable>
+  );
+});
+
+export const TrackTile = memo(function TrackTile({
+  track,
+  width = 150,
+  onPress,
+}: {
+  track: Track;
+  width?: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [{ width, opacity: pressed ? 0.7 : 1 }]}>
+      <Artwork uri={track.artwork} size={width} />
+      <Text style={[type.body, styles.tileTitle]} numberOfLines={1}>
+        {track.title}
+      </Text>
+      <Text style={type.subhead} numberOfLines={1}>
+        {artistLine(track.artists)}
+      </Text>
+    </Pressable>
+  );
+});
+
+export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        active && { backgroundColor: colors.text },
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Text style={[styles.chipText, active && { color: colors.bg }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function EmptyState({ icon, title, body }: { icon: IconName; title: string; body?: string }) {
+  return (
+    <View style={styles.empty}>
+      <Ionicons name={icon} size={40} color={colors.tertiary} />
+      <Text style={[type.headline, { marginTop: space(3) }]}>{title}</Text>
+      {body ? <Text style={[type.subhead, { textAlign: "center", marginTop: space(1) }]}>{body}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  iconButton: { alignItems: "center", justifyContent: "center", padding: 6 },
+  artwork: {
+    overflow: "hidden",
+    backgroundColor: colors.elevated,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: space(4),
+    marginTop: space(7),
+    marginBottom: space(3),
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: space(4),
+    paddingVertical: space(2),
+    gap: space(3),
+  },
+  rowIndex: { width: 24, textAlign: "center", color: colors.secondary, fontSize: 15, fontVariant: ["tabular-nums"] },
+  rowText: { flex: 1, minWidth: 0 },
+  rowTitle: { fontWeight: "500" },
+  rowMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  explicit: {
+    fontSize: 9,
+    fontWeight: "800",
+    color: colors.bg,
+    backgroundColor: colors.secondary,
+    borderRadius: 3,
+    paddingHorizontal: 4,
+    overflow: "hidden",
+  },
+  tileTitle: { fontWeight: "600", marginTop: space(2) },
+  chip: {
+    paddingHorizontal: space(4),
+    paddingVertical: space(2),
+    borderRadius: radius.pill,
+    backgroundColor: colors.elevated,
+  },
+  chipText: { color: colors.text, fontSize: 14, fontWeight: "600" },
+  empty: { alignItems: "center", paddingVertical: space(16), paddingHorizontal: space(8) },
+});

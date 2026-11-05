@@ -1,0 +1,346 @@
+// the player: queue, radio (endless "more like this"), transport and effects.
+// audio itself runs in the native engine (modules/seda-audio).
+import { create } from "zustand";
+import { SedaAudio, ReverbPreset, type SedaSource } from "../../modules/seda-audio";
+import type { AudioStream, Track } from "../services/types";
+import { artistLine } from "../services/types";
+import { resolveStream } from "../services/stream";
+import { upNext } from "../services/youtube";
+import { useLibrary } from "./library";
+import { readJson, writeJson } from "./storage";
+
+export type RepeatMode = "off" | "all" | "one";
+
+export interface Effects {
+  /** 0.5 ... 1.5 */
+  rate: number;
+  /** pitch follows speed (slowed / nightcore) */
+  linked: boolean;
+  /** separate pitch shift in semitones, used when not linked */
+  semitones: number;
+  /** 0 ... 100 */
+  reverb: number;
+  reverbPreset: number;
+}
+
+export const NORMAL_EFFECTS: Effects = {
+  rate: 1,
+  linked: true,
+  semitones: 0,
+  reverb: 0,
+  reverbPreset: ReverbPreset.largeHall,
+};
+
+export const EFFECT_PRESETS: { id: string; label: string; effects: Effects }[] = [
+  { id: "normal", label: "Normal", effects: NORMAL_EFFECTS },
+  {
+    id: "slowed-reverb",
+    label: "Slowed + Reverb",
+    effects: { ...NORMAL_EFFECTS, rate: 0.85, reverb: 38, reverbPreset: ReverbPreset.largeHall2 },
+  },
+  { id: "slowed", label: "Slowed", effects: { ...NORMAL_EFFECTS, rate: 0.85 } },
+  { id: "nightcore", label: "Nightcore", effects: { ...NORMAL_EFFECTS, rate: 1.25 } },
+  {
+    id: "concert",
+    label: "Konsert",
+    effects: { ...NORMAL_EFFECTS, reverb: 45, reverbPreset: ReverbPreset.cathedral },
+  },
+];
+
+interface PlayerState {
+  queue: Track[];
+  index: number;
+  /** keep the queue going with youtube music's radio when it runs out */
+  radio: boolean;
+  playing: boolean;
+  loading: boolean;
+  position: number;
+  duration: number;
+  error: string | null;
+  repeat: RepeatMode;
+  shuffle: boolean;
+  effects: Effects;
+
+  current: () => Track | null;
+  playTracks: (tracks: Track[], index?: number, options?: { radio?: boolean }) => Promise<void>;
+  playTrack: (track: Track) => Promise<void>;
+  playNext: (track: Track) => void;
+  addToQueue: (track: Track) => void;
+  removeFromQueue: (index: number) => void;
+  jumpTo: (index: number) => Promise<void>;
+  toggle: () => void;
+  next: () => Promise<void>;
+  previous: () => Promise<void>;
+  seek: (seconds: number) => void;
+  setRepeat: (mode: RepeatMode) => void;
+  setShuffle: (on: boolean) => void;
+  setEffects: (patch: Partial<Effects>) => void;
+}
+
+const EFFECTS_KEY = "player.effects";
+const QUEUE_KEY = "player.queue";
+const STREAM_MARGIN_MS = 10 * 60_000;
+const RADIO_REFILL_AT = 3;
+
+const streams = new Map<string, AudioStream>();
+let loadToken = 0;
+let nativeGeneration = -1;
+let refilling = false;
+
+async function sourceFor(track: Track): Promise<SedaSource> {
+  const saved = useLibrary.getState().downloads[track.id];
+  if (saved) return { uri: saved.file, cacheKey: `dl-${track.id}` };
+  let stream = streams.get(track.id);
+  if (!stream || stream.expiresAt - Date.now() < STREAM_MARGIN_MS) {
+    stream = await resolveStream(track.id);
+    streams.set(track.id, stream);
+  }
+  return {
+    uri: stream.url,
+    cacheKey: track.id,
+    headers: stream.contentLength ? { range: `bytes=0-${stream.contentLength - 1}` } : {},
+  };
+}
+
+function applyEffects(effects: Effects) {
+  void SedaAudio.setRate(effects.rate);
+  const cents = effects.linked ? 1200 * Math.log2(effects.rate) : effects.semitones * 100;
+  void SedaAudio.setPitch(cents);
+  void SedaAudio.setReverb(effects.reverb, effects.reverbPreset);
+}
+
+const unique = (tracks: Track[], exclude: Set<string>) => {
+  const seen = new Set(exclude);
+  return tracks.filter((track) => {
+    if (seen.has(track.id)) return false;
+    seen.add(track.id);
+    return true;
+  });
+};
+
+export const usePlayer = create<PlayerState>((set, get) => {
+  const persistQueue = () => {
+    const { queue, index, radio } = get();
+    writeJson(QUEUE_KEY, { queue: queue.slice(0, 200), index, radio });
+  };
+
+  /** play queue[index]; earlier requests that are still loading are dropped */
+  const load = async (autoplay = true, startAt = 0) => {
+    const track = get().current();
+    if (!track) return;
+    const token = ++loadToken;
+    set({ loading: true, error: null, position: startAt, duration: track.durationMs / 1000 });
+    void SedaAudio.setNowPlaying({
+      title: track.title,
+      artist: artistLine(track.artists),
+      album: track.album?.name,
+      artworkUrl: track.artwork,
+    });
+    try {
+      const source = await sourceFor(track);
+      if (token !== loadToken) return;
+      const duration = await SedaAudio.load(source, startAt, autoplay);
+      if (token !== loadToken || duration < 0) return;
+      nativeGeneration = (await SedaAudio.getState()).generation;
+      set({ loading: false, duration: duration || get().duration });
+      useLibrary.getState().played(track);
+      void prefetchNext();
+      void refillRadio();
+    } catch (error) {
+      if (token !== loadToken) return;
+      // the url may have expired between resolving and downloading: retry once fresh
+      if (streams.has(track.id)) {
+        streams.delete(track.id);
+        return load(autoplay, startAt);
+      }
+      set({
+        loading: false,
+        playing: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
+  const prefetchNext = async () => {
+    const { queue, index } = get();
+    const next = queue[index + 1];
+    if (!next) return;
+    try {
+      await SedaAudio.preload(await sourceFor(next));
+    } catch {
+      // it gets another try when it starts
+    }
+  };
+
+  const refillRadio = async () => {
+    const { queue, index, radio } = get();
+    if (!radio || refilling || queue.length - index > RADIO_REFILL_AT) return;
+    const seed = queue[queue.length - 1] ?? queue[index];
+    if (!seed) return;
+    refilling = true;
+    try {
+      const more = await upNext(seed.id);
+      const recent = useLibrary.getState().recent.slice(0, 25).map((track) => track.id);
+      const fresh = unique(more, new Set([...get().queue.map((track) => track.id), ...recent]));
+      if (fresh.length) {
+        set({ queue: [...get().queue, ...fresh.slice(0, 25)] });
+        persistQueue();
+      }
+    } catch {
+      // no radio this time; the queue just ends
+    } finally {
+      refilling = false;
+    }
+  };
+
+  const advance = async (fromEnd: boolean) => {
+    const { queue, index, repeat } = get();
+    if (fromEnd && repeat === "one") {
+      SedaAudio.seek(0);
+      void SedaAudio.play();
+      return;
+    }
+    if (index + 1 < queue.length) {
+      set({ index: index + 1 });
+    } else if (repeat === "all" && queue.length) {
+      set({ index: 0 });
+    } else {
+      await refillRadio();
+      if (get().index + 1 >= get().queue.length) {
+        set({ playing: false });
+        return;
+      }
+      set({ index: get().index + 1 });
+    }
+    persistQueue();
+    await load(true);
+  };
+
+  // native engine -> store
+  SedaAudio.addListener("onState", (state) => {
+    if (state.generation !== nativeGeneration && get().loading) return;
+    set({
+      position: state.position,
+      duration: state.duration || get().duration,
+      playing: state.playing,
+    });
+  });
+  SedaAudio.addListener("onEnded", (event) => {
+    if (event.generation !== nativeGeneration) return;
+    void advance(true);
+  });
+  SedaAudio.addListener("onRemote", (event) => {
+    if (event.action === "next") void get().next();
+    if (event.action === "previous") void get().previous();
+  });
+  SedaAudio.addListener("onError", (event) => set({ error: event.message }));
+
+  const savedQueue = readJson<{ queue: Track[]; index: number; radio: boolean }>(QUEUE_KEY, {
+    queue: [],
+    index: 0,
+    radio: true,
+  });
+  const savedEffects = { ...NORMAL_EFFECTS, ...readJson<Partial<Effects>>(EFFECTS_KEY, {}) };
+  applyEffects(savedEffects);
+
+  return {
+    queue: savedQueue.queue,
+    index: Math.min(savedQueue.index, Math.max(0, savedQueue.queue.length - 1)),
+    radio: savedQueue.radio,
+    playing: false,
+    loading: false,
+    position: 0,
+    duration: 0,
+    error: null,
+    repeat: "off",
+    shuffle: false,
+    effects: savedEffects,
+
+    current: () => get().queue[get().index] ?? null,
+
+    playTracks: async (tracks, index = 0, options = {}) => {
+      if (!tracks.length) return;
+      let queue = tracks;
+      let start = index;
+      if (get().shuffle) {
+        const first = tracks[index];
+        const rest = tracks.filter((_, i) => i !== index).sort(() => Math.random() - 0.5);
+        queue = [first, ...rest];
+        start = 0;
+      }
+      set({ queue, index: start, radio: options.radio ?? true });
+      persistQueue();
+      await load(true);
+    },
+
+    // a single song (search, home): play it and let the radio pick what follows
+    playTrack: async (track) => {
+      await get().playTracks([track], 0, { radio: true });
+    },
+
+    playNext: (track) => {
+      const queue = [...get().queue];
+      queue.splice(get().index + 1, 0, track);
+      set({ queue });
+      persistQueue();
+      void prefetchNext();
+    },
+
+    addToQueue: (track) => {
+      set({ queue: [...get().queue, track] });
+      persistQueue();
+    },
+
+    removeFromQueue: (at) => {
+      const { queue, index } = get();
+      if (at === index) return;
+      set({ queue: queue.filter((_, i) => i !== at), index: at < index ? index - 1 : index });
+      persistQueue();
+    },
+
+    jumpTo: async (at) => {
+      if (at < 0 || at >= get().queue.length) return;
+      set({ index: at });
+      persistQueue();
+      await load(true);
+    },
+
+    toggle: () => {
+      const { playing, loading, duration } = get();
+      if (loading) return;
+      // after a restart the queue is back but nothing is loaded yet
+      if (!playing && duration === 0 && get().current()) {
+        void load(true, get().position);
+        return;
+      }
+      void SedaAudio.toggle();
+    },
+
+    next: () => advance(false),
+
+    previous: async () => {
+      if (get().position > 3 || get().index === 0) {
+        get().seek(0);
+        return;
+      }
+      set({ index: get().index - 1 });
+      persistQueue();
+      await load(true);
+    },
+
+    seek: (seconds) => {
+      set({ position: seconds });
+      void SedaAudio.seek(seconds);
+    },
+
+    setRepeat: (repeat) => set({ repeat }),
+    setShuffle: (shuffle) => set({ shuffle }),
+
+    setEffects: (patch) => {
+      const effects = { ...get().effects, ...patch };
+      writeJson(EFFECTS_KEY, effects);
+      set({ effects });
+      applyEffects(effects);
+    },
+  };
+});

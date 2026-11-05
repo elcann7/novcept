@@ -1,0 +1,103 @@
+import { useRef } from "react";
+import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
+import { router } from "expo-router";
+import { Artwork, IconButton } from "./components";
+import { colors, radius, space } from "./theme";
+import { artistLine } from "../services/types";
+import { usePlayer } from "../store/player";
+import { useLibrary } from "../store/library";
+
+const SWIPE = 70;
+
+// spotify-style floating player above the tab bar, tinted by the artwork itself
+// (a heavily blurred copy of the cover sits behind it)
+export function MiniPlayer() {
+  const track = usePlayer((state) => state.queue[state.index]);
+  const playing = usePlayer((state) => state.playing);
+  const loading = usePlayer((state) => state.loading);
+  const progress = usePlayer((state) => (state.duration > 0 ? state.position / state.duration : 0));
+  const liked = useLibrary((state) => (track ? state.liked.some((t) => t.id === track.id) : false));
+  const shift = useRef(new Animated.Value(0)).current;
+
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderMove: (_, g) => shift.setValue(g.dx * 0.6),
+      onPanResponderRelease: (_, g) => {
+        if (g.dx < -SWIPE || g.vx < -0.8) void usePlayer.getState().next();
+        else if (g.dx > SWIPE || g.vx > 0.8) void usePlayer.getState().previous();
+        Animated.spring(shift, { toValue: 0, useNativeDriver: true, bounciness: 6 }).start();
+      },
+      onPanResponderTerminate: () =>
+        Animated.spring(shift, { toValue: 0, useNativeDriver: true }).start(),
+    }),
+  ).current;
+
+  if (!track) return null;
+
+  return (
+    <View style={styles.wrap} pointerEvents="box-none">
+      <Pressable onPress={() => router.push("/player")} style={styles.card} {...pan.panHandlers}>
+        <Image source={{ uri: track.artwork }} style={styles.tint} blurRadius={40} contentFit="cover" />
+        <View style={styles.shade} />
+        <Animated.View style={[styles.content, { transform: [{ translateX: shift }] }]}>
+          <Artwork uri={track.artwork} size={40} />
+          <View style={styles.text}>
+            <Text style={styles.title} numberOfLines={1}>
+              {track.title}
+            </Text>
+            <Text style={styles.artist} numberOfLines={1}>
+              {artistLine(track.artists)}
+            </Text>
+          </View>
+        </Animated.View>
+        <IconButton
+          name={liked ? "heart" : "heart-outline"}
+          color={liked ? colors.accent : colors.text}
+          onPress={() => useLibrary.getState().toggleLike(track)}
+          label="Like"
+        />
+        <IconButton
+          name={loading ? "ellipsis-horizontal" : playing ? "pause" : "play"}
+          size={26}
+          onPress={() => usePlayer.getState().toggle()}
+          label={playing ? "Pause" : "Play"}
+        />
+        <View style={styles.progressTrack}>
+          <View style={[styles.progress, { width: `${Math.min(100, progress * 100)}%` }]} />
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { paddingHorizontal: space(2), paddingBottom: space(1.5) },
+  card: {
+    height: 58,
+    borderRadius: radius.md,
+    overflow: "hidden",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: space(2),
+    paddingRight: space(1),
+    backgroundColor: colors.elevated,
+  },
+  tint: { ...StyleSheet.absoluteFill, transform: [{ scale: 2.5 }] },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.45)" },
+  content: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(2.5), minWidth: 0 },
+  text: { flex: 1, minWidth: 0 },
+  title: { color: colors.text, fontSize: 14.5, fontWeight: "600" },
+  artist: { color: "rgba(255,255,255,0.7)", fontSize: 13, marginTop: 1 },
+  progressTrack: {
+    position: "absolute",
+    left: space(2),
+    right: space(2),
+    bottom: 0,
+    height: 2,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    borderRadius: 1,
+  },
+  progress: { height: 2, backgroundColor: colors.text, borderRadius: 1 },
+});
