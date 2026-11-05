@@ -386,7 +386,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
       void EchoAudio.toggle();
     },
 
-    next: () => advance(false),
+    next: () => {
+      // leaving a song early says "not this one" (feeds the recommendations)
+      const { queue, index, position } = get();
+      const current = queue[index];
+      if (current && position < 30 && listenedKey !== `${index}:${current.id}`) useLibrary.getState().skipped(current);
+      return advance(false);
+    },
 
     previous: async () => {
       if (get().position > 3 || get().index === 0) {

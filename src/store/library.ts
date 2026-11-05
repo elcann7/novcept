@@ -27,6 +27,9 @@ interface LibraryState {
   /** real listens per artist (30 s+), the only thing mixes are built from */
   artistPlays: Record<string, ArtistPlays>;
   listened: (track: Track) => void;
+  /** skips (next before 30 s) per artist: a "not for me" signal */
+  skips: Record<string, number>;
+  skipped: (track: Track) => void;
 }
 
 export interface ArtistPlays {
@@ -40,6 +43,7 @@ const LIKED_KEY = "library.liked";
 const DOWNLOADS_KEY = "library.downloads";
 const RECENT_KEY = "library.recent";
 const PLAYS_KEY = "library.artistPlays";
+const SKIPS_KEY = "library.skips";
 
 const downloadsDir = () => {
   const dir = new Directory(Paths.document, "downloads");
@@ -53,6 +57,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   downloading: {},
   recent: readJson<Track[]>(RECENT_KEY, []),
   artistPlays: readJson<Record<string, ArtistPlays>>(PLAYS_KEY, {}),
+  skips: readJson<Record<string, number>>(SKIPS_KEY, {}),
 
   isLiked: (id) => get().liked.some((track) => track.id === id),
 
@@ -126,5 +131,13 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     plays[name] = { count: (plays[name]?.count ?? 0) + 1, seed: track, last: Date.now() };
     writeJson(PLAYS_KEY, plays);
     set({ artistPlays: plays });
+  },
+
+  skipped: (track) => {
+    const name = track.artists[0]?.name;
+    if (!name) return;
+    const skips = { ...get().skips, [name]: (get().skips[name] ?? 0) + 1 };
+    writeJson(SKIPS_KEY, skips);
+    set({ skips });
   },
 }));

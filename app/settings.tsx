@@ -11,6 +11,7 @@ import { colors, radius, space, type } from "../src/ui/theme";
 import { useSettings, type LyricsSize } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
 import { useMixes } from "../src/store/mixes";
+import { useForYou } from "../src/store/forYou";
 import { writeJson } from "../src/store/storage";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -193,8 +194,10 @@ export default function SettingsScreen() {
                 writeJson("library.recent", []);
                 writeJson("library.artistPlays", {});
                 writeJson("search.history.v2", []);
-                useLibrary.setState({ recent: [], artistPlays: {} });
+                writeJson("library.skips", {});
+                useLibrary.setState({ recent: [], artistPlays: {}, skips: {} });
                 useMixes.getState().clear();
+                useForYou.getState().clear();
               })
             }
             last

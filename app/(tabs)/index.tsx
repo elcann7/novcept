@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { explore, homeFeed, playlist } from "../../src/services/youtube";
+import { homeFeed, playlist, search } from "../../src/services/youtube";
 import type { Shelf, Track } from "../../src/services/types";
 import { useAsync } from "../../src/ui/useAsync";
 import { BOTTOM_SPACE, ShelfRow } from "../../src/ui/Shelves";
@@ -14,21 +14,15 @@ import { ProfileButton } from "../../src/ui/ProfileButton";
 import { colors, space, type } from "../../src/ui/theme";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
+import { useForYou } from "../../src/store/forYou";
 import { usePlayer } from "../../src/store/player";
-
-function greeting() {
-  const hour = new Date().getHours();
-  if (hour < 5) return "Gecən xeyir";
-  if (hour < 12) return "Sabahın xeyir";
-  if (hour < 18) return "Günortan xeyir";
-  return "Axşamın xeyir";
-}
 
 // youtube music's global chart, the same list for everyone, updated weekly
 const GLOBAL_CHART = "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i";
 /** youtube music's shelf names, in the app's language */
 const SHELF_TITLES: Record<string, string> = {
   "Quick picks": "Tez seçimlər",
+  "All hits": "Böyük hitlər",
   "New releases": "Yeni çıxanlar",
   "New albums & singles": "Yeni albom və sinqllar",
   "New music videos": "Yeni kliplər",
@@ -39,26 +33,31 @@ const SHELF_TITLES: Record<string, string> = {
 /** coming back to the home tab after this long loads a fresh feed */
 const STALE_MS = 10 * 60 * 1000;
 
-async function loadHome(): Promise<{ chart: Track[]; shelves: Shelf[]; at: number }> {
-  const [feed, more, chart] = await Promise.all([
-    homeFeed().catch(() => [] as Shelf[]),
-    explore().catch(() => [] as Shelf[]),
-    playlist(GLOBAL_CHART)
-      .then((list) => list.tracks)
-      .catch(() => [] as Track[]),
-  ]);
-  if (!feed.length && !more.length && !chart.length) throw new Error("offline");
-  return { chart, shelves: [...feed, ...more], at: Date.now() };
-}
+const US_CHART = "PL4fGSI1pDJn6O1LS0XSdF3RyO0Rq_LDeI";
+// youtube picks "new releases" and "quick picks" by the visitor's ip, not by region,
+// so those shelves would be local: the home keeps only what's the same for everyone
+const LOCAL_SHELVES = /quick picks|new releases|new albums|new music videos/i;
 
-const shuffled = <T,>(items: T[]) => {
-  const copy = [...items];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j]!, copy[i]!];
-  }
-  return copy;
-};
+const chart = (id: string) =>
+  playlist(id)
+    .then((list) => list.tracks)
+    .catch(() => [] as Track[]);
+
+async function loadHome(): Promise<{ chart: Track[]; us: Track[]; shelves: Shelf[]; at: number }> {
+  const [feed, global, us, lists] = await Promise.all([
+    homeFeed().catch(() => [] as Shelf[]),
+    chart(GLOBAL_CHART),
+    chart(US_CHART),
+    search(`top hits ${new Date().getFullYear()}`)
+      .then((found) => found.playlists)
+      .catch(() => []),
+  ]);
+  if (!feed.length && !global.length && !us.length) throw new Error("offline");
+  const shelves = feed.filter((shelf) => !LOCAL_SHELVES.test(shelf.title));
+  if (lists.length)
+    shelves.unshift({ title: "Populyar playlistlər", items: lists.map((collection) => ({ type: "collection" as const, collection })) });
+  return { chart: global, us, shelves, at: Date.now() };
+}
 
 const uniqueTracks = (tracks: Track[]) => {
   const seen = new Set<string>();
@@ -75,8 +74,11 @@ export default function HomeScreen() {
   const nowPlaying = usePlayer((state) => state.queue[state.index]);
 
 
+  const forYou = useForYou((state) => state.tracks);
+
   useEffect(() => {
     void useMixes.getState().refresh();
+    void useForYou.getState().refresh();
   }, []);
 
   // a fresh feed every time you come back (tab focus or app reopened) after a while
@@ -86,6 +88,7 @@ export default function HomeScreen() {
     if (loadedAt.current && Date.now() - loadedAt.current > STALE_MS) {
       home.reload();
       void useMixes.getState().refresh();
+      void useForYou.getState().refresh();
     }
   }, [home.reload]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(reloadIfStale);
@@ -94,16 +97,9 @@ export default function HomeScreen() {
     return () => sub.remove();
   }, [reloadIfStale]);
 
-  // your own songs first; until there are enough, a different handful of youtube's
-  // "quick picks" (or the chart) on every load
-  const quick = useMemo(() => {
-    const picks = home.data?.shelves.find((shelf) => /quick picks/i.test(shelf.title));
-    const pool = picks
-      ? picks.items.flatMap((item) => (item.type === "track" ? [item.track] : []))
-      : (home.data?.chart ?? []).slice(0, 30);
-    return uniqueTracks([...recent.slice(0, 4), ...liked.slice(0, 4), ...shuffled(pool)]).slice(0, 6);
-  }, [recent, liked, home.data]);
-  const ambient = nowPlaying?.artwork ?? quick[0]?.artwork ?? mixes[0]?.covers[0];
+  // spotify's grid: what you played lately (nothing yet -> no grid)
+  const quick = useMemo(() => (recent.length >= 2 ? uniqueTracks([...recent, ...liked]).slice(0, 6) : []), [recent, liked]);
+  const ambient = nowPlaying?.artwork ?? quick[0]?.artwork ?? forYou[0]?.artwork ?? home.data?.chart[0]?.artwork;
   const play = (tracks: Track[], track: Track) =>
     void usePlayer.getState().playTracks(tracks, Math.max(0, tracks.findIndex((t) => t.id === track.id)), { radio: true });
 
@@ -120,22 +116,21 @@ export default function HomeScreen() {
             onRefresh={() => {
               home.reload();
               void useMixes.getState().refresh(true);
+              void useForYou.getState().refresh(true);
             }}
             tintColor={colors.secondary}
           />
         }
       >
         <View style={styles.header}>
-          <View style={{ marginBottom: 4 }}>
-            <ProfileButton size={36} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.overline}>{greeting()}</Text>
-            <Text style={type.largeTitle}>Dinlə</Text>
-          </View>
+          <ProfileButton size={34} />
         </View>
 
         {quick.length ? <QuickGrid tracks={quick} onPlay={(track) => play(quick, track)} /> : null}
+
+        {forYou.length ? (
+          <ShelfRow shelf={{ title: "Sənin üçün", items: forYou.map((track) => ({ type: "track", track })) }} size={150} />
+        ) : null}
 
         {mixes.length || mixesLoading ? (
           <View>
@@ -166,6 +161,10 @@ export default function HomeScreen() {
           />
         ) : null}
 
+        {home.data?.us.length ? (
+          <ShelfRow shelf={{ title: "ABŞ-da top 100", items: home.data.us.slice(0, 30).map((track) => ({ type: "track", track })) }} size={140} />
+        ) : null}
+
         {home.data?.shelves.map((shelf, i) => <ShelfRow key={`${shelf.title}-${i}`} shelf={{ ...shelf, title: SHELF_TITLES[shelf.title] ?? shelf.title }} />)}
 
         {home.loading && !home.data ? <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} /> : null}
@@ -182,7 +181,6 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 520 },
-  header: { flexDirection: "row", alignItems: "flex-end", gap: space(3), paddingHorizontal: space(4) },
-  overline: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: space(4), paddingBottom: space(3) },
   row: { paddingHorizontal: space(4), gap: space(3) },
 });
