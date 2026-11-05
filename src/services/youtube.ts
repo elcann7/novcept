@@ -34,7 +34,7 @@ export function youtube(): Promise<Innertube> {
     retrieve_player: false,
     retrieve_innertube_config: false,
     lang: "en",
-    location: "AZ",
+    location: "US",
     fetch: jsonFetch,
   }).catch((error) => {
     client = null;

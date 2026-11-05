@@ -1,7 +1,8 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ComponentType, type ReactNode } from "react";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
 import Constants from "expo-constants";
+import NativeSegmentedControl, { type SegmentedControlProps } from "@react-native-segmented-control/segmented-control";
 import { Directory, Paths } from "expo-file-system";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio } from "../modules/echo-audio";
@@ -60,6 +61,9 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean
   );
 }
 
+// the system's own segmented control (its typings predate react 19's class types)
+const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<SegmentedControlProps>;
+
 const FADES = [0, 3, 6, 9, 12];
 
 const SIZES: { id: LyricsSize; label: string }[] = [
@@ -114,19 +118,16 @@ export default function SettingsScreen() {
           <Row
             title="Mahnılar arası keçid"
             detail={settings.crossfade ? `Növbəti mahnı ${settings.crossfade} saniyə əvvəldən qarışır` : "Kəsik keçid"}
+            last
           />
           <View style={styles.fadeRow}>
-            {FADES.map((seconds) => (
-              <Pressable
-                key={seconds}
-                onPress={() => settings.set({ crossfade: seconds })}
-                style={[styles.segmentItem, styles.fadeItem, settings.crossfade === seconds && styles.segmentActive]}
-              >
-                <Text style={[styles.segmentText, settings.crossfade === seconds && { color: colors.bg }]}>
-                  {seconds ? `${seconds} san` : "Yox"}
-                </Text>
-              </Pressable>
-            ))}
+            <SegmentedControl
+              values={FADES.map((seconds) => (seconds ? `${seconds} s` : "Yox"))}
+              selectedIndex={Math.max(0, FADES.indexOf(settings.crossfade))}
+              onChange={(event) => settings.set({ crossfade: FADES[event.nativeEvent.selectedSegmentIndex] ?? 0 })}
+              appearance="dark"
+              style={styles.segmented}
+            />
           </View>
           <Row
             title="Effektləri yadda saxla"
@@ -141,17 +142,13 @@ export default function SettingsScreen() {
             title="Yazı ölçüsü"
             last
             right={
-              <View style={styles.segment}>
-                {SIZES.map((size) => (
-                  <Pressable
-                    key={size.id}
-                    onPress={() => settings.set({ lyricsSize: size.id })}
-                    style={[styles.segmentItem, settings.lyricsSize === size.id && styles.segmentActive]}
-                  >
-                    <Text style={[styles.segmentText, settings.lyricsSize === size.id && { color: colors.bg }]}>{size.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <SegmentedControl
+                values={SIZES.map((size) => size.label)}
+                selectedIndex={Math.max(0, SIZES.findIndex((size) => size.id === settings.lyricsSize))}
+                onChange={(event) => settings.set({ lyricsSize: SIZES[event.nativeEvent.selectedSegmentIndex]?.id ?? "medium" })}
+                appearance="dark"
+                style={[styles.segmented, { width: 190 }]}
+              />
             }
           />
         </Group>
@@ -190,13 +187,14 @@ export default function SettingsScreen() {
           />
           <Row
             title="Dinləmə tarixçəsini sil"
-            detail="Mikslər də sıfırdan qurulacaq"
+            detail="Mikslər də silinəcək, yenidən dinlədikcə qurulacaq"
             onPress={() =>
               confirm("Tarixçəni sil", "Son dinlənilənlər və axtarışlar silinəcək.", () => {
                 writeJson("library.recent", []);
-                writeJson("search.history", []);
-                useLibrary.setState({ recent: [] });
-                void useMixes.getState().refresh(true);
+                writeJson("library.artistPlays", {});
+                writeJson("search.history.v2", []);
+                useLibrary.setState({ recent: [], artistPlays: {} });
+                useMixes.getState().clear();
               })
             }
             last
@@ -230,10 +228,6 @@ const styles = StyleSheet.create({
   detail: { color: colors.secondary, fontSize: 13, marginTop: 2 },
   value: { color: colors.secondary, fontSize: 15 },
   danger: { color: "#F87171", fontSize: 15, fontWeight: "600" },
-  fadeRow: { flexDirection: "row", gap: space(1.5), paddingRight: space(4), paddingBottom: space(3), paddingLeft: space(4) },
-  fadeItem: { flex: 1, alignItems: "center", backgroundColor: colors.elevated },
-  segment: { flexDirection: "row", backgroundColor: colors.elevated, borderRadius: radius.pill, padding: 3 },
-  segmentItem: { paddingHorizontal: space(2.5), paddingVertical: space(1.5), borderRadius: radius.pill },
-  segmentActive: { backgroundColor: colors.text },
-  segmentText: { color: colors.text, fontSize: 12.5, fontWeight: "700" },
+  fadeRow: { marginLeft: space(4), paddingRight: space(4), paddingBottom: space(3.5), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  segmented: { height: 32 },
 });

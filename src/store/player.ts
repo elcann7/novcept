@@ -260,6 +260,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
     }
   };
 
+  let listenedKey = "";
+
   // native engine -> store
   EchoAudio.addListener("onState", (state) => {
     if (state.generation !== nativeGeneration && get().loading) return;
@@ -269,7 +271,16 @@ export const usePlayer = create<PlayerState>((set, get) => {
       playing: state.playing,
     });
     const seconds = useSettings.getState().crossfade;
-    const { index, effects, loading } = get();
+    const { index, effects, loading, queue } = get();
+    // a play counts for mixes once it's really been listened to (30 s, or half a short song)
+    const current = queue[index];
+    if (current && !loading && listenedKey !== `${index}:${current.id}`) {
+      const needed = Math.min(30, (state.duration || current.durationMs / 1000) / 2);
+      if (state.position >= needed && needed > 0) {
+        listenedKey = `${index}:${current.id}`;
+        useLibrary.getState().listened(current);
+      }
+    }
     if (
       seconds > 0 &&
       EchoAudio.capabilities.crossfade &&

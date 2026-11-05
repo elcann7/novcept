@@ -24,11 +24,22 @@ interface LibraryState {
   removeDownload: (id: string) => void;
   downloadAll: (tracks: Track[]) => Promise<void>;
   played: (track: Track) => void;
+  /** real listens per artist (30 s+), the only thing mixes are built from */
+  artistPlays: Record<string, ArtistPlays>;
+  listened: (track: Track) => void;
+}
+
+export interface ArtistPlays {
+  count: number;
+  /** their song played most recently: the radio seed of the mix */
+  seed: Track;
+  last: number;
 }
 
 const LIKED_KEY = "library.liked";
 const DOWNLOADS_KEY = "library.downloads";
 const RECENT_KEY = "library.recent";
+const PLAYS_KEY = "library.artistPlays";
 
 const downloadsDir = () => {
   const dir = new Directory(Paths.document, "downloads");
@@ -41,6 +52,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   downloads: readJson<Record<string, Download>>(DOWNLOADS_KEY, {}),
   downloading: {},
   recent: readJson<Track[]>(RECENT_KEY, []),
+  artistPlays: readJson<Record<string, ArtistPlays>>(PLAYS_KEY, {}),
 
   isLiked: (id) => get().liked.some((track) => track.id === id),
 
@@ -105,5 +117,14 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     const recent = [track, ...get().recent.filter((item) => item.id !== track.id)].slice(0, 60);
     writeJson(RECENT_KEY, recent);
     set({ recent });
+  },
+
+  listened: (track) => {
+    const name = track.artists[0]?.name;
+    if (!name) return;
+    const plays = { ...get().artistPlays };
+    plays[name] = { count: (plays[name]?.count ?? 0) + 1, seed: track, last: Date.now() };
+    writeJson(PLAYS_KEY, plays);
+    set({ artistPlays: plays });
   },
 }));

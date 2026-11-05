@@ -1,7 +1,8 @@
-// "made for you" mixes from what the user actually plays and likes: the most played
-// artists seed youtube music radios, one mix each. rebuilt once a day.
+// "made for you" mixes, like liner's: built only from what the user has really
+// listened to. every artist you keep coming back to (3+ full listens, likes help)
+// seeds a youtube music radio, one mix each. no history -> no mixes.
 import type { Track } from "./types";
-import { upNext, searchSongs } from "./youtube";
+import { upNext } from "./youtube";
 
 export interface Mix {
   id: string;
@@ -11,27 +12,39 @@ export interface Mix {
   tracks: Track[];
 }
 
+export interface ArtistSignal {
+  count: number;
+  seed: Track;
+  last: number;
+}
+
 const MIX_SIZE = 30;
 const MAX_MIXES = 4;
-/** when there's no history yet, start from what's popular here */
-const STARTER_QUERY = "azərbaycan hit mahnılar";
+/** how much listening an artist needs before they get a mix */
+export const MIX_THRESHOLD = 3;
 
-function topArtists(history: Track[], liked: Track[]): { name: string; seed: Track }[] {
+export function mixSeeds(plays: Record<string, ArtistSignal>, liked: Track[]): { name: string; seed: Track }[] {
   const score = new Map<string, { score: number; seed: Track }>();
-  const add = (track: Track, weight: number) => {
+  for (const [name, entry] of Object.entries(plays)) score.set(name, { score: entry.count, seed: entry.seed });
+  // a like is worth a listen and a half
+  for (const track of liked) {
     const name = track.artists[0]?.name;
-    if (!name) return;
+    if (!name) continue;
     const entry = score.get(name);
-    if (entry) entry.score += weight;
-    else score.set(name, { score: weight, seed: track });
-  };
-  // recent plays count more the more recent they are; likes are a strong signal
-  history.forEach((track, i) => add(track, Math.max(1, 3 - i / 20)));
-  liked.forEach((track) => add(track, 4));
+    if (entry) entry.score += 1.5;
+    else score.set(name, { score: 1.5, seed: track });
+  }
   return [...score.entries()]
+    .filter(([, entry]) => entry.score >= MIX_THRESHOLD)
     .sort((a, b) => b[1].score - a[1].score)
     .slice(0, MAX_MIXES)
     .map(([name, entry]) => ({ name, seed: entry.seed }));
+}
+
+/** progress toward the first mix, for the "keep listening" hint */
+export function mixProgress(plays: Record<string, ArtistSignal>): number {
+  const best = Math.max(0, ...Object.values(plays).map((entry) => entry.count));
+  return Math.min(1, best / MIX_THRESHOLD);
 }
 
 const artistsOf = (tracks: Track[], skip: string) =>
@@ -39,12 +52,7 @@ const artistsOf = (tracks: Track[], skip: string) =>
     .filter((name) => name && name !== skip)
     .slice(0, 2);
 
-export async function buildMixes(history: Track[], liked: Track[]): Promise<Mix[]> {
-  let seeds = topArtists(history, liked);
-  if (seeds.length === 0) {
-    const starters = await searchSongs(STARTER_QUERY).catch(() => []);
-    seeds = starters.slice(0, MAX_MIXES).map((seed) => ({ name: seed.artists[0]?.name ?? "", seed }));
-  }
+export async function buildMixes(seeds: { name: string; seed: Track }[]): Promise<Mix[]> {
   const mixes = await Promise.all(
     seeds.map(async ({ name, seed }, i) => {
       const radio = await upNext(seed.id).catch(() => [] as Track[]);
