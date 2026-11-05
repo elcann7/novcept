@@ -1,38 +1,38 @@
 import ExpoModulesCore
 
-struct SedaSource: Record {
+struct EchoSource: Record {
   @Field var uri: String = ""
   /// stable name for the cached file (the video id); remote urls change every few hours
   @Field var cacheKey: String? = nil
   @Field var headers: [String: String]? = nil
 }
 
-struct SedaNowPlaying: Record {
+struct EchoNowPlaying: Record {
   @Field var title: String = ""
   @Field var artist: String = ""
   @Field var album: String? = nil
   @Field var artworkUrl: String? = nil
 }
 
-struct SedaError: LocalizedError {
+struct EchoError: LocalizedError {
   let message: String
   var errorDescription: String? { message }
 }
 
-/// downloads remote audio into Caches/seda-audio so AVAudioFile can read it
-enum SedaFiles {
+/// downloads remote audio into Caches/echo-audio so AVAudioFile can read it
+enum EchoFiles {
   static let directory: URL = {
     let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-    let dir = base.appendingPathComponent("seda-audio", isDirectory: true)
+    let dir = base.appendingPathComponent("echo-audio", isDirectory: true)
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     return dir
   }()
 
   static let keep = 40
 
-  static func localFile(for source: SedaSource) async throws -> URL {
+  static func localFile(for source: EchoSource) async throws -> URL {
     if source.uri.hasPrefix("file://"), let url = URL(string: source.uri) { return url }
-    guard let remote = URL(string: source.uri) else { throw SedaError(message: "bad audio url") }
+    guard let remote = URL(string: source.uri) else { throw EchoError(message: "bad audio url") }
     let key = (source.cacheKey ?? String(abs(source.uri.hashValue)))
       .replacingOccurrences(of: "/", with: "_")
     let target = directory.appendingPathComponent("\(key).m4a")
@@ -47,7 +47,7 @@ enum SedaFiles {
     let (temp, response) = try await URLSession.shared.download(for: request)
     guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
       let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-      throw SedaError(message: "audio download failed (HTTP \(code))")
+      throw EchoError(message: "audio download failed (HTTP \(code))")
     }
     try? fm.removeItem(at: target)
     try fm.moveItem(at: temp, to: target)
@@ -72,8 +72,8 @@ enum SedaFiles {
   }
 }
 
-public class SedaAudioModule: Module {
-  private var engine: SedaEngine?
+public class EchoAudioModule: Module {
+  private var engine: EchoEngine?
   private var latestLoad = UUID()
   private let loadLock = NSLock()
 
@@ -89,9 +89,9 @@ public class SedaAudioModule: Module {
     return latestLoad == token
   }
 
-  private func shared() -> SedaEngine {
+  private func shared() -> EchoEngine {
     if let engine { return engine }
-    let created = SedaEngine { [weak self] name, body in
+    let created = EchoEngine { [weak self] name, body in
       self?.sendEvent(name, body)
     }
     engine = created
@@ -99,17 +99,17 @@ public class SedaAudioModule: Module {
   }
 
   public func definition() -> ModuleDefinition {
-    Name("SedaAudio")
+    Name("EchoAudio")
 
     Events("onState", "onEnded", "onRemote", "onError")
 
     /// resolves with the duration in seconds, or -1 when a newer load replaced this one
-    AsyncFunction("load") { (source: SedaSource, startAt: Double, autoplay: Bool, promise: Promise) in
+    AsyncFunction("load") { (source: EchoSource, startAt: Double, autoplay: Bool, promise: Promise) in
       let token = UUID()
       self.markLatest(token)
       Task {
         do {
-          let file = try await SedaFiles.localFile(for: source)
+          let file = try await EchoFiles.localFile(for: source)
           await MainActor.run {
             guard self.isLatest(token) else {
               promise.resolve(-1.0)
@@ -118,22 +118,22 @@ public class SedaAudioModule: Module {
             do {
               promise.resolve(try self.shared().load(file: file, startAt: startAt, autoplay: autoplay))
             } catch {
-              promise.reject("ERR_SEDA_LOAD", error.localizedDescription)
+              promise.reject("ERR_ECHO_LOAD", error.localizedDescription)
             }
           }
         } catch {
-          promise.reject("ERR_SEDA_DOWNLOAD", error.localizedDescription)
+          promise.reject("ERR_ECHO_DOWNLOAD", error.localizedDescription)
         }
       }
     }
 
     /// fetch the next track ahead of time so it starts without a gap
-    AsyncFunction("preload") { (source: SedaSource, promise: Promise) in
+    AsyncFunction("preload") { (source: EchoSource, promise: Promise) in
       Task {
         do {
-          promise.resolve(try await SedaFiles.localFile(for: source).absoluteString)
+          promise.resolve(try await EchoFiles.localFile(for: source).absoluteString)
         } catch {
-          promise.reject("ERR_SEDA_DOWNLOAD", error.localizedDescription)
+          promise.reject("ERR_ECHO_DOWNLOAD", error.localizedDescription)
         }
       }
     }
@@ -148,7 +148,7 @@ public class SedaAudioModule: Module {
     AsyncFunction("setReverb") { (mix: Double, preset: Int) in
       self.shared().setReverb(mix: Float(mix), preset: preset)
     }.runOnQueue(.main)
-    AsyncFunction("setNowPlaying") { (info: SedaNowPlaying) in
+    AsyncFunction("setNowPlaying") { (info: EchoNowPlaying) in
       self.shared().setNowPlaying(
         title: info.title, artist: info.artist, album: info.album, artworkUrl: info.artworkUrl)
     }.runOnQueue(.main)

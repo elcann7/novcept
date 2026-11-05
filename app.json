@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "Səda",
-    "slug": "seda",
+    "name": "Echo",
+    "slug": "echo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.elcann7.seda",
+      "bundleIdentifier": "com.elcann7.echo",
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
@@ -24,7 +24,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.elcann7.seda"
+      "package": "com.elcann7.echo"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -35,9 +35,17 @@
       "expo-router",
       "expo-status-bar",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-sqlite",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "enableBackgroundPlayback": true
+        }
+      ]
     ],
-    "scheme": "seda",
+    "scheme": "echo",
     "backgroundColor": "#0B0B0D",
     "experiments": {
       "typedRoutes": false

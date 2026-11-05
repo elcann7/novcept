@@ -1,30 +1,30 @@
-export interface SedaSource {
+export interface EchoSource {
   uri: string;
   /** stable cache name (the video id); stream urls change every few hours */
   cacheKey?: string;
   headers?: Record<string, string>;
 }
 
-export interface SedaState {
+export interface EchoState {
   position: number;
   duration: number;
   playing: boolean;
   generation: number;
 }
 
-export interface SedaNowPlaying {
+export interface EchoNowPlaying {
   title: string;
   artist: string;
   album?: string;
   artworkUrl?: string;
 }
 
-export type SedaRemoteAction = "next" | "previous";
+export type EchoRemoteAction = "next" | "previous";
 
-export type SedaEvents = {
-  onState: (state: SedaState) => void;
+export type EchoEvents = {
+  onState: (state: EchoState) => void;
   onEnded: (event: { generation: number }) => void;
-  onRemote: (event: { action: SedaRemoteAction }) => void;
+  onRemote: (event: { action: EchoRemoteAction }) => void;
   onError: (event: { message: string }) => void;
 };
 
@@ -45,9 +45,11 @@ export const ReverbPreset = {
   largeHall2: 12,
 } as const;
 
-export interface SedaAudioApi {
-  load(source: SedaSource, startAt: number, autoplay: boolean): Promise<number>;
-  preload(source: SedaSource): Promise<string>;
+export interface EchoAudioApi {
+  /** what this engine can do: the expo go stand-in has no reverb / separate pitch */
+  readonly capabilities: { reverb: boolean; pitch: boolean };
+  load(source: EchoSource, startAt: number, autoplay: boolean): Promise<number>;
+  preload(source: EchoSource): Promise<string>;
   play(): Promise<void>;
   pause(): Promise<void>;
   toggle(): Promise<void>;
@@ -56,7 +58,7 @@ export interface SedaAudioApi {
   setRate(rate: number): Promise<void>;
   setPitch(cents: number): Promise<void>;
   setReverb(mix: number, preset: number): Promise<void>;
-  setNowPlaying(info: SedaNowPlaying): Promise<void>;
-  getState(): Promise<SedaState>;
-  addListener<K extends keyof SedaEvents>(event: K, listener: SedaEvents[K]): { remove(): void };
+  setNowPlaying(info: EchoNowPlaying): Promise<void>;
+  getState(): Promise<EchoState>;
+  addListener<K extends keyof EchoEvents>(event: K, listener: EchoEvents[K]): { remove(): void };
 }

@@ -1,9 +1,9 @@
 Pod::Spec.new do |s|
-  s.name           = 'SedaAudio'
+  s.name           = 'EchoAudio'
   s.version        = '1.0.0'
-  s.summary        = 'Seda audio engine'
+  s.summary        = 'Echo audio engine'
   s.description    = 'AVAudioEngine player with time pitch, reverb and lock screen controls'
-  s.author         = 'Seda'
+  s.author         = 'Echo'
   s.homepage       = 'https://github.com/elcann7'
   s.license        = 'MIT'
   s.platforms      = { :ios => '16.4' }

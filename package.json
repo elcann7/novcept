@@ -1,11 +1,12 @@
 {
-  "name": "seda",
+  "name": "echo",
   "version": "1.0.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "event-target-polyfill": "^0.0.4",
     "expo": "~58.0.23",
+    "expo-audio": "~58.0.11",
     "expo-blur": "~58.0.5",
     "expo-constants": "~58.0.15",
     "expo-dev-client": "~58.0.18",
@@ -16,6 +17,7 @@
     "expo-linear-gradient": "~58.0.3",
     "expo-linking": "~58.0.16",
     "expo-router": "~58.0.30",
+    "expo-sqlite": "~58.0.15",
     "expo-status-bar": "~58.0.4",
     "fast-text-encoding": "^1.0.6",
     "react": "19.3.0",
@@ -23,8 +25,6 @@
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-get-random-values": "^2.1.0",
-    "react-native-mmkv": "^4.3.2",
-    "react-native-nitro-modules": "^0.37.2",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
@@ -44,7 +44,9 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "go": "expo start --go",
+    "dev": "expo start --dev-client"
   },
   "private": true
 }

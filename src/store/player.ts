@@ -1,7 +1,7 @@
 // the player: queue, radio (endless "more like this"), transport and effects.
-// audio itself runs in the native engine (modules/seda-audio).
+// audio itself runs in the native engine (modules/echo-audio).
 import { create } from "zustand";
-import { SedaAudio, ReverbPreset, type SedaSource } from "../../modules/seda-audio";
+import { EchoAudio, ReverbPreset, type EchoSource } from "../../modules/echo-audio";
 import type { AudioStream, Track } from "../services/types";
 import { artistLine } from "../services/types";
 import { resolveStream } from "../services/stream";
@@ -87,7 +87,7 @@ let loadToken = 0;
 let nativeGeneration = -1;
 let refilling = false;
 
-async function sourceFor(track: Track): Promise<SedaSource> {
+async function sourceFor(track: Track): Promise<EchoSource> {
   const saved = useLibrary.getState().downloads[track.id];
   if (saved) return { uri: saved.file, cacheKey: `dl-${track.id}` };
   let stream = streams.get(track.id);
@@ -103,10 +103,10 @@ async function sourceFor(track: Track): Promise<SedaSource> {
 }
 
 function applyEffects(effects: Effects) {
-  void SedaAudio.setRate(effects.rate);
+  void EchoAudio.setRate(effects.rate);
   const cents = effects.linked ? 1200 * Math.log2(effects.rate) : effects.semitones * 100;
-  void SedaAudio.setPitch(cents);
-  void SedaAudio.setReverb(effects.reverb, effects.reverbPreset);
+  void EchoAudio.setPitch(cents);
+  void EchoAudio.setReverb(effects.reverb, effects.reverbPreset);
 }
 
 const unique = (tracks: Track[], exclude: Set<string>) => {
@@ -130,7 +130,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (!track) return;
     const token = ++loadToken;
     set({ loading: true, error: null, position: startAt, duration: track.durationMs / 1000 });
-    void SedaAudio.setNowPlaying({
+    void EchoAudio.setNowPlaying({
       title: track.title,
       artist: artistLine(track.artists),
       album: track.album?.name,
@@ -139,9 +139,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     try {
       const source = await sourceFor(track);
       if (token !== loadToken) return;
-      const duration = await SedaAudio.load(source, startAt, autoplay);
+      const duration = await EchoAudio.load(source, startAt, autoplay);
       if (token !== loadToken || duration < 0) return;
-      nativeGeneration = (await SedaAudio.getState()).generation;
+      nativeGeneration = (await EchoAudio.getState()).generation;
       set({ loading: false, duration: duration || get().duration });
       useLibrary.getState().played(track);
       void prefetchNext();
@@ -166,7 +166,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const next = queue[index + 1];
     if (!next) return;
     try {
-      await SedaAudio.preload(await sourceFor(next));
+      await EchoAudio.preload(await sourceFor(next));
     } catch {
       // it gets another try when it starts
     }
@@ -196,8 +196,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const advance = async (fromEnd: boolean) => {
     const { queue, index, repeat } = get();
     if (fromEnd && repeat === "one") {
-      SedaAudio.seek(0);
-      void SedaAudio.play();
+      EchoAudio.seek(0);
+      void EchoAudio.play();
       return;
     }
     if (index + 1 < queue.length) {
@@ -217,7 +217,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   };
 
   // native engine -> store
-  SedaAudio.addListener("onState", (state) => {
+  EchoAudio.addListener("onState", (state) => {
     if (state.generation !== nativeGeneration && get().loading) return;
     set({
       position: state.position,
@@ -225,15 +225,15 @@ export const usePlayer = create<PlayerState>((set, get) => {
       playing: state.playing,
     });
   });
-  SedaAudio.addListener("onEnded", (event) => {
+  EchoAudio.addListener("onEnded", (event) => {
     if (event.generation !== nativeGeneration) return;
     void advance(true);
   });
-  SedaAudio.addListener("onRemote", (event) => {
+  EchoAudio.addListener("onRemote", (event) => {
     if (event.action === "next") void get().next();
     if (event.action === "previous") void get().previous();
   });
-  SedaAudio.addListener("onError", (event) => set({ error: event.message }));
+  EchoAudio.addListener("onError", (event) => set({ error: event.message }));
 
   const savedQueue = readJson<{ queue: Track[]; index: number; radio: boolean }>(QUEUE_KEY, {
     queue: [],
@@ -313,7 +313,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         void load(true, get().position);
         return;
       }
-      void SedaAudio.toggle();
+      void EchoAudio.toggle();
     },
 
     next: () => advance(false),
@@ -330,7 +330,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     seek: (seconds) => {
       set({ position: seconds });
-      void SedaAudio.seek(seconds);
+      void EchoAudio.seek(seconds);
     },
 
     setRepeat: (repeat) => set({ repeat }),

@@ -3,22 +3,23 @@
 // pitch follows speed when they are linked (the app does that), a separate pitch
 // shift is ios only.
 import type {
-  SedaAudioApi,
-  SedaEvents,
-  SedaNowPlaying,
-  SedaSource,
-  SedaState,
-} from "./SedaAudio.types";
+  EchoAudioApi,
+  EchoEvents,
+  EchoNowPlaying,
+  EchoSource,
+  EchoState,
+} from "./EchoAudio.types";
 
 type Listener = (payload: never) => void;
 
-class WebSedaAudio implements SedaAudioApi {
+class WebEchoAudio implements EchoAudioApi {
+  readonly capabilities = { reverb: true, pitch: false };
   private audio = typeof Audio !== "undefined" ? new Audio() : null;
   private context: AudioContext | null = null;
   private dry: GainNode | null = null;
   private wet: GainNode | null = null;
   private convolver: ConvolverNode | null = null;
-  private listeners = new Map<keyof SedaEvents, Set<Listener>>();
+  private listeners = new Map<keyof EchoEvents, Set<Listener>>();
   private generation = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private reverbMix = 0;
@@ -72,11 +73,11 @@ class WebSedaAudio implements SedaAudioApi {
     this.audio.preservesPitch = !linked;
   }
 
-  private emit<K extends keyof SedaEvents>(event: K, payload: Parameters<SedaEvents[K]>[0]) {
-    for (const listener of this.listeners.get(event) ?? []) (listener as SedaEvents[K])(payload as never);
+  private emit<K extends keyof EchoEvents>(event: K, payload: Parameters<EchoEvents[K]>[0]) {
+    for (const listener of this.listeners.get(event) ?? []) (listener as EchoEvents[K])(payload as never);
   }
 
-  private state(): SedaState {
+  private state(): EchoState {
     const audio = this.audio;
     return {
       position: audio?.currentTime ?? 0,
@@ -101,7 +102,7 @@ class WebSedaAudio implements SedaAudioApi {
     this.timer = null;
   }
 
-  async load(source: SedaSource, startAt: number, autoplay: boolean): Promise<number> {
+  async load(source: EchoSource, startAt: number, autoplay: boolean): Promise<number> {
     const audio = this.audio;
     if (!audio) return 0;
     this.generation += 1;
@@ -129,7 +130,7 @@ class WebSedaAudio implements SedaAudioApi {
     return audio.duration || 0;
   }
 
-  async preload(source: SedaSource): Promise<string> {
+  async preload(source: EchoSource): Promise<string> {
     return source.uri;
   }
 
@@ -176,7 +177,7 @@ class WebSedaAudio implements SedaAudioApi {
     this.applyReverb();
   }
 
-  async setNowPlaying(info: SedaNowPlaying) {
+  async setNowPlaying(info: EchoNowPlaying) {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title: info.title,
@@ -196,7 +197,7 @@ class WebSedaAudio implements SedaAudioApi {
     return this.state();
   }
 
-  addListener<K extends keyof SedaEvents>(event: K, listener: SedaEvents[K]) {
+  addListener<K extends keyof EchoEvents>(event: K, listener: EchoEvents[K]) {
     let set = this.listeners.get(event);
     if (!set) {
       set = new Set();
@@ -219,4 +220,4 @@ function impulse(context: AudioContext, seconds: number, decay: number): AudioBu
   return buffer;
 }
 
-export default new WebSedaAudio();
+export default new WebEchoAudio();

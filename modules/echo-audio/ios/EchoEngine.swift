@@ -5,7 +5,7 @@ import UIKit
 /// AVAudioEngine player: file -> time pitch (speed, pitch) -> reverb -> output.
 /// Owns the audio session, the lock screen ("now playing") and remote commands.
 /// Everything here runs on the main thread.
-final class SedaEngine: NSObject {
+final class EchoEngine: NSObject {
   typealias Emit = (String, [String: Any?]) -> Void
 
   private let emit: Emit
