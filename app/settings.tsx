@@ -67,6 +67,8 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean
   );
 }
 
+const FADES = [0, 3, 6, 9, 12];
+
 const SIZES: { id: LyricsSize; label: string }[] = [
   { id: "small", label: "Kiçik" },
   { id: "medium", label: "Orta" },
@@ -117,6 +119,25 @@ export default function SettingsScreen() {
             detail="Növbə bitəndə zövqünə uyğun mahnılarla davam et"
             right={<Toggle value={settings.radio} onChange={(radio) => settings.set({ radio })} />}
           />
+          <Row
+            icon="shuffle"
+            tint="#0EA5E9"
+            title="Mahnılar arası keçid"
+            detail={settings.crossfade ? `Növbəti mahnı ${settings.crossfade} saniyə əvvəldən qarışır` : "Kəsik keçid"}
+          />
+          <View style={styles.fadeRow}>
+            {FADES.map((seconds) => (
+              <Pressable
+                key={seconds}
+                onPress={() => settings.set({ crossfade: seconds })}
+                style={[styles.segmentItem, styles.fadeItem, settings.crossfade === seconds && styles.segmentActive]}
+              >
+                <Text style={[styles.segmentText, settings.crossfade === seconds && { color: colors.bg }]}>
+                  {seconds ? `${seconds} san` : "Yox"}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
           <Row
             icon="color-wand"
             tint="#8B5CF6"
@@ -232,6 +253,8 @@ const styles = StyleSheet.create({
   detail: { color: colors.secondary, fontSize: 13, marginTop: 2 },
   value: { color: colors.secondary, fontSize: 15 },
   danger: { color: "#F87171", fontSize: 15, fontWeight: "600" },
+  fadeRow: { flexDirection: "row", gap: space(1.5), paddingHorizontal: space(3.5), paddingBottom: space(3), marginLeft: space(10.5) },
+  fadeItem: { flex: 1, alignItems: "center", backgroundColor: colors.elevated },
   segment: { flexDirection: "row", backgroundColor: colors.elevated, borderRadius: radius.pill, padding: 3 },
   segmentItem: { paddingHorizontal: space(2.5), paddingVertical: space(1.5), borderRadius: radius.pill },
   segmentActive: { backgroundColor: colors.text },

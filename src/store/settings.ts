@@ -11,6 +11,8 @@ export interface Settings {
   ambientMotion: boolean;
   /** start the player with the effects of last time */
   keepEffects: boolean;
+  /** seconds songs blend into each other (0 = straight cut) */
+  crossfade: number;
 }
 
 const DEFAULTS: Settings = {
@@ -18,6 +20,7 @@ const DEFAULTS: Settings = {
   lyricsSize: "medium",
   ambientMotion: true,
   keepEffects: true,
+  crossfade: 6,
 };
 
 const KEY = "settings.v1";

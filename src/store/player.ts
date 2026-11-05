@@ -91,6 +91,10 @@ const streams = new Map<string, AudioStream>();
 let loadToken = 0;
 let nativeGeneration = -1;
 let refilling = false;
+/** a blend into the next song has started for this queue position */
+let crossfadingFrom = -1;
+/** time it takes to fetch the next song before the blend can start */
+const CROSSFADE_LEAD_S = 1.5;
 
 async function sourceFor(track: Track): Promise<EchoSource> {
   const saved = useLibrary.getState().downloads[track.id];
@@ -135,6 +139,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const track = get().current();
     if (!track) return;
     const token = ++loadToken;
+    crossfadingFrom = -1;
     set({ loading: true, error: null, position: startAt, duration: track.durationMs / 1000 });
     void EchoAudio.setNowPlaying({
       title: track.title,
@@ -222,6 +227,39 @@ export const usePlayer = create<PlayerState>((set, get) => {
     await load(true);
   };
 
+  // apple music style: the next song starts under the end of this one
+  const crossfadeNext = async () => {
+    const { queue, index, repeat } = get();
+    const seconds = useSettings.getState().crossfade;
+    const next = queue[index + 1];
+    if (!next || repeat === "one") return;
+    crossfadingFrom = index;
+    const token = ++loadToken;
+    try {
+      const source = await sourceFor(next);
+      if (token !== loadToken) return;
+      set({ index: index + 1 });
+      persistQueue();
+      void EchoAudio.setNowPlaying({
+        title: next.title,
+        artist: artistLine(next.artists),
+        album: next.album?.name,
+        artworkUrl: next.artwork,
+      });
+      const duration = await EchoAudio.crossfadeTo(source, seconds);
+      if (token !== loadToken || duration < 0) return;
+      nativeGeneration = (await EchoAudio.getState()).generation;
+      set({ duration: duration || next.durationMs / 1000, position: 0, error: null });
+      useLibrary.getState().played(next);
+      void prefetchNext();
+      void refillRadio();
+    } catch {
+      // the blend didn't happen: the song plays out and the next one starts as usual
+      if (get().index === index + 1) set({ index });
+      crossfadingFrom = -1;
+    }
+  };
+
   // native engine -> store
   EchoAudio.addListener("onState", (state) => {
     if (state.generation !== nativeGeneration && get().loading) return;
@@ -230,6 +268,19 @@ export const usePlayer = create<PlayerState>((set, get) => {
       duration: state.duration || get().duration,
       playing: state.playing,
     });
+    const seconds = useSettings.getState().crossfade;
+    const { index, effects, loading } = get();
+    if (
+      seconds > 0 &&
+      EchoAudio.capabilities.crossfade &&
+      state.playing &&
+      !loading &&
+      crossfadingFrom !== index &&
+      state.duration > seconds * 3
+    ) {
+      const remaining = (state.duration - state.position) / effects.rate;
+      if (remaining <= seconds + CROSSFADE_LEAD_S) void crossfadeNext();
+    }
   });
   EchoAudio.addListener("onEnded", (event) => {
     if (event.generation !== nativeGeneration) return;
