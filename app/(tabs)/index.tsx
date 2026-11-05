@@ -4,7 +4,6 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Sty
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { explore, homeFeed, playlist } from "../../src/services/youtube";
-import { mixProgress } from "../../src/services/mixes";
 import type { Shelf, Track } from "../../src/services/types";
 import { useAsync } from "../../src/ui/useAsync";
 import { BOTTOM_SPACE, ShelfRow } from "../../src/ui/Shelves";
@@ -75,7 +74,6 @@ export default function HomeScreen() {
   const mixesLoading = useMixes((state) => state.loading);
   const nowPlaying = usePlayer((state) => state.queue[state.index]);
 
-  const plays = useLibrary((state) => state.artistPlays);
 
   useEffect(() => {
     void useMixes.getState().refresh();
@@ -155,15 +153,7 @@ export default function HomeScreen() {
               <ActivityIndicator color={colors.secondary} style={{ marginVertical: space(8) }} />
             )}
           </View>
-        ) : (
-          <View style={styles.hint}>
-            <Text style={styles.hintTitle}>Sənin mikslərin</Text>
-            <Text style={styles.hintBody}>Dinlədikcə ən çox qulaq asdığın sənətçilərdən sənə özəl mikslər burada yaranacaq.</Text>
-            <View style={styles.hintTrack}>
-              <View style={[styles.hintFill, { width: `${Math.max(4, mixProgress(plays) * 100)}%` }]} />
-            </View>
-          </View>
-        )}
+        ) : null}
 
         {recent.length ? (
           <ShelfRow shelf={{ title: "Son dinlədiklərin", items: recent.slice(0, 15).map((track) => ({ type: "track", track })) }} size={132} />
@@ -195,9 +185,4 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "flex-end", gap: space(3), paddingHorizontal: space(4) },
   overline: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   row: { paddingHorizontal: space(4), gap: space(3) },
-  hint: { marginHorizontal: space(4), marginTop: space(7), padding: space(4), borderRadius: 14, backgroundColor: "rgba(255,255,255,0.06)", gap: space(1.5) },
-  hintTitle: { color: colors.text, fontSize: 17, fontWeight: "700" },
-  hintBody: { color: colors.secondary, fontSize: 14, lineHeight: 19 },
-  hintTrack: { height: 3, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.1)", marginTop: space(2), overflow: "hidden" },
-  hintFill: { height: 3, backgroundColor: colors.text },
 });

@@ -41,12 +41,6 @@ export function mixSeeds(plays: Record<string, ArtistSignal>, liked: Track[]): {
     .map(([name, entry]) => ({ name, seed: entry.seed }));
 }
 
-/** progress toward the first mix, for the "keep listening" hint */
-export function mixProgress(plays: Record<string, ArtistSignal>): number {
-  const best = Math.max(0, ...Object.values(plays).map((entry) => entry.count));
-  return Math.min(1, best / MIX_THRESHOLD);
-}
-
 const artistsOf = (tracks: Track[], skip: string) =>
   [...new Set(tracks.flatMap((track) => track.artists.map((a) => a.name)))]
     .filter((name) => name && name !== skip)
