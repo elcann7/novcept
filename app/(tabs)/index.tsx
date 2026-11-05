@@ -1,11 +1,18 @@
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo } from "react";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { homeFeed } from "../../src/services/youtube";
+import { explore, homeFeed, searchSongs } from "../../src/services/youtube";
+import type { Shelf, Track } from "../../src/services/types";
 import { useAsync } from "../../src/ui/useAsync";
 import { BOTTOM_SPACE, ShelfRow } from "../../src/ui/Shelves";
-import { EmptyState } from "../../src/ui/components";
+import { AmbientBackground } from "../../src/ui/AmbientBackground";
+import { MixTile, QuickGrid } from "../../src/ui/HomeTiles";
+import { EmptyState, IconButton, SectionHeader } from "../../src/ui/components";
 import { colors, space, type } from "../../src/ui/theme";
 import { useLibrary } from "../../src/store/library";
+import { useMixes } from "../../src/store/mixes";
+import { usePlayer } from "../../src/store/player";
 
 function greeting() {
   const hour = new Date().getHours();
@@ -15,46 +22,117 @@ function greeting() {
   return "Axşamın xeyir";
 }
 
+async function loadHome(): Promise<{ trending: Track[]; shelves: Shelf[] }> {
+  const [feed, more, trending] = await Promise.all([
+    homeFeed().catch(() => [] as Shelf[]),
+    explore().catch(() => [] as Shelf[]),
+    searchSongs("azərbaycan hit mahnılar").catch(() => [] as Track[]),
+  ]);
+  if (!feed.length && !more.length && !trending.length) throw new Error("offline");
+  return { trending, shelves: [...feed, ...more] };
+}
+
+const uniqueTracks = (tracks: Track[]) => {
+  const seen = new Set<string>();
+  return tracks.filter((track) => !seen.has(track.id) && seen.add(track.id));
+};
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const feed = useAsync(homeFeed, []);
+  const home = useAsync(loadHome, []);
   const recent = useLibrary((state) => state.recent);
+  const liked = useLibrary((state) => state.liked);
+  const mixes = useMixes((state) => state.mixes);
+  const mixesLoading = useMixes((state) => state.loading);
+  const nowPlaying = usePlayer((state) => state.queue[state.index]);
+
+  useEffect(() => {
+    void useMixes.getState().refresh();
+  }, []);
+
+  const quick = useMemo(
+    () => uniqueTracks([...recent.slice(0, 4), ...liked.slice(0, 4), ...(home.data?.trending ?? [])]).slice(0, 6),
+    [recent, liked, home.data],
+  );
+  const ambient = nowPlaying?.artwork ?? quick[0]?.artwork ?? mixes[0]?.covers[0];
+  const play = (tracks: Track[], track: Track) =>
+    void usePlayer.getState().playTracks(tracks, Math.max(0, tracks.findIndex((t) => t.id === track.id)), { radio: true });
 
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={{ paddingTop: insets.top + space(3), paddingBottom: BOTTOM_SPACE }}
-      refreshControl={<RefreshControl refreshing={feed.loading && Boolean(feed.data)} onRefresh={feed.reload} tintColor={colors.secondary} />}
-    >
-      <View style={styles.header}>
-        <Text style={styles.overline}>{greeting()}</Text>
-        <Text style={type.largeTitle}>Dinlə</Text>
+    <View style={styles.root}>
+      <View style={styles.ambient}>
+        <AmbientBackground uri={ambient} dim={0.5} />
       </View>
+      <ScrollView
+        contentContainerStyle={{ paddingTop: insets.top + space(2), paddingBottom: BOTTOM_SPACE }}
+        refreshControl={
+          <RefreshControl
+            refreshing={home.loading && Boolean(home.data)}
+            onRefresh={() => {
+              home.reload();
+              void useMixes.getState().refresh(true);
+            }}
+            tintColor={colors.secondary}
+          />
+        }
+      >
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.overline}>{greeting()}</Text>
+            <Text style={type.largeTitle}>Dinlə</Text>
+          </View>
+          <IconButton name="settings-outline" size={24} onPress={() => router.push("/settings")} label="Settings" style={styles.gear} />
+        </View>
 
-      {recent.length > 0 ? (
-        <ShelfRow
-          shelf={{ title: "Son dinlədiklərin", items: recent.slice(0, 15).map((track) => ({ type: "track", track })) }}
-          size={132}
-        />
-      ) : null}
+        {quick.length ? <QuickGrid tracks={quick} onPlay={(track) => play(quick, track)} /> : null}
 
-      {feed.data?.map((shelf, i) => <ShelfRow key={`${shelf.title}-${i}`} shelf={shelf} />)}
+        {mixes.length || mixesLoading ? (
+          <View>
+            <SectionHeader title="Sənin üçün mikslər" />
+            {mixes.length ? (
+              <FlatList
+                horizontal
+                data={mixes}
+                keyExtractor={(mix) => mix.id}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.row}
+                renderItem={({ item }) => <MixTile mix={item} onPress={() => router.push(`/mix/${item.id}`)} />}
+              />
+            ) : (
+              <ActivityIndicator color={colors.secondary} style={{ marginVertical: space(8) }} />
+            )}
+          </View>
+        ) : null}
 
-      {feed.loading && !feed.data ? (
-        <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} />
-      ) : null}
-      {feed.error ? (
-        <Pressable onPress={feed.reload}>
-          <EmptyState icon="cloud-offline-outline" title="Yüklənmədi" body={`İnternetini yoxla və toxun ki, yenidən cəhd edim.
-${feed.error}`} />
-        </Pressable>
-      ) : null}
-    </ScrollView>
+        {recent.length ? (
+          <ShelfRow shelf={{ title: "Son dinlədiklərin", items: recent.slice(0, 15).map((track) => ({ type: "track", track })) }} size={132} />
+        ) : null}
+
+        {home.data?.trending.length ? (
+          <ShelfRow
+            shelf={{ title: "Azərbaycanda trend", items: home.data.trending.map((track) => ({ type: "track", track })) }}
+            size={140}
+          />
+        ) : null}
+
+        {home.data?.shelves.map((shelf, i) => <ShelfRow key={`${shelf.title}-${i}`} shelf={shelf} />)}
+
+        {home.loading && !home.data ? <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} /> : null}
+        {home.error ? (
+          <Pressable onPress={home.reload}>
+            <EmptyState icon="cloud-offline-outline" title="Yüklənmədi" body="İnternetini yoxla və toxun ki, yenidən cəhd edim." />
+          </Pressable>
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  header: { paddingHorizontal: space(4) },
-  overline: { color: colors.accent, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 520 },
+  header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: space(4) },
+  overline: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  gear: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 20, width: 40, height: 40, marginBottom: 4 },
+  row: { paddingHorizontal: space(4), gap: space(3) },
 });

@@ -8,8 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
+import { AmbientBackground } from "../src/ui/AmbientBackground";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, IconButton } from "../src/ui/components";
@@ -160,11 +159,7 @@ export default function PlayerScreen() {
 
   return (
     <View style={styles.root}>
-      <Image source={{ uri: track.artwork }} style={styles.backdrop} blurRadius={70} contentFit="cover" />
-      <LinearGradient
-        colors={["rgba(0,0,0,0.25)", "rgba(0,0,0,0.55)", "rgba(0,0,0,0.85)"]}
-        style={StyleSheet.absoluteFill}
-      />
+      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo="rgba(0,0,0,0.85)" />
 
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
         <IconButton name="chevron-down" size={28} onPress={() => router.back()} label="Close" />
@@ -277,7 +272,6 @@ export default function PlayerScreen() {
 const styles = StyleSheet.create({
   // the blurred backdrop is scaled past the edges; keep it inside the screen
   root: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
-  backdrop: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.4 }] },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(3) },
   grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.35)" },
   artArea: { flex: 1, alignItems: "center", justifyContent: "center" },

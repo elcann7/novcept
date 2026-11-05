@@ -8,6 +8,7 @@ import { resolveStream } from "../services/stream";
 import { upNext } from "../services/youtube";
 import { useLibrary } from "./library";
 import { readJson, writeJson } from "./storage";
+import { useSettings } from "./settings";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -174,7 +175,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
   const refillRadio = async () => {
     const { queue, index, radio } = get();
-    if (!radio || refilling || queue.length - index > RADIO_REFILL_AT) return;
+    if (!radio || !useSettings.getState().radio || refilling || queue.length - index > RADIO_REFILL_AT) return;
     const seed = queue[queue.length - 1] ?? queue[index];
     if (!seed) return;
     refilling = true;
@@ -240,7 +241,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     index: 0,
     radio: true,
   });
-  const savedEffects = { ...NORMAL_EFFECTS, ...readJson<Partial<Effects>>(EFFECTS_KEY, {}) };
+  const savedEffects = useSettings.getState().keepEffects
+    ? { ...NORMAL_EFFECTS, ...readJson<Partial<Effects>>(EFFECTS_KEY, {}) }
+    : NORMAL_EFFECTS;
   applyEffects(savedEffects);
 
   return {
@@ -268,7 +271,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         queue = [first, ...rest];
         start = 0;
       }
-      set({ queue, index: start, radio: options.radio ?? true });
+      set({ queue, index: start, radio: (options.radio ?? true) && useSettings.getState().radio });
       persistQueue();
       await load(true);
     },

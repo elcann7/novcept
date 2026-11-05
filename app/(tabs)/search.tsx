@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { search, searchSuggestions } from "../../src/services/youtube";
+import { search } from "../../src/services/youtube";
 import type { SearchResults } from "../../src/services/types";
 import { artistLine } from "../../src/services/types";
 import { Artwork, CollectionTile, EmptyState, Icon, SectionHeader, TrackRow } from "../../src/ui/components";
@@ -27,39 +27,44 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
-  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [results, setResults] = useState<SearchResults | null>(null);
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<string[]>(() => readJson(HISTORY_KEY, []));
 
-  // suggestions while typing
+  const latest = useRef(0);
+
+  const fetchResults = (value: string) => {
+    const id = ++latest.current;
+    setSubmitted(value);
+    setLoading(true);
+    void search(value)
+      .then((found) => id === latest.current && setResults(found))
+      .catch(() => id === latest.current && setResults(null))
+      .finally(() => id === latest.current && setLoading(false));
+  };
+
+  // results while typing (no need to press search)
   useEffect(() => {
     const text = query.trim();
-    if (!text || text === submitted) {
-      setSuggestions([]);
-      return;
-    }
-    const timer = setTimeout(() => {
-      void searchSuggestions(text).then(setSuggestions).catch(() => setSuggestions([]));
-    }, 220);
+    if (!text) return;
+    if (text === submitted) return;
+    const timer = setTimeout(() => fetchResults(text), 400);
     return () => clearTimeout(timer);
-  }, [query, submitted]);
+  }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const remember = (value: string) => {
+    const nextHistory = [value, ...history.filter((item) => item !== value)].slice(0, 12);
+    setHistory(nextHistory);
+    writeJson(HISTORY_KEY, nextHistory);
+  };
 
   const run = (text: string) => {
     const value = text.trim();
     if (!value) return;
     Keyboard.dismiss();
     setQuery(value);
-    setSubmitted(value);
-    setSuggestions([]);
-    setLoading(true);
-    const nextHistory = [value, ...history.filter((item) => item !== value)].slice(0, 12);
-    setHistory(nextHistory);
-    writeJson(HISTORY_KEY, nextHistory);
-    void search(value)
-      .then(setResults)
-      .catch(() => setResults(null))
-      .finally(() => setLoading(false));
+    remember(value);
+    if (value !== submitted) fetchResults(value);
   };
 
   const top = results?.top;
@@ -99,19 +104,7 @@ export default function SearchScreen() {
         ) : null}
       </View>
 
-      {suggestions.length > 0 ? (
-        <FlatList
-          data={suggestions}
-          keyboardShouldPersistTaps="handled"
-          keyExtractor={(item) => item}
-          renderItem={({ item }) => (
-            <Pressable onPress={() => run(item)} style={styles.suggestion}>
-              <Icon name="search-outline" size={16} color={colors.tertiary} />
-              <Text style={type.body}>{item}</Text>
-            </Pressable>
-          )}
-        />
-      ) : !submitted ? (
+      {!submitted ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}>
           {history.length ? (
             <>
@@ -139,7 +132,7 @@ export default function SearchScreen() {
             <EmptyState icon="musical-notes-outline" title="Nə dinləmək istəyirsən?" body="Mahnı, sənətçi və ya albom adı yaz." />
           )}
         </ScrollView>
-      ) : loading ? (
+      ) : loading && !results ? (
         <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} />
       ) : results ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}>
@@ -165,7 +158,7 @@ export default function SearchScreen() {
                   </Text>
                   <Text style={type.subhead} numberOfLines={1}>
                     {top.type === "track"
-                      ? `Mahnı · ${artistLine(top.track.artists)}`
+                      ? ["Mahnı", artistLine(top.track.artists)].filter(Boolean).join(" · ")
                       : top.collection.kind === "artist"
                         ? "Sənətçi"
                         : top.collection.subtitle}
@@ -180,7 +173,10 @@ export default function SearchScreen() {
             <TrackRow
               key={track.id}
               track={track}
-              onPress={() => void usePlayer.getState().playTrack(track)}
+              onPress={() => {
+                remember(query.trim());
+                void usePlayer.getState().playTrack(track);
+              }}
               onMore={() => openTrackMenu(track)}
             />
           ))}

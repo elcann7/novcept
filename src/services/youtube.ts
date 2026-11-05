@@ -64,7 +64,9 @@ function artwork(node: Node, size = 544): string {
   if (/googleusercontent|ggpht/.test(url))
     return url.replace(/=w\d+-h\d+[^&]*$/, `=w${size}-h${size}-l90-rj`);
   // video thumbnails: the highest one youtube keeps for every upload
-  return url.replace(/\/(hq|sd|mq)?default\.jpg.*$/, "/hqdefault.jpg");
+  // video thumbnails: hqdefault exists for every upload (the artwork view crops
+  // its letterbox bars away)
+  return url.replace(/\/(hq|sd|mq|maxres)?default\.jpg.*$|\/hq720\.jpg.*$/, "/hqdefault.jpg");
 }
 
 function artistsOf(node: Node): ArtistRef[] {
@@ -154,28 +156,76 @@ export async function homeFeed(): Promise<Shelf[]> {
   return compact((feed.sections ?? []).map(toShelf));
 }
 
+/**
+ * youtube music's own ranking ("top results"): songs and videos together, so user
+ * uploads like remixes show up too, plus artists / albums / playlists.
+ */
 export async function search(query: string): Promise<SearchResults> {
   const yt = await youtube();
-  const [songs, artists, albums, playlists] = await Promise.all([
-    yt.music.search(query, { type: "song" }).catch(() => null),
-    yt.music.search(query, { type: "artist" }).catch(() => null),
+  const [mixed, albums] = await Promise.all([
+    yt.music.search(query),
     yt.music.search(query, { type: "album" }).catch(() => null),
-    yt.music.search(query, { type: "playlist" }).catch(() => null),
   ]);
-  const list = (result: Node, key: string): Node[] => result?.[key]?.contents ?? [];
-  const songList = compact(list(songs, "songs").map((node) => toTrack(node)));
-  const artistList = compact(list(artists, "artists").map(toCard));
+  const nodes: Node[] = [];
+  let top: ShelfItem | undefined;
+  for (const section of (mixed as Node).contents ?? []) {
+    if (section?.type === "MusicCardShelf") {
+      const card = section.title?.endpoint ? section : section;
+      const item = toShelfItem({
+        ...card,
+        id: card.on_tap?.payload?.videoId ?? card.endpoint?.payload?.videoId ?? card.on_tap?.payload?.browseId ?? card.endpoint?.payload?.browseId ?? card.id,
+        title: card.title,
+        item_type: card.subtitle?.toString?.().toLowerCase().startsWith("artist") ? "artist" : undefined,
+      });
+      if (item) top = item;
+      nodes.push(...(card.contents ?? []));
+      continue;
+    }
+    nodes.push(...(section?.contents ?? []));
+  }
+  const tracks: Track[] = [];
+  const artists: CollectionCard[] = [];
+  const playlists: CollectionCard[] = [];
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    const item = toShelfItem(node);
+    if (!item) continue;
+    if (item.type === "track") {
+      if (seen.has(item.track.id)) continue;
+      seen.add(item.track.id);
+      tracks.push(item.track);
+    } else if (item.collection.kind === "artist") artists.push(item.collection);
+    else if (item.collection.kind === "playlist") playlists.push(item.collection);
+  }
+  // the top artist card lists its songs without repeating the artist
+  const topArtist =
+    top?.type === "collection" && top.collection.kind === "artist"
+      ? { id: top.collection.id, name: top.collection.title }
+      : null;
+  const songs = topArtist
+    ? tracks.map((track) => (track.artists.length ? track : { ...track, artists: [topArtist] }))
+    : tracks;
   return {
-    top: artistList[0]
-      ? { type: "collection", collection: artistList[0] }
-      : songList[0]
-        ? { type: "track", track: songList[0] }
-        : undefined,
-    songs: songList,
-    artists: artistList,
-    albums: compact(list(albums, "albums").map(toCard)),
-    playlists: compact(list(playlists, "playlists").map(toCard)),
+    top: top ?? (songs[0] ? { type: "track", track: songs[0] } : undefined),
+    songs,
+    artists,
+    albums: compact(((albums as Node)?.albums?.contents ?? []).map(toCard)),
+    playlists,
   };
+}
+
+/** explore: new albums & singles, new music videos */
+export async function explore(): Promise<Shelf[]> {
+  const yt = await youtube();
+  const page: Node = await yt.music.getExplore();
+  return compact<Shelf>((page.sections ?? []).map(toShelf)).filter((shelf) => !/moods/i.test(shelf.title));
+}
+
+/** songs only, for seeds and trending rows */
+export async function searchSongs(query: string): Promise<Track[]> {
+  const yt = await youtube();
+  const result: Node = await yt.music.search(query, { type: "song" });
+  return compact((result?.songs?.contents ?? []).map((node: Node) => toTrack(node)));
 }
 
 export async function searchSuggestions(query: string): Promise<string[]> {

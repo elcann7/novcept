@@ -69,6 +69,10 @@ export function Artwork({
   round?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  // older caches kept 16:9 hq720 links, which some uploads don't have
+  const source = uri?.replace("/hq720.jpg", "/hqdefault.jpg");
+  // 4:3 video thumbnails carry black bars above and below a 16:9 frame
+  const letterboxed = Boolean(source && /ytimg\.com\/vi\/[^/]+\/(hq|sd|mq)?default\.jpg/.test(source));
   return (
     <View
       style={[
@@ -77,13 +81,13 @@ export function Artwork({
         style,
       ]}
     >
-      {uri ? (
+      {source ? (
         <Image
-          source={{ uri }}
-          style={StyleSheet.absoluteFill}
+          source={{ uri: source }}
+          style={[StyleSheet.absoluteFill, letterboxed && { transform: [{ scale: 1.34 }] }]}
           contentFit="cover"
           transition={180}
-          recyclingKey={uri}
+          recyclingKey={source}
         />
       ) : (
         <Ionicons name="musical-notes" size={size * 0.35} color={colors.tertiary} />

@@ -1,0 +1,103 @@
+import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AmbientBackground } from "../../src/ui/AmbientBackground";
+import { MixCover } from "../../src/ui/HomeTiles";
+import { EmptyState, Icon, IconButton, TrackRow } from "../../src/ui/components";
+import { BOTTOM_SPACE } from "../../src/ui/Shelves";
+import { MiniPlayer } from "../../src/ui/MiniPlayer";
+import { openTrackMenu } from "../../src/ui/TrackMenu";
+import { colors, radius, space, type } from "../../src/ui/theme";
+import { useMixes } from "../../src/store/mixes";
+import { usePlayer } from "../../src/store/player";
+import { useLibrary } from "../../src/store/library";
+
+export default function MixScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const mix = useMixes((state) => state.mixes.find((item) => item.id === id));
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+
+  if (!mix)
+    return (
+      <View style={styles.root}>
+        <EmptyState icon="disc-outline" title="Miks tapılmadı" />
+      </View>
+    );
+
+  const play = (index: number, shuffle = false) => {
+    usePlayer.getState().setShuffle(shuffle);
+    void usePlayer.getState().playTracks(mix.tracks, index, { radio: true });
+  };
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.ambient}>
+        <AmbientBackground uri={mix.covers[0]} dim={0.45} />
+      </View>
+      <FlatList
+        data={mix.tracks}
+        keyExtractor={(track, i) => `${track.id}-${i}`}
+        ListHeaderComponent={
+          <View style={[styles.hero, { paddingTop: insets.top + space(12) }]}>
+            <MixCover mix={mix} size={Math.min(250, width * 0.64)} />
+            <Text style={[type.title, styles.title]}>{mix.title}</Text>
+            <Text style={[type.subhead, styles.subtitle]} numberOfLines={2}>
+              {mix.subtitle}
+            </Text>
+            <Text style={styles.meta}>Dinlədiklərinə görə · {mix.tracks.length} mahnı</Text>
+            <View style={styles.buttons}>
+              <Pressable onPress={() => void useLibrary.getState().downloadAll(mix.tracks)} style={styles.round}>
+                <Icon name="arrow-down-circle-outline" size={24} />
+              </Pressable>
+              <Pressable onPress={() => play(0)} style={[styles.pill, { backgroundColor: colors.accent }]}>
+                <Icon name="play" size={18} color={colors.bg} />
+                <Text style={[styles.pillText, { color: colors.bg }]}>Çal</Text>
+              </Pressable>
+              <Pressable onPress={() => play(Math.floor(Math.random() * mix.tracks.length), true)} style={styles.pill}>
+                <Icon name="shuffle" size={18} />
+                <Text style={styles.pillText}>Qarışdır</Text>
+              </Pressable>
+            </View>
+          </View>
+        }
+        renderItem={({ item, index }) => (
+          <TrackRow track={item} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
+        )}
+        ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
+      />
+      <View style={[styles.back, { top: insets.top + space(1) }]}>
+        <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
+      </View>
+      <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
+        <MiniPlayer />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 560 },
+  hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4) },
+  title: { marginTop: space(4) },
+  subtitle: { textAlign: "center", marginTop: space(1) },
+  meta: { color: colors.tertiary, fontSize: 12, marginTop: space(1.5) },
+  buttons: { flexDirection: "row", alignItems: "center", gap: space(3), marginTop: space(5) },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space(1.5),
+    height: 42,
+    paddingHorizontal: space(5),
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(255,255,255,0.14)",
+    minWidth: 120,
+  },
+  pillText: { color: colors.text, fontSize: 15, fontWeight: "700" },
+  round: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
+  back: { position: "absolute", left: space(2) },
+  backButton: { backgroundColor: "rgba(0,0,0,0.35)", borderRadius: 20, width: 38, height: 38 },
+  mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
+});

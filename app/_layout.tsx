@@ -16,6 +16,8 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="collection/[kind]/[id]" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="mix/[id]" options={{ animation: "slide_from_right" }} />
+        <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
         <Stack.Screen
           name="player"
           options={{ presentation: "modal", gestureEnabled: true, contentStyle: { backgroundColor: "#000" } }}
