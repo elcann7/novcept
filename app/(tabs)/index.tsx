@@ -85,7 +85,6 @@ export default function HomeScreen() {
             <Text style={styles.overline}>{greeting()}</Text>
             <Text style={type.largeTitle}>Dinlə</Text>
           </View>
-          <IconButton name="settings-outline" size={24} onPress={() => router.push("/settings")} label="Settings" style={styles.gear} />
         </View>
 
         {quick.length ? <QuickGrid tracks={quick} onPlay={(track) => play(quick, track)} /> : null}
@@ -137,6 +136,5 @@ const styles = StyleSheet.create({
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 520 },
   header: { flexDirection: "row", alignItems: "flex-end", gap: space(3), paddingHorizontal: space(4) },
   overline: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
-  gear: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: 20, width: 40, height: 40, marginBottom: 4 },
   row: { paddingHorizontal: space(4), gap: space(3) },
 });

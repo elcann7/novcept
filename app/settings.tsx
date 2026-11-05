@@ -5,7 +5,7 @@ import Constants from "expo-constants";
 import { Directory, Paths } from "expo-file-system";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio } from "../modules/echo-audio";
-import { Icon, IconButton, type IconName } from "../src/ui/components";
+import { Icon, IconButton } from "../src/ui/components";
 import { colors, radius, space, type } from "../src/ui/theme";
 import { useSettings, type LyricsSize } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
@@ -22,16 +22,12 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Row({
-  icon,
-  tint = colors.accent,
   title,
   detail,
   right,
   onPress,
   last,
 }: {
-  icon: IconName;
-  tint?: string;
   title: string;
   detail?: string;
   right?: ReactNode;
@@ -40,12 +36,9 @@ function Row({
 }) {
   return (
     <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.elevated }]}>
-      <View style={[styles.badge, { backgroundColor: tint }]}>
-        <Icon name={icon} size={17} color="#fff" />
-      </View>
       <View style={[styles.rowBody, !last && styles.divider]}>
         <View style={{ flex: 1 }}>
-          <Text style={type.body}>{title}</Text>
+          <Text style={styles.rowTitle}>{title}</Text>
           {detail ? <Text style={styles.detail}>{detail}</Text> : null}
         </View>
         {right ?? (onPress ? <Icon name="chevron-forward" size={18} color={colors.tertiary} /> : null)}
@@ -108,20 +101,17 @@ export default function SettingsScreen() {
     <View style={styles.root}>
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
         <IconButton name="chevron-back" size={26} onPress={() => router.back()} label="Back" />
-        <Text style={type.headline}>Ayarlar</Text>
+        <Text style={styles.heading}>Ayarlar</Text>
         <View style={{ width: 38 }} />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space(10) }}>
         <Group title="Çalma">
           <Row
-            icon="radio"
             title="Avtomatik radio"
             detail="Növbə bitəndə zövqünə uyğun mahnılarla davam et"
             right={<Toggle value={settings.radio} onChange={(radio) => settings.set({ radio })} />}
           />
           <Row
-            icon="shuffle"
-            tint="#0EA5E9"
             title="Mahnılar arası keçid"
             detail={settings.crossfade ? `Növbəti mahnı ${settings.crossfade} saniyə əvvəldən qarışır` : "Kəsik keçid"}
           />
@@ -139,10 +129,8 @@ export default function SettingsScreen() {
             ))}
           </View>
           <Row
-            icon="color-wand"
-            tint="#8B5CF6"
             title="Effektləri yadda saxla"
-            detail="Slowed, yankı və s. növbəti açılışda da qalsın"
+            detail="Sürət, yankı və ekvalayzer növbəti açılışda da qalsın"
             right={<Toggle value={settings.keepEffects} onChange={(keepEffects) => settings.set({ keepEffects })} />}
             last
           />
@@ -150,8 +138,6 @@ export default function SettingsScreen() {
 
         <Group title="Sözlər">
           <Row
-            icon="text"
-            tint="#F59E0B"
             title="Yazı ölçüsü"
             last
             right={
@@ -172,8 +158,6 @@ export default function SettingsScreen() {
 
         <Group title="Görünüş">
           <Row
-            icon="sparkles"
-            tint="#EC4899"
             title="Hərəkətli fon"
             detail="Mahnının rəngləri arxa fonda yavaş axır"
             right={<Toggle value={settings.ambientMotion} onChange={(ambientMotion) => settings.set({ ambientMotion })} />}
@@ -183,8 +167,6 @@ export default function SettingsScreen() {
 
         <Group title="Yaddaş">
           <Row
-            icon="arrow-down-circle"
-            tint={colors.success}
             title="Yükləmələr"
             detail={`${Object.keys(downloads).length} mahnı · ${formatBytes(downloadBytes)}`}
             right={
@@ -202,15 +184,11 @@ export default function SettingsScreen() {
             }
           />
           <Row
-            icon="albums"
-            tint="#64748B"
             title="Keşi təmizlə"
             detail="Dinlədikcə saxlanan müvəqqəti fayllar"
             onPress={() => confirm("Keşi təmizlə", "Müvəqqəti səs faylları silinəcək.", clearCache)}
           />
           <Row
-            icon="time"
-            tint="#64748B"
             title="Dinləmə tarixçəsini sil"
             detail="Mikslər də sıfırdan qurulacaq"
             onPress={() =>
@@ -226,14 +204,12 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title="Haqqında">
-          <Row icon="information-circle" tint="#3B82F6" title="Versiya" right={<Text style={styles.value}>{Constants.expoConfig?.version ?? "1.0"}</Text>} />
+          <Row title="Versiya" right={<Text style={styles.value}>{Constants.expoConfig?.version ?? "1.0"}</Text>} />
           <Row
-            icon="pulse"
-            tint="#3B82F6"
             title="Səs mühərriki"
             detail={native ? "Echo mühərriki: yankı və səs tonu açıqdır" : "Expo Go: yankı IPA versiyasında açılır"}
           />
-          <Row icon="musical-notes" tint="#3B82F6" title="Mənbələr" detail="Musiqi: YouTube Music · Sözlər: LRCLIB" last />
+          <Row title="Mənbələr" detail="Musiqi: YouTube Music · Sözlər: LRCLIB" last />
         </Group>
       </ScrollView>
     </View>
@@ -243,17 +219,18 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
+  heading: { color: colors.text, fontSize: 17, fontWeight: "600" },
   group: { marginTop: space(6), paddingHorizontal: space(4) },
-  groupTitle: { color: colors.secondary, fontSize: 13, fontWeight: "600", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: space(2), marginLeft: space(1) },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", paddingLeft: space(3.5) },
-  badge: { width: 30, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  rowBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), paddingVertical: space(3.5), paddingRight: space(3.5), marginLeft: space(3) },
+  groupTitle: { color: colors.secondary, fontSize: 13, fontWeight: "400", textTransform: "uppercase", letterSpacing: 0.2, marginBottom: space(1.5), marginLeft: space(4) },
+  card: { backgroundColor: colors.surface, borderRadius: radius.md + 2, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", paddingLeft: space(4) },
+  rowBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), minHeight: 48, paddingVertical: space(3), paddingRight: space(4) },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
+  rowTitle: { color: colors.text, fontSize: 16, letterSpacing: -0.2 },
   detail: { color: colors.secondary, fontSize: 13, marginTop: 2 },
   value: { color: colors.secondary, fontSize: 15 },
   danger: { color: "#F87171", fontSize: 15, fontWeight: "600" },
-  fadeRow: { flexDirection: "row", gap: space(1.5), paddingHorizontal: space(3.5), paddingBottom: space(3), marginLeft: space(10.5) },
+  fadeRow: { flexDirection: "row", gap: space(1.5), paddingRight: space(4), paddingBottom: space(3), paddingLeft: space(4) },
   fadeItem: { flex: 1, alignItems: "center", backgroundColor: colors.elevated },
   segment: { flexDirection: "row", backgroundColor: colors.elevated, borderRadius: radius.pill, padding: 3 },
   segmentItem: { paddingHorizontal: space(2.5), paddingVertical: space(1.5), borderRadius: radius.pill },

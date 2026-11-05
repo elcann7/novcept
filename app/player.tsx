@@ -255,7 +255,7 @@ export default function PlayerScreen() {
           />
           <Pressable onPress={() => router.push("/effects")} style={[styles.fxButton, effectsOn && styles.fxOn]}>
             <IconButton
-              name="color-wand-outline"
+              name="options-outline"
               size={18}
               color={effectsOn ? colors.bg : "rgba(255,255,255,0.85)"}
               onPress={() => router.push("/effects")}

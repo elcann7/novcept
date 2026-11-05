@@ -11,7 +11,6 @@ import {
   View,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { search } from "../../src/services/youtube";
 import type { SearchResults, Track } from "../../src/services/types";
@@ -104,19 +103,13 @@ export default function SearchScreen() {
         </Pressable>
         <Text style={[type.title, styles.browseTitle]}>Hamısına bax</Text>
         <View style={styles.grid}>
-          {CATEGORIES.map((category, i) => (
+          {CATEGORIES.map((category) => (
             <Pressable
               key={category.id}
               onPress={() => router.push(`/category/${category.id}`)}
               style={({ pressed }) => [styles.category, { backgroundColor: category.color }, pressed && { opacity: 0.8 }]}
             >
               <Text style={styles.categoryTitle}>{category.title}</Text>
-              <LinearGradient
-                colors={["rgba(255,255,255,0.35)", "rgba(0,0,0,0.25)"]}
-                style={[styles.categoryArt, { transform: [{ rotate: i % 2 ? "22deg" : "25deg" }] }]}
-              >
-                <Icon name="musical-notes" size={30} color="rgba(255,255,255,0.9)" />
-              </LinearGradient>
             </Pressable>
           ))}
         </View>
@@ -309,18 +302,8 @@ const styles = StyleSheet.create({
   fakeText: { color: "#121212", fontSize: 16, fontWeight: "700" },
   browseTitle: { paddingHorizontal: space(4), marginTop: space(7), marginBottom: space(3) },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
-  category: { width: "47.8%", height: 100, borderRadius: radius.sm + 2, overflow: "hidden", padding: space(3) },
-  categoryTitle: { color: "#fff", fontSize: 17, fontWeight: "800", maxWidth: "75%" },
-  categoryArt: {
-    position: "absolute",
-    right: -14,
-    bottom: -8,
-    width: 70,
-    height: 70,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  category: { width: "47.8%", height: 96, borderRadius: radius.sm + 2, overflow: "hidden", padding: space(3) },
+  categoryTitle: { color: "#fff", fontSize: 16, fontWeight: "700", letterSpacing: -0.2, maxWidth: "85%" },
   addingTo: { color: colors.accent, fontSize: 13, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
   searchRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   field: {

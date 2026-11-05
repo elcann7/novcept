@@ -62,14 +62,17 @@ export default function EffectsScreen() {
   const nativeOnly = "Expo Go-da yoxdur: Echo-nun öz mühərrikindədir, IPA versiyasında açılır";
 
   return (
-    <View style={styles.root}>
+    <ScrollView
+      style={styles.root}
+      contentInsetAdjustmentBehavior="never"
+      contentContainerStyle={{ gap: space(3), paddingHorizontal: space(4), paddingBottom: insets.bottom + space(6) }}
+    >
       <View style={styles.top}>
         <Text style={type.title}>Effektlər</Text>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Text style={styles.done}>Hazır</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={{ gap: space(3), paddingHorizontal: space(4), paddingBottom: insets.bottom + space(6) }}>
         <Card>
           <Head title="Sürət" />
           <Ruler
@@ -111,7 +114,6 @@ export default function EffectsScreen() {
         <Card>
           <Head
             title="Yankı"
-            badge={<Icon name="sparkles" size={14} color="#FBBF24" />}
             hint={hasReverb ? "Atmosferik məkan və dərinlik" : nativeOnly}
             right={
               <Toggle
@@ -184,14 +186,13 @@ export default function EffectsScreen() {
           <Icon name="refresh" size={16} color={colors.secondary} />
           <Text style={styles.resetText}>Hamısını sıfırla</Text>
         </Pressable>
-      </ScrollView>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(5), paddingTop: space(6), paddingBottom: space(3) },
+  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(1), paddingTop: space(6), paddingBottom: space(1) },
   done: { color: colors.accent, fontSize: 16, fontWeight: "700" },
   card: { backgroundColor: "rgba(255,255,255,0.06)", borderRadius: radius.lg, padding: space(4), gap: space(4) },
   headRow: { flexDirection: "row", alignItems: "center", gap: space(3) },

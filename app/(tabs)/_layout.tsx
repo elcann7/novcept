@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
 import { Icon, type IconName } from "../../src/ui/components";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
+import { AccessoryPlayer } from "../../src/ui/AccessoryPlayer";
 import { colors, space } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 
@@ -24,7 +25,7 @@ function IosTabs() {
     <NativeTabs tintColor={colors.text} minimizeBehavior="onScrollDown">
       {hasTrack ? (
         <NativeTabs.BottomAccessory>
-          <MiniPlayer variant="accessory" />
+          <AccessoryPlayer />
         </NativeTabs.BottomAccessory>
       ) : null}
       <NativeTabs.Trigger name="index">
