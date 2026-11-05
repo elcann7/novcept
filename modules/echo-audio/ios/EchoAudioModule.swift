@@ -127,6 +127,34 @@ public class EchoAudioModule: Module {
       }
     }
 
+    /// blend into `source` over `seconds`; resolves with its duration (-1 if replaced)
+    AsyncFunction("crossfadeTo") { (source: EchoSource, seconds: Double, promise: Promise) in
+      let token = UUID()
+      self.markLatest(token)
+      Task {
+        do {
+          let file = try await EchoFiles.localFile(for: source)
+          await MainActor.run {
+            guard self.isLatest(token) else {
+              promise.resolve(-1.0)
+              return
+            }
+            do {
+              promise.resolve(try self.shared().crossfade(to: file, seconds: seconds))
+            } catch {
+              promise.reject("ERR_ECHO_LOAD", error.localizedDescription)
+            }
+          }
+        } catch {
+          promise.reject("ERR_ECHO_DOWNLOAD", error.localizedDescription)
+        }
+      }
+    }
+
+    AsyncFunction("setEqualizer") { (enabled: Bool, gains: [Double]) in
+      self.shared().setEqualizer(enabled: enabled, gains: gains.map { Float($0) })
+    }.runOnQueue(.main)
+
     /// fetch the next track ahead of time so it starts without a gap
     AsyncFunction("preload") { (source: EchoSource, promise: Promise) in
       Task {

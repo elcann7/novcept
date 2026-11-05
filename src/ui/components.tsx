@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
+import { AppIcon, type IconName } from "./icons";
 import { colors, radius, space, type } from "./theme";
 import type { CollectionCard, Track } from "../services/types";
 import { artistLine } from "../services/types";
@@ -17,10 +18,10 @@ import { formatTime } from "./theme";
 import { useLibrary } from "../store/library";
 import { usePlayer } from "../store/player";
 
-export type IconName = keyof typeof Ionicons.glyphMap;
+export type { IconName };
 
 export function Icon({ name, size = 22, color = colors.text }: { name: IconName; size?: number; color?: string }) {
-  return <Ionicons name={name} size={size} color={color} />;
+  return <AppIcon name={name} size={size} color={color} />;
 }
 
 export function IconButton({
@@ -53,7 +54,7 @@ export function IconButton({
         style,
       ]}
     >
-      <Ionicons name={name} size={size} color={color} />
+      <AppIcon name={name} size={size} color={color} />
     </Pressable>
   );
 }
@@ -90,7 +91,7 @@ export function Artwork({
           recyclingKey={source}
         />
       ) : (
-        <Ionicons name="musical-notes" size={size * 0.35} color={colors.tertiary} />
+        <AppIcon name="musical-notes" size={size * 0.35} color={colors.tertiary} />
       )}
     </View>
   );
@@ -112,7 +113,7 @@ export function DownloadBadge({ id }: { id: string }) {
   const busy = useLibrary((state) => Boolean(state.downloading[id]));
   if (busy) return <ActivityIndicator size="small" color={colors.success} style={{ marginRight: 2 }} />;
   if (!saved) return null;
-  return <Ionicons name="arrow-down-circle" size={15} color={colors.success} />;
+  return <AppIcon name="arrow-down-circle" size={15} color={colors.success} />;
 }
 
 export const TrackRow = memo(function TrackRow({
@@ -225,7 +226,7 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
 export function EmptyState({ icon, title, body }: { icon: IconName; title: string; body?: string }) {
   return (
     <View style={styles.empty}>
-      <Ionicons name={icon} size={40} color={colors.tertiary} />
+      <AppIcon name={icon} size={40} color={colors.tertiary} />
       <Text style={[type.headline, { marginTop: space(3) }]}>{title}</Text>
       {body ? <Text style={[type.subhead, { textAlign: "center", marginTop: space(1) }]}>{body}</Text> : null}
     </View>

@@ -2,6 +2,7 @@
 // <audio> -> dry + convolver (reverb) -> output, with the same api and events.
 // pitch follows speed when they are linked (the app does that), a separate pitch
 // shift is ios only.
+import { EQ_BANDS } from "./EchoAudio.types";
 import type {
   EchoAudioApi,
   EchoEvents,
@@ -13,7 +14,10 @@ import type {
 type Listener = (payload: never) => void;
 
 class WebEchoAudio implements EchoAudioApi {
-  readonly capabilities = { reverb: true, pitch: false };
+  readonly capabilities = { reverb: true, pitch: false, equalizer: true, crossfade: false };
+  private eq: BiquadFilterNode[] = [];
+  private eqGains = new Array(10).fill(0);
+  private eqOn = false;
   private audio = typeof Audio !== "undefined" ? new Audio() : null;
   private context: AudioContext | null = null;
   private dry: GainNode | null = null;
@@ -53,8 +57,18 @@ class WebEchoAudio implements EchoAudioApi {
     this.wet = context.createGain();
     this.convolver = context.createConvolver();
     this.convolver.buffer = impulse(context, 3.2, 2.4);
-    source.connect(this.dry).connect(context.destination);
-    source.connect(this.convolver).connect(this.wet).connect(context.destination);
+    this.eq = EQ_BANDS.map((frequency, i) => {
+      const filter = context.createBiquadFilter();
+      filter.type = i === 0 ? "lowshelf" : i === EQ_BANDS.length - 1 ? "highshelf" : "peaking";
+      filter.frequency.value = frequency;
+      filter.Q.value = 1.1;
+      return filter;
+    });
+    let chain: AudioNode = source;
+    for (const filter of this.eq) chain = chain.connect(filter);
+    chain.connect(this.dry).connect(context.destination);
+    chain.connect(this.convolver).connect(this.wet).connect(context.destination);
+    this.applyEq();
     this.context = context;
     this.applyReverb();
   }
@@ -175,6 +189,21 @@ class WebEchoAudio implements EchoAudioApi {
   async setReverb(mix: number) {
     this.reverbMix = mix;
     this.applyReverb();
+  }
+
+  private applyEq() {
+    this.eq.forEach((filter, i) => (filter.gain.value = this.eqOn ? this.eqGains[i] ?? 0 : 0));
+  }
+
+  async setEqualizer(enabled: boolean, gains: number[]) {
+    this.eqOn = enabled;
+    this.eqGains = gains;
+    this.applyEq();
+  }
+
+  // the browser preview just switches; the phone engines blend
+  async crossfadeTo(source: EchoSource) {
+    return this.load(source, 0, true);
   }
 
   async setNowPlaying(info: EchoNowPlaying) {

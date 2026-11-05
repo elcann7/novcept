@@ -45,9 +45,11 @@ export const ReverbPreset = {
   largeHall2: 12,
 } as const;
 
+export const EQ_BANDS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
 export interface EchoAudioApi {
   /** what this engine can do: the expo go stand-in has no reverb / separate pitch */
-  readonly capabilities: { reverb: boolean; pitch: boolean };
+  readonly capabilities: { reverb: boolean; pitch: boolean; equalizer: boolean; crossfade: boolean };
   load(source: EchoSource, startAt: number, autoplay: boolean): Promise<number>;
   preload(source: EchoSource): Promise<string>;
   play(): Promise<void>;
@@ -59,6 +61,13 @@ export interface EchoAudioApi {
   setPitch(cents: number): Promise<void>;
   setReverb(mix: number, preset: number): Promise<void>;
   setNowPlaying(info: EchoNowPlaying): Promise<void>;
+  /**
+   * start `source` underneath the current song and blend over `seconds`
+   * (apple music style); resolves with its duration, -1 if replaced
+   */
+  crossfadeTo(source: EchoSource, seconds: number): Promise<number>;
+  /** 10 bands at EQ_BANDS hz, gains in dB (-12...12) */
+  setEqualizer(enabled: boolean, gains: number[]): Promise<void>;
   getState(): Promise<EchoState>;
   addListener<K extends keyof EchoEvents>(event: K, listener: EchoEvents[K]): { remove(): void };
 }

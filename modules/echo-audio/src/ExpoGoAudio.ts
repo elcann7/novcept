@@ -1,6 +1,7 @@
 // stand-in engine for expo go, where the native EchoAudio module isn't built in:
-// expo-audio (AVPlayer) behind the same api. speed and "slowed" (pitch following
-// speed) work; reverb and a separate pitch shift need the real engine (ipa build).
+// two expo-audio players (AVPlayer) behind the same api, so songs can blend into
+// each other. speed and "slowed" work; reverb, eq and a separate pitch shift need
+// the real engine (ipa build).
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from "expo-audio";
 import type {
   EchoAudioApi,
@@ -11,35 +12,43 @@ import type {
 } from "./EchoAudio.types";
 
 type Listener = (payload: never) => void;
+type Status = AudioStatus & { error?: string | null };
 const LOAD_TIMEOUT_MS = 25_000;
+const FADE_TICK_MS = 50;
 
 class ExpoGoAudio implements EchoAudioApi {
-  readonly capabilities = { reverb: false, pitch: false };
-  private player: AudioPlayer | null = null;
+  readonly capabilities = { reverb: false, pitch: false, equalizer: false, crossfade: true };
+  private players: AudioPlayer[] = [];
+  private active = 0;
   private listeners = new Map<keyof EchoEvents, Set<Listener>>();
   private generation = 0;
   private rate = 1;
   private preservesPitch = true;
-  private lockScreen = false;
-  private lastStatus: AudioStatus | null = null;
-  private waiters: ((status: AudioStatus) => void)[] = [];
+  private metadata: EchoNowPlaying | null = null;
+  private lockScreenOn = -1;
+  private last: (Status | null)[] = [null, null];
+  private waiters: ((index: number, status: Status) => void)[] = [];
+  private fade: ReturnType<typeof setInterval> | null = null;
 
-  private ensure(): AudioPlayer {
-    if (this.player) return this.player;
-    void setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: true,
-      interruptionMode: "doNotMix",
+  private ensure(): AudioPlayer[] {
+    if (this.players.length) return this.players;
+    void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix" });
+    this.players = [0, 1].map((index) => {
+      const player = createAudioPlayer(null, { updateInterval: 250 });
+      player.addListener("playbackStatusUpdate", (status) => this.onStatus(index, status));
+      return player;
     });
-    const player = createAudioPlayer(null, { updateInterval: 250 });
-    player.addListener("playbackStatusUpdate", (status) => this.onStatus(status));
-    this.player = player;
-    return player;
+    return this.players;
   }
 
-  private onStatus(status: AudioStatus & { error?: string | null }) {
-    this.lastStatus = status;
-    for (const waiter of this.waiters.splice(0)) waiter(status);
+  private get current(): AudioPlayer {
+    return this.ensure()[this.active];
+  }
+
+  private onStatus(index: number, status: Status) {
+    this.last[index] = status;
+    for (const waiter of this.waiters.splice(0)) waiter(index, status);
+    if (index !== this.active) return;
     if (status.error) this.emit("onError", { message: status.error });
     this.emit("onState", this.state());
     if (status.didJustFinish) this.emit("onEnded", { generation: this.generation });
@@ -50,7 +59,7 @@ class ExpoGoAudio implements EchoAudioApi {
   }
 
   private state(): EchoState {
-    const status = this.lastStatus;
+    const status = this.last[this.active];
     return {
       position: status?.currentTime ?? 0,
       duration: status?.duration ?? 0,
@@ -64,15 +73,16 @@ class ExpoGoAudio implements EchoAudioApi {
     player.setPlaybackRate(this.rate, this.preservesPitch ? "high" : undefined);
   }
 
-  private waitLoaded(generation: number): Promise<AudioStatus> {
+  private waitLoaded(index: number, generation: number): Promise<Status> {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("audio took too long to load")), LOAD_TIMEOUT_MS);
-      const check = (status: AudioStatus & { error?: string | null }) => {
+      const check = (from: number, status: Status) => {
         if (generation !== this.generation) {
           clearTimeout(timer);
           resolve(status);
           return;
         }
+        if (from !== index) return this.waiters.push(check);
         if (status.error) {
           clearTimeout(timer);
           reject(new Error(status.error));
@@ -85,16 +95,74 @@ class ExpoGoAudio implements EchoAudioApi {
     });
   }
 
+  private stopFade() {
+    if (this.fade) clearInterval(this.fade);
+    this.fade = null;
+  }
+
+  private lockScreen() {
+    const player = this.current;
+    if (!this.metadata) return;
+    const metadata = {
+      title: this.metadata.title,
+      artist: this.metadata.artist,
+      albumTitle: this.metadata.album,
+      artworkUrl: this.metadata.artworkUrl,
+    };
+    if (this.lockScreenOn !== this.active) {
+      this.players[1 - this.active]?.clearLockScreenControls();
+      player.setActiveForLockScreen(true, metadata, { showSeekBackward: false, showSeekForward: false });
+      this.lockScreenOn = this.active;
+    } else player.updateLockScreenMetadata(metadata);
+  }
+
   async load(source: EchoSource, startAt: number, autoplay: boolean): Promise<number> {
-    const player = this.ensure();
+    const players = this.ensure();
+    this.stopFade();
     const generation = ++this.generation;
+    players[1 - this.active].pause();
+    const player = this.current;
     player.pause();
+    player.volume = 1;
     player.replace({ uri: source.uri, headers: source.headers });
     this.applyRate(player);
-    const status = await this.waitLoaded(generation);
+    const status = await this.waitLoaded(this.active, generation);
     if (generation !== this.generation) return -1;
     if (startAt > 0) await player.seekTo(startAt);
     if (autoplay) player.play();
+    return status.duration;
+  }
+
+  async crossfadeTo(source: EchoSource, seconds: number): Promise<number> {
+    const players = this.ensure();
+    this.stopFade();
+    const generation = ++this.generation;
+    const from = this.active;
+    const to = 1 - from;
+    const incoming = players[to];
+    const outgoing = players[from];
+    incoming.volume = 0;
+    incoming.replace({ uri: source.uri, headers: source.headers });
+    this.applyRate(incoming);
+    const status = await this.waitLoaded(to, generation);
+    if (generation !== this.generation) return -1;
+    incoming.play();
+    // the new song is now the one the app follows
+    this.active = to;
+    this.lockScreen();
+    const started = Date.now();
+    const length = Math.max(0.2, seconds) * 1000;
+    this.fade = setInterval(() => {
+      const t = Math.min(1, (Date.now() - started) / length);
+      // equal-power curve: no dip in loudness halfway
+      incoming.volume = Math.sin((t * Math.PI) / 2);
+      outgoing.volume = Math.cos((t * Math.PI) / 2);
+      if (t >= 1) {
+        this.stopFade();
+        outgoing.pause();
+        outgoing.volume = 1;
+      }
+    }, FADE_TICK_MS);
     return status.duration;
   }
 
@@ -103,54 +171,52 @@ class ExpoGoAudio implements EchoAudioApi {
   }
 
   async play() {
-    this.ensure().play();
+    this.current.play();
   }
 
   async pause() {
-    this.player?.pause();
+    this.stopFade();
+    this.players[1 - this.active]?.pause();
+    this.current.pause();
+    this.current.volume = 1;
   }
 
   async toggle() {
-    const player = this.ensure();
-    if (player.playing) player.pause();
-    else player.play();
+    if (this.current.playing) await this.pause();
+    else this.current.play();
   }
 
   async stop() {
-    this.player?.pause();
+    await this.pause();
   }
 
   async seek(seconds: number) {
-    await this.player?.seekTo(seconds);
+    await this.current.seekTo(seconds);
   }
 
   async setRate(rate: number) {
     this.rate = rate;
-    if (this.player) this.applyRate(this.player);
+    this.ensure().forEach((player) => this.applyRate(player));
   }
 
   // pitch only follows speed here: cents that match the speed mean "slowed"
   async setPitch(cents: number) {
     this.preservesPitch = Math.abs(1200 * Math.log2(this.rate) - cents) >= 1;
-    if (this.player) this.applyRate(this.player);
+    this.ensure().forEach((player) => this.applyRate(player));
   }
 
   async setReverb() {
-    // not available without the native engine
+    // needs the native engine
+  }
+
+  async setEqualizer() {
+    // needs the native engine
   }
 
   async setNowPlaying(info: EchoNowPlaying) {
-    const player = this.ensure();
-    const metadata = {
-      title: info.title,
-      artist: info.artist,
-      albumTitle: info.album,
-      artworkUrl: info.artworkUrl,
-    };
-    if (!this.lockScreen) {
-      player.setActiveForLockScreen(true, metadata, { showSeekBackward: false, showSeekForward: false });
-      this.lockScreen = true;
-    } else player.updateLockScreenMetadata(metadata);
+    this.metadata = info;
+    this.ensure();
+    this.lockScreen();
   }
 
   async getState() {

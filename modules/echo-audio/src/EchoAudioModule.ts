@@ -9,7 +9,7 @@ const native = requireOptionalNativeModule<NativeEchoAudio>("EchoAudio");
 
 function wrap(module: NativeEchoAudio): EchoAudioApi {
   return {
-    capabilities: { reverb: true, pitch: true },
+    capabilities: { reverb: true, pitch: true, equalizer: true, crossfade: true },
     load: (source, startAt, autoplay) => module.load(source, startAt, autoplay),
     preload: (source) => module.preload(source),
     play: () => module.play(),
@@ -21,6 +21,8 @@ function wrap(module: NativeEchoAudio): EchoAudioApi {
     setPitch: (cents) => module.setPitch(cents),
     setReverb: (mix, preset) => module.setReverb(mix, preset),
     setNowPlaying: (info) => module.setNowPlaying(info),
+    crossfadeTo: (source, seconds) => module.crossfadeTo(source, seconds),
+    setEqualizer: (enabled, gains) => module.setEqualizer(enabled, gains),
     getState: () => module.getState(),
     addListener: (event, listener) => module.addListener(event, listener),
   };

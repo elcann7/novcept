@@ -2,44 +2,81 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 
-/// AVAudioEngine player: file -> time pitch (speed, pitch) -> reverb -> output.
-/// Owns the audio session, the lock screen ("now playing") and remote commands.
-/// Everything here runs on the main thread.
+/// one side of the two-deck player: a node and the file it plays
+private final class Deck {
+  let node = AVAudioPlayerNode()
+  var file: AVAudioFile?
+  var connectedFormat: AVAudioFormat?
+  var sampleRate: Double = 44_100
+  var segmentStart: AVAudioFramePosition = 0
+  var token = 0
+
+  var duration: Double {
+    guard let file else { return 0 }
+    return Double(file.length) / sampleRate
+  }
+}
+
+/// AVAudioEngine player:
+///   deck A ┐
+///          ├ mixer -> time pitch (speed, pitch) -> eq (10 bands) -> reverb -> output
+///   deck B ┘
+/// two decks let one song blend into the next (crossfade). owns the audio session,
+/// the lock screen and the remote commands. everything runs on the main thread.
 final class EchoEngine: NSObject {
   typealias Emit = (String, [String: Any?]) -> Void
 
+  static let eqFrequencies: [Float] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
+
   private let emit: Emit
   private let engine = AVAudioEngine()
-  private let player = AVAudioPlayerNode()
+  private let decks = [Deck(), Deck()]
+  private let mixer = AVAudioMixerNode()
   private let timePitch = AVAudioUnitTimePitch()
+  private let eq = AVAudioUnitEQ(numberOfBands: 10)
   private let reverb = AVAudioUnitReverb()
 
-  private var file: AVAudioFile?
-  private var connectedFormat: AVAudioFormat?
-  private var sampleRate: Double = 44_100
-  private var segmentStart: AVAudioFramePosition = 0
-  private var segmentToken = 0
+  private var active = 0
   private var pausedAt: Double = 0
   private var timer: Timer?
+  private var fadeTimer: Timer?
   private var resumeAfterInterruption = false
 
   private var rate: Float = 1
-  private var reverbMix: Float = 0
   private var nowPlaying: [String: Any] = [:]
   private var artworkTask: Task<Void, Never>?
 
-  /// bumps with every load, so JS can drop events of a track it already left
+  /// bumps with every load / crossfade, so JS can drop events of a track it left
   private(set) var generation = 0
   private(set) var isPlaying = false
+
+  private var deck: Deck { decks[active] }
 
   init(emit: @escaping Emit) {
     self.emit = emit
     super.init()
-    engine.attach(player)
+    for deck in decks { engine.attach(deck.node) }
+    engine.attach(mixer)
     engine.attach(timePitch)
+    engine.attach(eq)
     engine.attach(reverb)
+
+    for (index, band) in eq.bands.enumerated() {
+      band.filterType = index == 0 ? .lowShelf : (index == eq.bands.count - 1 ? .highShelf : .parametric)
+      band.frequency = EchoEngine.eqFrequencies[index]
+      band.bandwidth = 1.0
+      band.gain = 0
+      band.bypass = true
+    }
     reverb.loadFactoryPreset(.largeHall)
     reverb.wetDryMix = 0
+
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)
+    engine.connect(mixer, to: timePitch, format: format)
+    engine.connect(timePitch, to: eq, format: format)
+    engine.connect(eq, to: reverb, format: format)
+    engine.connect(reverb, to: engine.mainMixerNode, format: format)
+
     setupSession()
     setupRemoteCommands()
     NotificationCenter.default.addObserver(
@@ -49,39 +86,80 @@ final class EchoEngine: NSObject {
 
   // MARK: - transport
 
-  var duration: Double {
-    guard let file else { return 0 }
-    return Double(file.length) / sampleRate
-  }
+  var duration: Double { deck.duration }
 
   var position: Double {
+    let deck = self.deck
     guard isPlaying,
-      let nodeTime = player.lastRenderTime, nodeTime.isSampleTimeValid,
-      let playerTime = player.playerTime(forNodeTime: nodeTime)
+      let nodeTime = deck.node.lastRenderTime, nodeTime.isSampleTimeValid,
+      let playerTime = deck.node.playerTime(forNodeTime: nodeTime)
     else { return pausedAt }
-    let seconds = Double(segmentStart + playerTime.sampleTime) / sampleRate
-    return max(0, min(duration, seconds))
+    let seconds = Double(deck.segmentStart + playerTime.sampleTime) / deck.sampleRate
+    return max(0, min(deck.duration, seconds))
   }
 
   func load(file url: URL, startAt: Double, autoplay: Bool) throws -> Double {
     let next = try AVAudioFile(forReading: url)
+    stopFade()
     stopTimer()
     generation += 1
-    segmentToken += 1
-    player.stop()
+    let other = decks[1 - active]
+    other.token += 1
+    other.node.stop()
+    other.file = nil
+    deck.node.volume = 1
     isPlaying = false
-    file = next
-    sampleRate = next.processingFormat.sampleRate
-    connect(format: next.processingFormat)
-    pausedAt = max(0, min(startAt, duration))
-    schedule(from: pausedAt)
+    attach(next, to: active)
+    pausedAt = max(0, min(startAt, deck.duration))
+    schedule(deckIndex: active, from: pausedAt)
     if autoplay { play() } else { publishState() }
     updateNowPlayingPlayback()
-    return duration
+    return deck.duration
+  }
+
+  /// the next song starts under the current one and takes over within `seconds`
+  func crossfade(to url: URL, seconds: Double) throws -> Double {
+    let next = try AVAudioFile(forReading: url)
+    guard isPlaying, deck.file != nil else { return try load(file: url, startAt: 0, autoplay: true) }
+    stopFade()
+    let from = active
+    let to = 1 - active
+    attach(next, to: to)
+    schedule(deckIndex: to, from: 0)
+    let incoming = decks[to]
+    let outgoing = decks[from]
+    incoming.node.volume = 0
+    incoming.node.play()
+    active = to
+    generation += 1
+    pausedAt = 0
+    publishState()
+    updateNowPlayingPlayback()
+
+    let started = Date()
+    let length = max(0.2, seconds)
+    let fade = Timer(timeInterval: 0.03, repeats: true) { [weak self] timer in
+      guard let self else { return timer.invalidate() }
+      let t = Float(min(1, Date().timeIntervalSince(started) / length))
+      // equal power: no dip in loudness halfway through
+      incoming.node.volume = sin(t * .pi / 2)
+      outgoing.node.volume = cos(t * .pi / 2)
+      if t >= 1 {
+        timer.invalidate()
+        self.fadeTimer = nil
+        outgoing.token += 1
+        outgoing.node.stop()
+        outgoing.node.volume = 1
+        outgoing.file = nil
+      }
+    }
+    RunLoop.main.add(fade, forMode: .common)
+    fadeTimer = fade
+    return incoming.duration
   }
 
   func play() {
-    guard file != nil else { return }
+    guard deck.file != nil else { return }
     activateSession()
     if !engine.isRunning {
       do {
@@ -91,7 +169,7 @@ final class EchoEngine: NSObject {
         return
       }
     }
-    player.play()
+    deck.node.play()
     isPlaying = true
     startTimer()
     publishState()
@@ -101,7 +179,8 @@ final class EchoEngine: NSObject {
   func pause() {
     guard isPlaying else { return }
     pausedAt = position
-    player.pause()
+    finishFadeNow()
+    deck.node.pause()
     isPlaying = false
     stopTimer()
     publishState()
@@ -113,14 +192,15 @@ final class EchoEngine: NSObject {
   }
 
   func seek(to seconds: Double) {
-    guard file != nil else { return }
+    guard deck.file != nil else { return }
+    finishFadeNow()
     let wasPlaying = isPlaying
-    let target = max(0, min(seconds, duration))
+    let target = max(0, min(seconds, deck.duration))
     pausedAt = target
     isPlaying = false
-    schedule(from: target)
+    schedule(deckIndex: active, from: target)
     if wasPlaying {
-      player.play()
+      deck.node.play()
       isPlaying = true
     }
     publishState()
@@ -128,11 +208,14 @@ final class EchoEngine: NSObject {
   }
 
   func stop() {
+    stopFade()
     stopTimer()
-    segmentToken += 1
-    player.stop()
+    for deck in decks {
+      deck.token += 1
+      deck.node.stop()
+      deck.file = nil
+    }
     isPlaying = false
-    file = nil
     pausedAt = 0
     publishState()
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -157,8 +240,15 @@ final class EchoEngine: NSObject {
     if let value = AVAudioUnitReverbPreset(rawValue: preset) {
       reverb.loadFactoryPreset(value)
     }
-    reverbMix = max(0, min(mix, 100))
-    reverb.wetDryMix = reverbMix
+    reverb.wetDryMix = max(0, min(mix, 100))
+  }
+
+  /// gains in dB for the 10 bands of eqFrequencies
+  func setEqualizer(enabled: Bool, gains: [Float]) {
+    for (index, band) in eq.bands.enumerated() {
+      band.gain = index < gains.count ? max(-12, min(gains[index], 12)) : 0
+      band.bypass = !enabled
+    }
   }
 
   // MARK: - lock screen
@@ -198,45 +288,63 @@ final class EchoEngine: NSObject {
 
   // MARK: - internals
 
-  private func connect(format: AVAudioFormat) {
-    if let connectedFormat, connectedFormat == format { return }
-    let wasRunning = engine.isRunning
-    if wasRunning { engine.stop() }
-    engine.disconnectNodeOutput(player)
-    engine.disconnectNodeOutput(timePitch)
-    engine.disconnectNodeOutput(reverb)
-    engine.connect(player, to: timePitch, format: format)
-    engine.connect(timePitch, to: reverb, format: format)
-    engine.connect(reverb, to: engine.mainMixerNode, format: format)
-    connectedFormat = format
-    engine.prepare()
-  }
-
-  private func schedule(from seconds: Double) {
-    guard let file else { return }
-    segmentToken += 1
-    let token = segmentToken
-    // stopping fires the old segment's completion; its token no longer matches
-    player.stop()
-    let start = AVAudioFramePosition(seconds * sampleRate)
-    segmentStart = max(0, min(start, file.length))
-    let remaining = file.length - segmentStart
-    guard remaining > 0 else { return }
-    player.scheduleSegment(
-      file, startingFrame: segmentStart, frameCount: AVAudioFrameCount(remaining), at: nil,
-      completionCallbackType: .dataPlayedBack
-    ) { [weak self] _ in
-      DispatchQueue.main.async { self?.segmentFinished(token) }
+  private func attach(_ file: AVAudioFile, to index: Int) {
+    let deck = decks[index]
+    deck.token += 1
+    deck.node.stop()
+    deck.file = file
+    deck.sampleRate = file.processingFormat.sampleRate
+    let format = file.processingFormat
+    if deck.connectedFormat == nil || deck.connectedFormat != format {
+      engine.disconnectNodeOutput(deck.node)
+      engine.connect(deck.node, to: mixer, fromBus: 0, toBus: index, format: format)
+      deck.connectedFormat = format
     }
   }
 
-  private func segmentFinished(_ token: Int) {
-    guard token == segmentToken, isPlaying else { return }
+  private func schedule(deckIndex index: Int, from seconds: Double) {
+    let deck = decks[index]
+    guard let file = deck.file else { return }
+    deck.token += 1
+    let token = deck.token
+    // stopping fires the old segment's completion; its token no longer matches
+    deck.node.stop()
+    let start = AVAudioFramePosition(seconds * deck.sampleRate)
+    deck.segmentStart = max(0, min(start, file.length))
+    let remaining = file.length - deck.segmentStart
+    guard remaining > 0 else { return }
+    deck.node.scheduleSegment(
+      file, startingFrame: deck.segmentStart, frameCount: AVAudioFrameCount(remaining), at: nil,
+      completionCallbackType: .dataPlayedBack
+    ) { [weak self] _ in
+      DispatchQueue.main.async { self?.segmentFinished(deck: index, token: token) }
+    }
+  }
+
+  private func segmentFinished(deck index: Int, token: Int) {
+    guard index == active, token == decks[index].token, isPlaying else { return }
     isPlaying = false
     pausedAt = duration
     stopTimer()
     publishState()
     emit("onEnded", ["generation": generation])
+  }
+
+  private func stopFade() {
+    fadeTimer?.invalidate()
+    fadeTimer = nil
+  }
+
+  /// cut a running crossfade short: the incoming song keeps going at full volume
+  private func finishFadeNow() {
+    guard fadeTimer != nil else { return }
+    stopFade()
+    let outgoing = decks[1 - active]
+    outgoing.token += 1
+    outgoing.node.stop()
+    outgoing.node.volume = 1
+    outgoing.file = nil
+    deck.node.volume = 1
   }
 
   private func publishState() {
@@ -342,11 +450,12 @@ final class EchoEngine: NSObject {
     DispatchQueue.main.async {
       let resumeAt = self.position
       let wasPlaying = self.isPlaying
+      self.finishFadeNow()
       self.isPlaying = false
-      self.connectedFormat = nil
-      if let format = self.file?.processingFormat { self.connect(format: format) }
+      for deck in self.decks { deck.connectedFormat = nil }
+      if let file = self.deck.file { self.attach(file, to: self.active) }
       self.pausedAt = resumeAt
-      self.schedule(from: resumeAt)
+      self.schedule(deckIndex: self.active, from: resumeAt)
       if wasPlaying { self.play() }
     }
   }
