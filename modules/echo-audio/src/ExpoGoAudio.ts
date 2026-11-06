@@ -27,6 +27,14 @@ interface Deck {
   removeListener: () => void;
 }
 
+// every player this app has made, across reloads of this file. a player the engine
+// no longer knows about would keep playing with no way to stop it, so each switch
+// sweeps them: anything that isn't the current song, the one fading out or the one
+// loading for a blend is stopped and freed.
+const registry: { players: Set<AudioPlayer>; engine?: { dispose(): void } } =
+  ((globalThis as Record<string, unknown>).__echoGoAudio as typeof registry) ??
+  ((globalThis as Record<string, unknown>).__echoGoAudio = { players: new Set<AudioPlayer>() });
+
 const LOAD_TIMEOUT_MS = 25_000;
 const FADE_TICK_MS = 50;
 
@@ -42,8 +50,8 @@ class ExpoGoAudio implements EchoAudioApi {
   private metadata: EchoNowPlaying | null = null;
   private fade: ReturnType<typeof setInterval> | null = null;
   private modeSet = false;
-  /** a crossfadeTo is waiting for its song */
-  private blendLoading = false;
+  /** the next song loading for a blend (not audible yet) */
+  private pending: Deck | null = null;
 
   private ensureMode() {
     if (this.modeSet) return;
@@ -54,6 +62,7 @@ class ExpoGoAudio implements EchoAudioApi {
   private createDeck(source: EchoSource, generation: number, volume: number): Deck {
     this.ensureMode();
     const player = createAudioPlayer({ uri: source.uri, headers: source.headers }, { updateInterval: 250 });
+    registry.players.add(player);
     player.volume = volume;
     this.applyRate(player);
     const deck: Deck = { player, generation, status: null, removeListener: () => {} };
@@ -67,13 +76,23 @@ class ExpoGoAudio implements EchoAudioApi {
     deck.onLoaded?.(new Error("replaced"));
     deck.onLoaded = undefined;
     deck.removeListener();
-    try {
-      deck.player.pause();
-      deck.player.clearLockScreenControls();
-      deck.player.remove();
-    } catch {
-      // already gone
-    }
+    stopPlayer(deck.player);
+  }
+
+  /** stop every player that isn't one of ours right now */
+  private sweep(...keep: (Deck | null | undefined)[]) {
+    const live = new Set(keep.filter(Boolean).map((deck) => deck!.player));
+    for (const player of registry.players) if (!live.has(player)) stopPlayer(player);
+  }
+
+  /** a reload of this file replaces the engine: silence the old one first */
+  dispose() {
+    this.stopFade();
+    this.release(this.deck);
+    this.release(this.pending);
+    this.deck = null;
+    this.pending = null;
+    this.sweep();
   }
 
   private onStatus(deck: Deck, status: Status) {
@@ -149,8 +168,11 @@ class ExpoGoAudio implements EchoAudioApi {
     this.stopFade();
     const generation = ++this.generation;
     this.release(this.deck);
+    this.release(this.pending);
+    this.pending = null;
     const deck = this.createDeck(source, generation, 1);
     this.deck = deck;
+    this.sweep(deck);
     let status: Status;
     try {
       status = await this.waitLoaded(deck);
@@ -168,9 +190,10 @@ class ExpoGoAudio implements EchoAudioApi {
   async crossfadeTo(source: EchoSource, seconds: number): Promise<number> {
     this.stopFade();
     const generation = ++this.generation;
+    this.release(this.pending);
     const incoming = this.createDeck(source, generation, 0);
+    this.pending = incoming;
     let status: Status;
-    this.blendLoading = true;
     try {
       status = await this.waitLoaded(incoming);
     } catch (error) {
@@ -178,13 +201,14 @@ class ExpoGoAudio implements EchoAudioApi {
       if (generation !== this.generation) return -1;
       throw error;
     } finally {
-      this.blendLoading = false;
+      if (this.pending === incoming) this.pending = null;
     }
     if (generation !== this.generation) {
       this.release(incoming);
       return -1;
     }
     const outgoing = this.deck;
+    this.sweep(outgoing, incoming);
     incoming.player.play();
     // the new song is now the one the app follows
     this.deck = incoming;
@@ -197,7 +221,10 @@ class ExpoGoAudio implements EchoAudioApi {
       // equal-power curve: no dip in loudness halfway
       incoming.player.volume = Math.sin((t * Math.PI) / 2);
       if (outgoing) outgoing.player.volume = Math.cos((t * Math.PI) / 2);
-      if (t >= 1) this.stopFade();
+      if (t >= 1) {
+        this.stopFade();
+        this.sweep(this.deck);
+      }
     }, FADE_TICK_MS);
     return status.duration;
   }
@@ -228,7 +255,7 @@ class ExpoGoAudio implements EchoAudioApi {
     // a seek ends any blend: only the song you're scrubbing keeps playing, and a
     // blend still loading is dropped (crossfadeTo sees the generation move on)
     this.stopFade();
-    if (this.blendLoading) this.generation++;
+    if (this.pending) this.generation++;
     await this.deck?.player.seekTo(seconds);
   }
 
@@ -276,4 +303,19 @@ class ExpoGoAudio implements EchoAudioApi {
   }
 }
 
-export default new ExpoGoAudio();
+function stopPlayer(player: AudioPlayer) {
+  registry.players.delete(player);
+  try {
+    player.pause();
+    player.clearLockScreenControls();
+    player.remove();
+  } catch {
+    // already gone
+  }
+}
+
+registry.engine?.dispose();
+const engine = new ExpoGoAudio();
+registry.engine = engine;
+
+export default engine;
