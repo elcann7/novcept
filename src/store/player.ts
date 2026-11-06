@@ -93,6 +93,8 @@ let nativeGeneration = -1;
 let refilling = false;
 /** a blend into the next song has started for this queue position */
 let crossfadingFrom = -1;
+/** a blend is loading or fading right now */
+let blending = false;
 /** time it takes to fetch the next song before the blend can start */
 const CROSSFADE_LEAD_S = 1.5;
 
@@ -238,18 +240,26 @@ export const usePlayer = create<PlayerState>((set, get) => {
     await load(true);
   };
 
-  // apple music style: the next song starts under the end of this one
+  // apple music style: the next song starts under the end of this one.
+  // one blend at a time: the old song keeps reporting "almost over" while the next
+  // one loads, which used to start a second blend and skip a song.
   const crossfadeNext = async () => {
     const { queue, index, repeat } = get();
     const seconds = useSettings.getState().crossfade;
     const next = queue[index + 1];
-    if (!next || repeat === "one") return;
+    if (!next || repeat === "one" || blending) return;
+    blending = true;
     crossfadingFrom = index;
     const token = ++loadToken;
     try {
       const source = await sourceFor(next);
       if (token !== loadToken) return;
-      set({ index: index + 1 });
+      const duration = await EchoAudio.crossfadeTo(source, seconds);
+      if (token !== loadToken || duration < 0) return;
+      // the next song is audible now: switch the app over to it
+      nativeGeneration = (await EchoAudio.getState()).generation;
+      trustedDuration = lengthOf(next);
+      set({ index: index + 1, duration: trustedDuration || duration || next.durationMs / 1000, position: 0, error: null });
       persistQueue();
       void EchoAudio.setNowPlaying({
         title: next.title,
@@ -257,18 +267,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
         album: next.album?.name,
         artworkUrl: next.artwork,
       });
-      const duration = await EchoAudio.crossfadeTo(source, seconds);
-      if (token !== loadToken || duration < 0) return;
-      nativeGeneration = (await EchoAudio.getState()).generation;
-      trustedDuration = lengthOf(next);
-      set({ duration: trustedDuration || duration || next.durationMs / 1000, position: 0, error: null });
       useLibrary.getState().played(next);
       void prefetchNext();
       void refillRadio();
     } catch {
       // the blend didn't happen: the song plays out and the next one starts as usual
-      if (get().index === index + 1) set({ index });
       crossfadingFrom = -1;
+    } finally {
+      blending = false;
     }
   };
 
@@ -285,7 +291,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       playing: state.playing,
     });
     // the song is over at its real length, whatever the player thinks
-    if (trustedDuration > 0 && state.playing && !get().loading && state.position >= trustedDuration - 0.3 && endedToken !== loadToken) {
+    if (trustedDuration > 0 && state.playing && !get().loading && !blending && state.position >= trustedDuration - 0.3 && endedToken !== loadToken) {
       endedToken = loadToken;
       void advance(true);
       return;
@@ -307,6 +313,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       state.playing &&
       !loading &&
       crossfadingFrom !== index &&
+      !blending &&
       length > seconds * 3
     ) {
       const remaining = (length - state.position) / effects.rate;
