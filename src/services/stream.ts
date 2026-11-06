@@ -130,11 +130,14 @@ export async function resolveStream(videoId: string): Promise<AudioStream> {
           failures.push(`${client.name}: url stops part way`);
           continue;
         }
-        const expire = Number(new URL(format.url).searchParams.get("expire"));
+        const params = new URL(format.url).searchParams;
+        const expire = Number(params.get("expire"));
+        const durationS = Number(params.get("dur")) || Number(format.approxDurationMs) / 1000 || 0;
         return {
           url: format.url,
           mimeType: "audio/mp4",
           ...(length ? { contentLength: length } : {}),
+          ...(durationS > 0 ? { durationS } : {}),
           expiresAt: Number.isFinite(expire) && expire > 0 ? expire * 1000 : Date.now() + 5 * 3600_000,
           client: client.name,
         };

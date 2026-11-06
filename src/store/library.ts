@@ -11,6 +11,8 @@ export interface Download {
   file: string;
   bytes: number;
   savedAt: number;
+  /** exact length from youtube (the player's own guess can be minutes off) */
+  durationS?: number;
 }
 
 interface LibraryState {
@@ -84,7 +86,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       });
       const downloads = {
         ...get().downloads,
-        [track.id]: { track, file: file.uri, bytes: file.size ?? 0, savedAt: Date.now() },
+        [track.id]: { track, file: file.uri, bytes: file.size ?? 0, savedAt: Date.now(), durationS: stream.durationS },
       };
       writeJson(DOWNLOADS_KEY, downloads);
       set({ downloads });

@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 
 struct EchoSource: Record {
@@ -31,15 +32,22 @@ enum EchoFiles {
   static let keep = 40
 
   static func localFile(for source: EchoSource) async throws -> URL {
-    if source.uri.hasPrefix("file://"), let url = URL(string: source.uri) { return url }
-    guard let remote = URL(string: source.uri) else { throw EchoError(message: "bad audio url") }
     let key = (source.cacheKey ?? String(abs(source.uri.hashValue)))
       .replacingOccurrences(of: "/", with: "_")
-    let target = directory.appendingPathComponent("\(key).m4a")
     let fm = FileManager.default
+    let flat = directory.appendingPathComponent("\(key)-flat.m4a")
+    if fm.fileExists(atPath: flat.path) {
+      try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: flat.path)
+      return flat
+    }
+    if source.uri.hasPrefix("file://"), let url = URL(string: source.uri) {
+      return await flattened(url, to: flat, removeSource: false)
+    }
+    guard let remote = URL(string: source.uri) else { throw EchoError(message: "bad audio url") }
+    let target = directory.appendingPathComponent("\(key).m4a")
     if fm.fileExists(atPath: target.path) {
       try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: target.path)
-      return target
+      return await flattened(target, to: flat, removeSource: true)
     }
     var request = URLRequest(url: remote)
     request.timeoutInterval = 30
@@ -52,7 +60,45 @@ enum EchoFiles {
     try? fm.removeItem(at: target)
     try fm.moveItem(at: temp, to: target)
     prune()
-    return target
+    return await flattened(target, to: flat, removeSource: true)
+  }
+
+  /// youtube serves fragmented mp4 (dash): its length lives in fragment boxes that
+  /// AudioFile / AVAudioFile don't read, so the song looks longer and ends in silence.
+  /// a passthrough export rewrites it as a plain m4a (no re-encoding, ~0.1 s).
+  /// on failure the original file is used as is.
+  static func flattened(_ url: URL, to flat: URL, removeSource: Bool) async -> URL {
+    guard isFragmented(url) else { return url }
+    let fm = FileManager.default
+    let asset = AVURLAsset(url: url)
+    guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else { return url }
+    let temp = directory.appendingPathComponent("\(UUID().uuidString).tmp.m4a")
+    session.outputURL = temp
+    session.outputFileType = .m4a
+    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+      session.exportAsynchronously { done.resume() }
+    }
+    guard session.status == .completed else {
+      try? fm.removeItem(at: temp)
+      return url
+    }
+    try? fm.removeItem(at: flat)
+    do {
+      try fm.moveItem(at: temp, to: flat)
+    } catch {
+      try? fm.removeItem(at: temp)
+      return url
+    }
+    if removeSource { try? fm.removeItem(at: url) }
+    return flat
+  }
+
+  /// "dash" brand or a movie-extends box in the header = fragmented mp4
+  static func isFragmented(_ url: URL) -> Bool {
+    guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+    defer { try? handle.close() }
+    guard let head = try? handle.read(upToCount: 4096) else { return false }
+    return head.range(of: Data("dash".utf8)) != nil || head.range(of: Data("mvex".utf8)) != nil
   }
 
   /// least recently used files go first

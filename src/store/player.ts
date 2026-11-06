@@ -96,6 +96,14 @@ let crossfadingFrom = -1;
 /** time it takes to fetch the next song before the blend can start */
 const CROSSFADE_LEAD_S = 1.5;
 
+/** the real length of the current song (see AudioStream.durationS); 0 = unknown */
+let trustedDuration = 0;
+/** load token whose song has already been ended by the length check */
+let endedToken = -1;
+
+const lengthOf = (track: Track) =>
+  streams.get(track.id)?.durationS ?? useLibrary.getState().downloads[track.id]?.durationS ?? track.durationMs / 1000;
+
 async function sourceFor(track: Track): Promise<EchoSource> {
   const saved = useLibrary.getState().downloads[track.id];
   if (saved) return { uri: saved.file, cacheKey: `dl-${track.id}` };
@@ -140,6 +148,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (!track) return;
     const token = ++loadToken;
     crossfadingFrom = -1;
+    trustedDuration = 0;
     set({ loading: true, error: null, position: startAt, duration: track.durationMs / 1000 });
     void EchoAudio.setNowPlaying({
       title: track.title,
@@ -153,7 +162,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const duration = await EchoAudio.load(source, startAt, autoplay);
       if (token !== loadToken || duration < 0) return;
       nativeGeneration = (await EchoAudio.getState()).generation;
-      set({ loading: false, duration: duration || get().duration });
+      trustedDuration = lengthOf(track);
+      set({ loading: false, duration: trustedDuration || duration || get().duration });
       useLibrary.getState().played(track);
       void prefetchNext();
       void refillRadio();
@@ -207,6 +217,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const advance = async (fromEnd: boolean) => {
     const { queue, index, repeat } = get();
     if (fromEnd && repeat === "one") {
+      endedToken = -1;
       EchoAudio.seek(0);
       void EchoAudio.play();
       return;
@@ -249,7 +260,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const duration = await EchoAudio.crossfadeTo(source, seconds);
       if (token !== loadToken || duration < 0) return;
       nativeGeneration = (await EchoAudio.getState()).generation;
-      set({ duration: duration || next.durationMs / 1000, position: 0, error: null });
+      trustedDuration = lengthOf(next);
+      set({ duration: trustedDuration || duration || next.durationMs / 1000, position: 0, error: null });
       useLibrary.getState().played(next);
       void prefetchNext();
       void refillRadio();
@@ -265,11 +277,19 @@ export const usePlayer = create<PlayerState>((set, get) => {
   // native engine -> store
   EchoAudio.addListener("onState", (state) => {
     if (state.generation !== nativeGeneration && get().loading) return;
+    // the engine's own length can't be trusted for youtube's fragmented files
+    const length = trustedDuration || state.duration;
     set({
-      position: state.position,
-      duration: state.duration || get().duration,
+      position: Math.min(state.position, length || state.position),
+      duration: length || get().duration,
       playing: state.playing,
     });
+    // the song is over at its real length, whatever the player thinks
+    if (trustedDuration > 0 && state.playing && !get().loading && state.position >= trustedDuration - 0.3 && endedToken !== loadToken) {
+      endedToken = loadToken;
+      void advance(true);
+      return;
+    }
     const seconds = useSettings.getState().crossfade;
     const { index, effects, loading, queue } = get();
     // a play counts for mixes once it's really been listened to (30 s, or half a short song)
@@ -287,9 +307,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       state.playing &&
       !loading &&
       crossfadingFrom !== index &&
-      state.duration > seconds * 3
+      length > seconds * 3
     ) {
-      const remaining = (state.duration - state.position) / effects.rate;
+      const remaining = (length - state.position) / effects.rate;
       if (remaining <= seconds + CROSSFADE_LEAD_S) void crossfadeNext();
     }
   });

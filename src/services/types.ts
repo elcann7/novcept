@@ -56,6 +56,12 @@ export interface AudioStream {
   url: string;
   mimeType: string;
   contentLength?: number;
+  /**
+   * exact length from youtube. the files are fragmented mp4 (dash), and avplayer
+   * guesses their length from the bitrate of the first fragments: often minutes
+   * too long, with silence after the song. this is the length to trust.
+   */
+  durationS?: number;
   /** epoch ms the url stops working */
   expiresAt: number;
   client: string;
