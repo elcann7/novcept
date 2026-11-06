@@ -432,8 +432,19 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     seek: (seconds) => {
-      set({ position: seconds });
-      void EchoAudio.seek(seconds);
+      const length = trustedDuration || get().duration;
+      const target = length > 0 ? Math.max(0, Math.min(seconds, length - 0.5)) : seconds;
+      // scrubbing cancels a blend that is still loading
+      if (blending) {
+        ++loadToken;
+        blending = false;
+      }
+      // scrubbed into the last seconds: no blend for this song, it plays to its real
+      // end and the next one starts cleanly. scrubbing back out allows it again.
+      const fade = useSettings.getState().crossfade;
+      crossfadingFrom = fade > 0 && length > 0 && length - target <= fade + CROSSFADE_LEAD_S + 1 ? get().index : -1;
+      set({ position: target });
+      void EchoAudio.seek(target);
     },
 
     setRepeat: (repeat) => set({ repeat }),

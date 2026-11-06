@@ -1,7 +1,11 @@
 // stand-in engine for expo go, where the native EchoAudio module isn't built in:
-// two expo-audio players (AVPlayer) behind the same api, so songs can blend into
-// each other. speed and "slowed" work; reverb, eq and a separate pitch shift need
-// the real engine (ipa build).
+// expo-audio players (AVPlayer) behind the same api, so songs can blend into each
+// other. speed and "slowed" work; reverb, eq and a separate pitch shift need the
+// real engine (ipa build).
+//
+// every song gets its own player. reusing one with replace() let the previous
+// song's last status (its length, a position near its end) arrive after the switch
+// and pass for the new song's: wrong lengths, and songs "ending" right away.
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from "expo-audio";
 import type {
   EchoAudioApi,
@@ -13,45 +17,90 @@ import type {
 
 type Listener = (payload: never) => void;
 type Status = AudioStatus & { error?: string | null };
+
+interface Deck {
+  player: AudioPlayer;
+  generation: number;
+  status: Status | null;
+  /** resolves the pending load once this player has its song */
+  onLoaded?: (status: Status | Error) => void;
+  removeListener: () => void;
+}
+
 const LOAD_TIMEOUT_MS = 25_000;
 const FADE_TICK_MS = 50;
 
 class ExpoGoAudio implements EchoAudioApi {
   readonly capabilities = { reverb: false, pitch: false, equalizer: false, crossfade: true };
-  private players: AudioPlayer[] = [];
-  private active = 0;
+  private deck: Deck | null = null;
+  /** the song fading out under a blend */
+  private outgoing: Deck | null = null;
   private listeners = new Map<keyof EchoEvents, Set<Listener>>();
   private generation = 0;
   private rate = 1;
   private preservesPitch = true;
   private metadata: EchoNowPlaying | null = null;
-  private lockScreenOn = -1;
-  private last: (Status | null)[] = [null, null];
-  private waiters: ((index: number, status: Status) => void)[] = [];
   private fade: ReturnType<typeof setInterval> | null = null;
+  private modeSet = false;
+  /** a crossfadeTo is waiting for its song */
+  private blendLoading = false;
 
-  private ensure(): AudioPlayer[] {
-    if (this.players.length) return this.players;
+  private ensureMode() {
+    if (this.modeSet) return;
+    this.modeSet = true;
     void setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: "doNotMix" });
-    this.players = [0, 1].map((index) => {
-      const player = createAudioPlayer(null, { updateInterval: 250 });
-      player.addListener("playbackStatusUpdate", (status) => this.onStatus(index, status));
-      return player;
-    });
-    return this.players;
   }
 
-  private get current(): AudioPlayer {
-    return this.ensure()[this.active];
+  private createDeck(source: EchoSource, generation: number, volume: number): Deck {
+    this.ensureMode();
+    const player = createAudioPlayer({ uri: source.uri, headers: source.headers }, { updateInterval: 250 });
+    player.volume = volume;
+    this.applyRate(player);
+    const deck: Deck = { player, generation, status: null, removeListener: () => {} };
+    const subscription = player.addListener("playbackStatusUpdate", (status: Status) => this.onStatus(deck, status));
+    deck.removeListener = () => subscription.remove();
+    return deck;
   }
 
-  private onStatus(index: number, status: Status) {
-    this.last[index] = status;
-    for (const waiter of this.waiters.splice(0)) waiter(index, status);
-    if (index !== this.active) return;
+  private release(deck: Deck | null) {
+    if (!deck) return;
+    deck.onLoaded?.(new Error("replaced"));
+    deck.onLoaded = undefined;
+    deck.removeListener();
+    try {
+      deck.player.pause();
+      deck.player.clearLockScreenControls();
+      deck.player.remove();
+    } catch {
+      // already gone
+    }
+  }
+
+  private onStatus(deck: Deck, status: Status) {
+    deck.status = status;
+    if (deck.onLoaded) {
+      if (status.error) deck.onLoaded(new Error(status.error));
+      else if (status.isLoaded && status.duration > 0) deck.onLoaded(status);
+    }
+    if (deck !== this.deck) return;
     if (status.error) this.emit("onError", { message: status.error });
     this.emit("onState", this.state());
-    if (status.didJustFinish) this.emit("onEnded", { generation: this.generation });
+    if (status.didJustFinish) this.emit("onEnded", { generation: deck.generation });
+  }
+
+  private waitLoaded(deck: Deck): Promise<Status> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        deck.onLoaded = undefined;
+        reject(new Error("audio took too long to load"));
+      }, LOAD_TIMEOUT_MS);
+      deck.onLoaded = (result) => {
+        clearTimeout(timer);
+        deck.onLoaded = undefined;
+        if (result instanceof Error) reject(result);
+        else resolve(result);
+      };
+    });
   }
 
   private emit<K extends keyof EchoEvents>(event: K, payload: Parameters<EchoEvents[K]>[0]) {
@@ -59,12 +108,12 @@ class ExpoGoAudio implements EchoAudioApi {
   }
 
   private state(): EchoState {
-    const status = this.last[this.active];
+    const status = this.deck?.status;
     return {
       position: status?.currentTime ?? 0,
       duration: status?.duration ?? 0,
       playing: Boolean(status?.playing),
-      generation: this.generation,
+      generation: this.deck?.generation ?? this.generation,
     };
   }
 
@@ -73,95 +122,82 @@ class ExpoGoAudio implements EchoAudioApi {
     player.setPlaybackRate(this.rate, this.preservesPitch ? "high" : undefined);
   }
 
-  private waitLoaded(index: number, generation: number): Promise<Status> {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("audio took too long to load")), LOAD_TIMEOUT_MS);
-      const check = (from: number, status: Status) => {
-        if (generation !== this.generation) {
-          clearTimeout(timer);
-          resolve(status);
-          return;
-        }
-        if (from !== index) return this.waiters.push(check);
-        if (status.error) {
-          clearTimeout(timer);
-          reject(new Error(status.error));
-        } else if (status.isLoaded && status.duration > 0) {
-          clearTimeout(timer);
-          resolve(status);
-        } else this.waiters.push(check);
-      };
-      this.waiters.push(check);
-    });
-  }
-
   private stopFade() {
     if (this.fade) clearInterval(this.fade);
     this.fade = null;
+    this.release(this.outgoing);
+    this.outgoing = null;
+    if (this.deck) this.deck.player.volume = 1;
   }
 
   private lockScreen() {
-    const player = this.current;
-    if (!this.metadata) return;
-    const metadata = {
-      title: this.metadata.title,
-      artist: this.metadata.artist,
-      albumTitle: this.metadata.album,
-      artworkUrl: this.metadata.artworkUrl,
-    };
-    if (this.lockScreenOn !== this.active) {
-      this.players[1 - this.active]?.clearLockScreenControls();
-      player.setActiveForLockScreen(true, metadata, { showSeekBackward: false, showSeekForward: false });
-      this.lockScreenOn = this.active;
-    } else player.updateLockScreenMetadata(metadata);
+    const deck = this.deck;
+    if (!deck || !this.metadata) return;
+    deck.player.setActiveForLockScreen(
+      true,
+      {
+        title: this.metadata.title,
+        artist: this.metadata.artist,
+        albumTitle: this.metadata.album,
+        artworkUrl: this.metadata.artworkUrl,
+      },
+      { showSeekBackward: false, showSeekForward: false },
+    );
   }
 
   async load(source: EchoSource, startAt: number, autoplay: boolean): Promise<number> {
-    const players = this.ensure();
     this.stopFade();
     const generation = ++this.generation;
-    players[1 - this.active].pause();
-    const player = this.current;
-    player.pause();
-    player.volume = 1;
-    player.replace({ uri: source.uri, headers: source.headers });
-    this.applyRate(player);
-    const status = await this.waitLoaded(this.active, generation);
+    this.release(this.deck);
+    const deck = this.createDeck(source, generation, 1);
+    this.deck = deck;
+    let status: Status;
+    try {
+      status = await this.waitLoaded(deck);
+    } catch (error) {
+      if (generation !== this.generation) return -1;
+      throw error;
+    }
     if (generation !== this.generation) return -1;
-    if (startAt > 0) await player.seekTo(startAt);
-    if (autoplay) player.play();
+    if (startAt > 0) await deck.player.seekTo(startAt);
+    if (autoplay) deck.player.play();
+    this.lockScreen();
     return status.duration;
   }
 
   async crossfadeTo(source: EchoSource, seconds: number): Promise<number> {
-    const players = this.ensure();
     this.stopFade();
     const generation = ++this.generation;
-    const from = this.active;
-    const to = 1 - from;
-    const incoming = players[to];
-    const outgoing = players[from];
-    incoming.volume = 0;
-    incoming.replace({ uri: source.uri, headers: source.headers });
-    this.applyRate(incoming);
-    const status = await this.waitLoaded(to, generation);
-    if (generation !== this.generation) return -1;
-    incoming.play();
+    const incoming = this.createDeck(source, generation, 0);
+    let status: Status;
+    this.blendLoading = true;
+    try {
+      status = await this.waitLoaded(incoming);
+    } catch (error) {
+      this.release(incoming);
+      if (generation !== this.generation) return -1;
+      throw error;
+    } finally {
+      this.blendLoading = false;
+    }
+    if (generation !== this.generation) {
+      this.release(incoming);
+      return -1;
+    }
+    const outgoing = this.deck;
+    incoming.player.play();
     // the new song is now the one the app follows
-    this.active = to;
+    this.deck = incoming;
+    this.outgoing = outgoing;
     this.lockScreen();
     const started = Date.now();
     const length = Math.max(0.2, seconds) * 1000;
     this.fade = setInterval(() => {
       const t = Math.min(1, (Date.now() - started) / length);
       // equal-power curve: no dip in loudness halfway
-      incoming.volume = Math.sin((t * Math.PI) / 2);
-      outgoing.volume = Math.cos((t * Math.PI) / 2);
-      if (t >= 1) {
-        this.stopFade();
-        outgoing.pause();
-        outgoing.volume = 1;
-      }
+      incoming.player.volume = Math.sin((t * Math.PI) / 2);
+      if (outgoing) outgoing.player.volume = Math.cos((t * Math.PI) / 2);
+      if (t >= 1) this.stopFade();
     }, FADE_TICK_MS);
     return status.duration;
   }
@@ -171,19 +207,17 @@ class ExpoGoAudio implements EchoAudioApi {
   }
 
   async play() {
-    this.current.play();
+    this.deck?.player.play();
   }
 
   async pause() {
     this.stopFade();
-    this.players[1 - this.active]?.pause();
-    this.current.pause();
-    this.current.volume = 1;
+    this.deck?.player.pause();
   }
 
   async toggle() {
-    if (this.current.playing) await this.pause();
-    else this.current.play();
+    if (this.deck?.player.playing) await this.pause();
+    else this.deck?.player.play();
   }
 
   async stop() {
@@ -191,18 +225,22 @@ class ExpoGoAudio implements EchoAudioApi {
   }
 
   async seek(seconds: number) {
-    await this.current.seekTo(seconds);
+    // a seek ends any blend: only the song you're scrubbing keeps playing, and a
+    // blend still loading is dropped (crossfadeTo sees the generation move on)
+    this.stopFade();
+    if (this.blendLoading) this.generation++;
+    await this.deck?.player.seekTo(seconds);
   }
 
   async setRate(rate: number) {
     this.rate = rate;
-    this.ensure().forEach((player) => this.applyRate(player));
+    for (const deck of [this.deck, this.outgoing]) if (deck) this.applyRate(deck.player);
   }
 
   // pitch only follows speed here: cents that match the speed mean "slowed"
   async setPitch(cents: number) {
     this.preservesPitch = Math.abs(1200 * Math.log2(this.rate) - cents) >= 1;
-    this.ensure().forEach((player) => this.applyRate(player));
+    for (const deck of [this.deck, this.outgoing]) if (deck) this.applyRate(deck.player);
   }
 
   async setReverb() {
@@ -215,8 +253,12 @@ class ExpoGoAudio implements EchoAudioApi {
 
   async setNowPlaying(info: EchoNowPlaying) {
     this.metadata = info;
-    this.ensure();
-    this.lockScreen();
+    if (this.deck) this.deck.player.updateLockScreenMetadata({
+      title: info.title,
+      artist: info.artist,
+      albumTitle: info.album,
+      artworkUrl: info.artworkUrl,
+    });
   }
 
   async getState() {
