@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { buildMixes, mixSeeds, type Mix } from "../services/mixes";
+import { wantedBy } from "../services/taste";
 import { useLibrary } from "./library";
 import { readJson, writeJson } from "./storage";
 
@@ -18,6 +19,9 @@ interface MixesState {
   byId: (id: string) => Mix | undefined;
 }
 
+let builtAtVersion = 0;
+let builtAt = Date.now();
+
 const saved = readJson<{ day: string; seeds: string; mixes: Mix[] }>(KEY, { day: "", seeds: "", mixes: [] });
 
 // rebuilt once a day, when a new artist earns a mix, or on pull to refresh
@@ -33,17 +37,27 @@ export const useMixes = create<MixesState>((set, get) => ({
   },
   refresh: async (force = false) => {
     if (get().loading) return;
-    const { artistPlays, liked } = useLibrary.getState();
-    const seeds = mixSeeds(artistPlays, liked);
+    const taste = useLibrary.getState();
+    const { artistPlays, liked } = taste;
+    // a dislike leaves the mixes at once
+    const wanted = wantedBy(taste);
+    if (get().mixes.some((mix) => mix.tracks.some((track) => !wanted(track))))
+      set({ mixes: get().mixes.map((mix) => ({ ...mix, tracks: mix.tracks.filter(wanted) })) });
+    const seeds = mixSeeds(artistPlays, liked, taste);
     const signature = seeds.map((seed) => seed.name).sort().join("|");
     if (!seeds.length) {
       if (get().mixes.length) get().clear();
       return;
     }
-    if (!force && get().day === today() && get().seeds === signature && get().mixes.length) return;
+    // they follow your listening: new favourite artists at once, otherwise after a
+    // few listens / skips / likes (at most every 10 minutes), and every new day
+    const moved = taste.tasteVersion - builtAtVersion >= 4 && Date.now() - builtAt > 10 * 60 * 1000;
+    if (!force && get().day === today() && get().seeds === signature && get().mixes.length && !moved) return;
     set({ loading: true });
+    builtAtVersion = taste.tasteVersion;
+    builtAt = Date.now();
     try {
-      const mixes = await buildMixes(seeds);
+      const mixes = await buildMixes(seeds, taste);
       if (mixes.length) {
         writeJson(KEY, { day: today(), seeds: signature, mixes });
         set({ mixes, day: today(), seeds: signature });
@@ -54,12 +68,7 @@ export const useMixes = create<MixesState>((set, get) => ({
   },
 }));
 
-// a new favourite artist shows up in the mixes without waiting for tomorrow
-let lastSignature = "";
+// every taste signal re-checks the mixes (refresh decides whether to rebuild)
 useLibrary.subscribe((state, prev) => {
-  if (state.artistPlays === prev.artistPlays && state.liked === prev.liked) return;
-  const signature = mixSeeds(state.artistPlays, state.liked).map((seed) => seed.name).sort().join("|");
-  if (signature === lastSignature) return;
-  lastSignature = signature;
-  if (signature !== useMixes.getState().seeds) void useMixes.getState().refresh();
+  if (state.tasteVersion !== prev.tasteVersion) void useMixes.getState().refresh();
 });

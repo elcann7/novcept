@@ -28,6 +28,7 @@ export default function TrackMenuScreen() {
   const insets = useSafeAreaInsets();
   const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
   const saved = useLibrary((s) => (track ? Boolean(s.downloads[track.id]) : false));
+  const disliked = useLibrary((s) => (track ? Boolean(s.disliked[track.id]) : false));
   const busy = useLibrary((s) => (track ? Boolean(s.downloading[track.id]) : false));
   if (!track) return null;
 
@@ -55,6 +56,11 @@ export default function TrackMenuScreen() {
         label={liked ? "Bəyənilənlərdən çıxar" : "Bəyən"}
         tint={liked ? colors.accent : undefined}
         onPress={() => useLibrary.getState().toggleLike(track)}
+      />
+      <Action
+        icon={disliked ? "arrow-undo-outline" : "thumbs-down-outline"}
+        label={disliked ? "Bəyənmədim-i geri al" : "Bəyənmədim"}
+        onPress={run(() => (disliked ? useLibrary.getState().undislike(track) : usePlayer.getState().dislike(track)))}
       />
       <Action icon="add-circle-outline" label="Playlistə əlavə et" onPress={() => router.push("/add-to-playlist")} />
       <Action

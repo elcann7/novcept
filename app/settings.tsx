@@ -90,6 +90,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const settings = useSettings();
   const downloads = useLibrary((s) => s.downloads);
+  const dislikedCount = useLibrary((s) => Object.keys(s.disliked).length);
   const downloadBytes = useMemo(() => Object.values(downloads).reduce((sum, d) => sum + d.bytes, 0), [downloads]);
   const native = EchoAudio.capabilities.reverb && Platform.OS === "ios";
 
@@ -185,6 +186,26 @@ export default function SettingsScreen() {
             title="Keşi təmizlə"
             detail="Dinlədikcə saxlanan müvəqqəti fayllar"
             onPress={() => confirm("Keşi təmizlə", "Müvəqqəti səs faylları silinəcək.", clearCache)}
+          />
+          <Row
+            title="Bəyənmədiklərim"
+            detail={`${dislikedCount} mahnı`}
+            right={
+              dislikedCount ? (
+                <Pressable
+                  onPress={() =>
+                    confirm("Bəyənmədiklərini sıfırla", "Bu mahnılar yenidən təkliflərdə çıxa bilər.", () => {
+                      writeJson("library.disliked", {});
+                      writeJson("library.artistDislikes", {});
+                      writeJson("library.avoid", {});
+                      useLibrary.setState((state) => ({ disliked: {}, artistDislikes: {}, avoid: {}, tasteVersion: state.tasteVersion + 1 }));
+                    })
+                  }
+                >
+                  <Text style={styles.danger}>Sıfırla</Text>
+                </Pressable>
+              ) : undefined
+            }
           />
           <Row
             title="Dinləmə tarixçəsini sil"

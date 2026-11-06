@@ -4,6 +4,7 @@ import { Directory, File, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import type { Track } from "../services/types";
 import { resolveStream } from "../services/stream";
+import { upNext } from "../services/youtube";
 import { readJson, writeJson } from "./storage";
 
 export interface Download {
@@ -29,9 +30,18 @@ interface LibraryState {
   /** real listens per artist (30 s+), the only thing mixes are built from */
   artistPlays: Record<string, ArtistPlays>;
   listened: (track: Track) => void;
-  /** skips (next before 30 s) per artist: a "not for me" signal */
+  /** skips (next before most of the song was heard) per artist */
   skips: Record<string, number>;
   skipped: (track: Track) => void;
+  /** "bəyənmədim": songs the user never wants again */
+  disliked: Record<string, { track: Track; at: number }>;
+  artistDislikes: Record<string, number>;
+  /** songs youtube plays next to disliked ones: their "type" */
+  avoid: Record<string, number>;
+  dislike: (track: Track) => void;
+  undislike: (track: Track) => void;
+  /** bumps on every taste signal (listen, skip, like, dislike) */
+  tasteVersion: number;
 }
 
 export interface ArtistPlays {
@@ -46,6 +56,12 @@ const DOWNLOADS_KEY = "library.downloads";
 const RECENT_KEY = "library.recent";
 const PLAYS_KEY = "library.artistPlays";
 const SKIPS_KEY = "library.skips";
+const DISLIKED_KEY = "library.disliked";
+const ARTIST_DISLIKES_KEY = "library.artistDislikes";
+const AVOID_KEY = "library.avoid";
+/** how many neighbours of a disliked song are remembered */
+const AVOID_PER_SONG = 12;
+const AVOID_MAX = 600;
 
 const downloadsDir = () => {
   const dir = new Directory(Paths.document, "downloads");
@@ -60,15 +76,20 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   recent: readJson<Track[]>(RECENT_KEY, []),
   artistPlays: readJson<Record<string, ArtistPlays>>(PLAYS_KEY, {}),
   skips: readJson<Record<string, number>>(SKIPS_KEY, {}),
+  disliked: readJson<Record<string, { track: Track; at: number }>>(DISLIKED_KEY, {}),
+  artistDislikes: readJson<Record<string, number>>(ARTIST_DISLIKES_KEY, {}),
+  avoid: readJson<Record<string, number>>(AVOID_KEY, {}),
+  tasteVersion: 0,
 
   isLiked: (id) => get().liked.some((track) => track.id === id),
 
   toggleLike: (track) => {
-    const liked = get().isLiked(track.id)
-      ? get().liked.filter((item) => item.id !== track.id)
-      : [track, ...get().liked];
+    const liking = !get().isLiked(track.id);
+    const liked = liking ? [track, ...get().liked] : get().liked.filter((item) => item.id !== track.id);
     writeJson(LIKED_KEY, liked);
-    set({ liked });
+    set({ liked, tasteVersion: get().tasteVersion + 1 });
+    // liking a song takes back a dislike
+    if (liking && get().disliked[track.id]) get().undislike(track);
   },
 
   download: async (track) => {
@@ -132,7 +153,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     const plays = { ...get().artistPlays };
     plays[name] = { count: (plays[name]?.count ?? 0) + 1, seed: track, last: Date.now() };
     writeJson(PLAYS_KEY, plays);
-    set({ artistPlays: plays });
+    set({ artistPlays: plays, tasteVersion: get().tasteVersion + 1 });
   },
 
   skipped: (track) => {
@@ -140,6 +161,43 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     if (!name) return;
     const skips = { ...get().skips, [name]: (get().skips[name] ?? 0) + 1 };
     writeJson(SKIPS_KEY, skips);
-    set({ skips });
+    set({ skips, tasteVersion: get().tasteVersion + 1 });
+  },
+
+  dislike: (track) => {
+    const name = track.artists[0]?.name;
+    const disliked = { ...get().disliked, [track.id]: { track, at: Date.now() } };
+    const artistDislikes = name ? { ...get().artistDislikes, [name]: (get().artistDislikes[name] ?? 0) + 1 } : get().artistDislikes;
+    const liked = get().liked.filter((item) => item.id !== track.id);
+    writeJson(DISLIKED_KEY, disliked);
+    writeJson(ARTIST_DISLIKES_KEY, artistDislikes);
+    writeJson(LIKED_KEY, liked);
+    set({ disliked, artistDislikes, liked, tasteVersion: get().tasteVersion + 1 });
+    // learn the type: what youtube would play around this song gets pushed down too
+    void upNext(track.id)
+      .then((radio) => {
+        const avoid = { ...get().avoid };
+        for (const near of radio.filter((item) => item.id !== track.id).slice(0, AVOID_PER_SONG))
+          avoid[near.id] = (avoid[near.id] ?? 0) + 1;
+        const trimmed = Object.fromEntries(
+          Object.entries(avoid)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, AVOID_MAX),
+        );
+        writeJson(AVOID_KEY, trimmed);
+        set({ avoid: trimmed, tasteVersion: get().tasteVersion + 1 });
+      })
+      .catch(() => {});
+  },
+
+  undislike: (track) => {
+    const name = track.artists[0]?.name;
+    const disliked = { ...get().disliked };
+    delete disliked[track.id];
+    const artistDislikes = { ...get().artistDislikes };
+    if (name && artistDislikes[name]) artistDislikes[name] -= 1;
+    writeJson(DISLIKED_KEY, disliked);
+    writeJson(ARTIST_DISLIKES_KEY, artistDislikes);
+    set({ disliked, artistDislikes, tasteVersion: get().tasteVersion + 1 });
   },
 }));

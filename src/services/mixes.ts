@@ -3,6 +3,7 @@
 // seeds a youtube music radio, one mix each. no history -> no mixes.
 import type { Track } from "./types";
 import { upNext } from "./youtube";
+import { artistUnwanted, avoidPenalty, wantedBy, type TasteState } from "./taste";
 
 export interface Mix {
   id: string;
@@ -23,7 +24,7 @@ const MAX_MIXES = 4;
 /** how much listening an artist needs before they get a mix */
 export const MIX_THRESHOLD = 3;
 
-export function mixSeeds(plays: Record<string, ArtistSignal>, liked: Track[]): { name: string; seed: Track }[] {
+export function mixSeeds(plays: Record<string, ArtistSignal>, liked: Track[], taste?: TasteState): { name: string; seed: Track }[] {
   const score = new Map<string, { score: number; seed: Track }>();
   for (const [name, entry] of Object.entries(plays)) score.set(name, { score: entry.count, seed: entry.seed });
   // a like is worth a listen and a half
@@ -35,7 +36,7 @@ export function mixSeeds(plays: Record<string, ArtistSignal>, liked: Track[]): {
     else score.set(name, { score: 1.5, seed: track });
   }
   return [...score.entries()]
-    .filter(([, entry]) => entry.score >= MIX_THRESHOLD)
+    .filter(([name, entry]) => entry.score >= MIX_THRESHOLD && !(taste && artistUnwanted(name, taste)))
     .sort((a, b) => b[1].score - a[1].score)
     .slice(0, MAX_MIXES)
     .map(([name, entry]) => ({ name, seed: entry.seed }));
@@ -46,12 +47,20 @@ const artistsOf = (tracks: Track[], skip: string) =>
     .filter((name) => name && name !== skip)
     .slice(0, 2);
 
-export async function buildMixes(seeds: { name: string; seed: Track }[]): Promise<Mix[]> {
+export async function buildMixes(seeds: { name: string; seed: Track }[], taste?: TasteState): Promise<Mix[]> {
+  const wanted = taste ? wantedBy(taste) : () => true;
   const mixes = await Promise.all(
     seeds.map(async ({ name, seed }, i) => {
-      const radio = await upNext(seed.id).catch(() => [] as Track[]);
+      const radio = (await upNext(seed.id).catch(() => [] as Track[])).filter(wanted);
       if (radio.length < 5) return null;
-      const tracks = radio.slice(0, MIX_SIZE);
+      // songs next to something you disliked drift to the back of the mix
+      const ranked = taste
+        ? radio
+            .map((track, position) => ({ track, rank: position + avoidPenalty(track, taste) * 15 }))
+            .sort((a, b) => a.rank - b.rank)
+            .map((entry) => entry.track)
+        : radio;
+      const tracks = ranked.slice(0, MIX_SIZE);
       const others = artistsOf(tracks, name);
       return {
         id: `mix-${i + 1}`,

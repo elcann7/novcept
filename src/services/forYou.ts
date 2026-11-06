@@ -4,6 +4,7 @@
 // keeps skipping, and more than two songs per artist are left out.
 import type { Track } from "./types";
 import { upNext } from "./youtube";
+import { artistUnwanted, avoidPenalty, wantedBy, type TasteState } from "./taste";
 
 export interface TasteSignal {
   count: number;
@@ -23,7 +24,7 @@ export function tasteSeeds(
   plays: Record<string, TasteSignal>,
   recent: Track[],
   liked: Track[],
-  skips: Record<string, number>,
+  taste: TasteState,
 ): Track[] {
   // play count, fading over a couple of weeks
   const now = Date.now();
@@ -36,7 +37,7 @@ export function tasteSeeds(
   return picks
     .filter((track) => {
       const artist = track.artists[0]?.name ?? "";
-      if (seen.has(track.id) || seen.has(`a:${artist}`) || disliked(artist, plays, skips)) return false;
+      if (seen.has(track.id) || seen.has(`a:${artist}`) || !wantedBy(taste)(track) || artistUnwanted(artist, taste)) return false;
       seen.add(track.id);
       seen.add(`a:${artist}`);
       return true;
@@ -44,29 +45,21 @@ export function tasteSeeds(
     .slice(0, SEEDS);
 }
 
-/** skipped clearly more often than listened to */
-const disliked = (artist: string, plays: Record<string, TasteSignal>, skips: Record<string, number>) =>
-  (skips[artist] ?? 0) >= 3 && (skips[artist] ?? 0) > (plays[artist]?.count ?? 0) * 2;
-
-export async function buildForYou(
-  seeds: Track[],
-  heard: Track[],
-  plays: Record<string, TasteSignal>,
-  skips: Record<string, number>,
-): Promise<Track[]> {
+export async function buildForYou(seeds: Track[], heard: Track[], taste: TasteState): Promise<Track[]> {
+  const wanted = wantedBy(taste);
   const radios = await Promise.all(seeds.map((seed) => upNext(seed.id).catch(() => [] as Track[])));
   const skip = new Set([...seeds, ...heard].map((track) => track.id));
   const score = new Map<string, { track: Track; score: number }>();
   radios.forEach((radio, r) => {
     radio
-      .filter((track) => !skip.has(track.id))
+      .filter((track) => !skip.has(track.id) && wanted(track))
       .slice(0, PER_RADIO)
       .forEach((track, position) => {
         // earlier in the radio = closer to the seed; earlier seeds = stronger taste
         const weight = (1 - position / (PER_RADIO * 1.5)) * (1 - r / (seeds.length * 2));
         const entry = score.get(track.id);
         if (entry) entry.score += weight + 0.5;
-        else score.set(track.id, { track, score: weight });
+        else score.set(track.id, { track, score: weight - avoidPenalty(track, taste) });
       });
   });
   const perArtist = new Map<string, number>();
@@ -75,7 +68,6 @@ export async function buildForYou(
     .map((entry) => entry.track)
     .filter((track) => {
       const artist = track.artists[0]?.name ?? "";
-      if (disliked(artist, plays, skips)) return false;
       const count = perArtist.get(artist) ?? 0;
       if (count >= PER_ARTIST) return false;
       perArtist.set(artist, count + 1);

@@ -7,6 +7,7 @@ import { artistLine } from "../services/types";
 import { resolveStream } from "../services/stream";
 import { upNext } from "../services/youtube";
 import { useLibrary } from "./library";
+import { wantedBy } from "../services/taste";
 import { readJson, writeJson } from "./storage";
 import { useSettings } from "./settings";
 
@@ -71,6 +72,8 @@ interface PlayerState {
   playTrack: (track: Track) => Promise<void>;
   playNext: (track: Track) => void;
   addToQueue: (track: Track) => void;
+  /** "bəyənmədim": remember it, take it (and its kind) out of what's coming up */
+  dislike: (track: Track) => void;
   removeFromQueue: (index: number) => void;
   jumpTo: (index: number) => Promise<void>;
   toggle: () => void;
@@ -204,7 +207,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
     try {
       const more = await upNext(seed.id);
       const recent = useLibrary.getState().recent.slice(0, 25).map((track) => track.id);
-      const fresh = unique(more, new Set([...get().queue.map((track) => track.id), ...recent]));
+      const wanted = wantedBy(useLibrary.getState());
+      const fresh = unique(more, new Set([...get().queue.map((track) => track.id), ...recent])).filter(wanted);
       if (fresh.length) {
         set({ queue: [...get().queue, ...fresh.slice(0, 25)] });
         persistQueue();
@@ -218,6 +222,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
   const advance = async (fromEnd: boolean) => {
     const { queue, index, repeat } = get();
+    // played to the end: a full listen, even if the 60 % mark was jumped over
+    const finished = queue[index];
+    if (fromEnd && finished && listenedKey !== `${index}:${finished.id}`) {
+      listenedKey = `${index}:${finished.id}`;
+      useLibrary.getState().listened(finished);
+    }
     if (fromEnd && repeat === "one") {
       endedToken = -1;
       EchoAudio.seek(0);
@@ -298,10 +308,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
     }
     const seconds = useSettings.getState().crossfade;
     const { index, effects, loading, queue } = get();
-    // a play counts for mixes once it's really been listened to (30 s, or half a short song)
+    // a play counts for your taste once most of it was heard (60 %, at most 2.5 min);
+    // leaving earlier is a skip (see next())
     const current = queue[index];
     if (current && !loading && listenedKey !== `${index}:${current.id}`) {
-      const needed = Math.min(30, (state.duration || current.durationMs / 1000) / 2);
+      const needed = Math.min(150, (length || current.durationMs / 1000) * 0.6);
       if (state.position >= needed && needed > 0) {
         listenedKey = `${index}:${current.id}`;
         useLibrary.getState().listened(current);
@@ -383,6 +394,21 @@ export const usePlayer = create<PlayerState>((set, get) => {
       void prefetchNext();
     },
 
+    dislike: (track) => {
+      useLibrary.getState().dislike(track);
+      const { queue, index } = get();
+      const wanted = wantedBy(useLibrary.getState());
+      const upcoming = queue.slice(index + 1).filter(wanted);
+      const playingIt = queue[index]?.id === track.id;
+      set({ queue: [...queue.slice(0, index + 1), ...upcoming] });
+      persistQueue();
+      if (playingIt) {
+        // no skip counted on top of the dislike
+        listenedKey = `${index}:${track.id}`;
+        void advance(false);
+      }
+    },
+
     addToQueue: (track) => {
       set({ queue: [...get().queue, track] });
       persistQueue();
@@ -414,10 +440,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     next: () => {
-      // leaving a song early says "not this one" (feeds the recommendations)
+      // leaving a song before most of it was heard says "not this one"
       const { queue, index, position } = get();
       const current = queue[index];
-      if (current && position < 30 && listenedKey !== `${index}:${current.id}`) useLibrary.getState().skipped(current);
+      if (current && !get().loading && position >= 0 && listenedKey !== `${index}:${current.id}`) useLibrary.getState().skipped(current);
       return advance(false);
     },
 

@@ -1,12 +1,13 @@
 import { create } from "zustand";
 import { buildForYou, tasteSeeds } from "../services/forYou";
+import { wantedBy } from "../services/taste";
 import type { Track } from "../services/types";
 import { useLibrary } from "./library";
 import { readJson, writeJson } from "./storage";
 
 const KEY = "forYou.v1";
 /** rebuilt when the taste seeds change, but not more often than this */
-const MIN_AGE_MS = 20 * 60 * 1000;
+const MIN_AGE_MS = 5 * 60 * 1000;
 
 interface ForYouState {
   tracks: Track[];
@@ -28,8 +29,12 @@ export const useForYou = create<ForYouState>((set, get) => ({
   },
   refresh: async (force = false) => {
     if (get().loading) return;
-    const { artistPlays, recent, liked, skips } = useLibrary.getState();
-    const seeds = tasteSeeds(artistPlays, recent, liked, skips);
+    const taste = useLibrary.getState();
+    const { artistPlays, recent, liked } = taste;
+    // a dislike takes its song out right away, no rebuild needed
+    const wanted = wantedBy(taste);
+    if (get().tracks.some((track) => !wanted(track))) set({ tracks: get().tracks.filter(wanted) });
+    const seeds = tasteSeeds(artistPlays, recent, liked, taste);
     if (!seeds.length) {
       if (get().tracks.length) get().clear();
       return;
@@ -39,7 +44,7 @@ export const useForYou = create<ForYouState>((set, get) => ({
     if (!force && get().tracks.length && (basis === get().basis || fresh)) return;
     set({ loading: true });
     try {
-      const tracks = await buildForYou(seeds, recent, artistPlays, skips);
+      const tracks = await buildForYou(seeds, recent, taste);
       if (tracks.length) {
         const next = { tracks, basis, at: Date.now() };
         writeJson(KEY, next);
@@ -53,6 +58,5 @@ export const useForYou = create<ForYouState>((set, get) => ({
 
 // taste moves with every real listen, like or skip
 useLibrary.subscribe((state, prev) => {
-  if (state.artistPlays !== prev.artistPlays || state.liked !== prev.liked || state.skips !== prev.skips)
-    void useForYou.getState().refresh();
+  if (state.tasteVersion !== prev.tasteVersion) void useForYou.getState().refresh();
 });

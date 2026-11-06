@@ -55,6 +55,8 @@ const SF: Record<string, SFSymbol> = {
   refresh: "arrow.counterclockwise",
   remove: "minus",
   "remove-circle-outline": "minus.circle",
+  "thumbs-down-outline": "hand.thumbsdown",
+  "arrow-undo-outline": "arrow.uturn.backward",
   repeat: "repeat",
   "repeat-one": "repeat.1",
   search: "magnifyingglass",
