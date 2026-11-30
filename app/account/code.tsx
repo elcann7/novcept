@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
   boxError: { borderColor: colors.danger },
   digit: { color: colors.text, fontSize: 26, fontWeight: "700", fontVariant: ["tabular-nums"] },
   // sits over the boxes, invisible: a tap on any box lands on it
-  hidden: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, opacity: 0.02, color: "transparent", fontSize: 1 },
+  hidden: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, opacity: 0, color: "transparent", fontSize: 1, borderWidth: 0, backgroundColor: "transparent", ...({ outlineStyle: "none" } as object) },
   error: { color: colors.danger, fontSize: fontSize.small, marginTop: space(3), paddingHorizontal: space(4), minHeight: 18 },
   foot: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: space(4), paddingTop: space(3) },
   link: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },

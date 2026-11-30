@@ -30,7 +30,7 @@ export function AccountRow() {
 }
 
 const styles = StyleSheet.create({
-  box: { marginHorizontal: space(4), marginTop: space(2), borderRadius: radius.lg, backgroundColor: colors.surface, overflow: "hidden" },
+  box: { marginHorizontal: space(4), marginTop: space(2), marginBottom: space(3), borderRadius: radius.lg, backgroundColor: colors.surface, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: space(3), minHeight: 48, paddingHorizontal: space(4), paddingVertical: space(3) },
   label: { flex: 1, color: colors.text, fontSize: fontSize.md, letterSpacing: -0.2 },
   email: { flex: 1, color: colors.secondary, fontSize: fontSize.body },

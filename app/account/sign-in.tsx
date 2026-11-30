@@ -12,6 +12,7 @@ export default function SignInScreen() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(true);
 
   useEffect(() => {
     if (!backendEnabled) router.back();
@@ -50,7 +51,9 @@ export default function SignInScreen() {
             setEmail(text);
             if (error) setError(null);
           }}
-          style={[styles.input, error ? styles.inputError : null]}
+          style={[styles.input, focused && styles.inputFocus, error ? styles.inputError : null]}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           autoFocus
           autoCapitalize="none"
           autoCorrect={false}
@@ -97,7 +100,10 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     borderWidth: 1.5,
     borderColor: "transparent",
+    // the browser's own focus outline would double the ring
+    ...({ outlineStyle: "none" } as object),
   },
+  inputFocus: { borderColor: colors.text },
   inputError: { borderColor: colors.danger },
   error: { color: colors.danger, fontSize: fontSize.small, marginTop: space(2), minHeight: 18 },
   bar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space(4), paddingTop: space(3), backgroundColor: colors.bg },
