@@ -14,6 +14,7 @@ import { useMixes } from "../src/store/mixes";
 import { useForYou } from "../src/store/forYou";
 import { writeJson } from "../src/store/storage";
 import { usePicks } from "../src/store/picks";
+import { confirmSignOut, openSignIn, useAccount } from "../src/backend/account";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -95,6 +96,7 @@ export default function SettingsScreen() {
   const dislikedCount = useLibrary((s) => Object.keys(s.disliked).length);
   const downloadBytes = useMemo(() => Object.values(downloads).reduce((sum, d) => sum + d.bytes, 0), [downloads]);
   const native = EchoAudio.capabilities.reverb && Platform.OS === "ios";
+  const account = useAccount();
 
   const clearCache = () => {
     try {
@@ -113,6 +115,24 @@ export default function SettingsScreen() {
         <View style={{ width: 38 }} />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space(10) }}>
+        {account.enabled && account.ready ? (
+          <Group title="Hesab">
+            {account.signedIn ? (
+              <Row
+                title={account.email ?? ""}
+                last
+                right={
+                  <Pressable onPress={confirmSignOut} hitSlop={10}>
+                    <Text style={styles.signOut}>Çıxış</Text>
+                  </Pressable>
+                }
+              />
+            ) : (
+              <Row title="Hesaba daxil ol" onPress={openSignIn} last />
+            )}
+          </Group>
+        ) : null}
+
         <Group title="Çalma">
           <Row
             title="Avtomatik radio"
@@ -263,6 +283,7 @@ const styles = StyleSheet.create({
   detail: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2 },
   value: { color: colors.secondary, fontSize: fontSize.body },
   danger: { color: colors.danger, fontSize: fontSize.body, fontWeight: "600" },
+  signOut: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
   fadeRow: { marginLeft: space(4), paddingRight: space(4), paddingBottom: space(3.5), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   segmented: { height: 32 },
 });

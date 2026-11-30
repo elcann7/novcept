@@ -239,10 +239,13 @@ export class SyncEngine {
 
   // ---------- one full pass ----------
 
-  /** reconcile, then flush. one at a time; honours the backoff unless `force`. */
-  sync(force = false): Promise<SyncResult> {
+  /**
+   * reconcile (pull + merge), then flush. one at a time; honours the backoff unless `force`.
+   * `push` skips the pull: right after a local change only the outbox needs to go out.
+   */
+  sync(force = false, push = false): Promise<SyncResult> {
     if (this.running) return this.running;
-    this.running = this.pass(force).finally(() => {
+    this.running = this.pass(force, push).finally(() => {
       this.running = null;
     });
     return this.running;
@@ -252,15 +255,15 @@ export class SyncEngine {
     return { ok: !error, pending: this.pending, retryIn: this.retryIn, ...(error ? { error } : null) };
   }
 
-  private async pass(force: boolean): Promise<SyncResult> {
+  private async pass(force: boolean, push: boolean): Promise<SyncResult> {
     if (!this.state.userId) return this.result();
     if (!force && this.retryIn > 0) return this.result(this.state.lastError ?? "waiting");
     try {
       const hadPending = this.pending > 0;
-      await this.reconcile();
+      if (!push) await this.reconcile();
       await this.flush();
       // a flush can lose a last-write-wins race, or deferred rows can be due: look once more
-      if (hadPending || this.state.deferred.likes.length || this.state.deferred.playlists.length) {
+      if (!push && (hadPending || this.state.deferred.likes.length || this.state.deferred.playlists.length)) {
         await this.reconcile();
         await this.flush();
       }

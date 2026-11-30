@@ -28,7 +28,8 @@ interface PlaylistsState {
   moveTrack: (id: string, from: number, to: number) => void;
 }
 
-const KEY = "playlists.v1";
+export const PLAYLISTS_KEY = "playlists.v1";
+const KEY = PLAYLISTS_KEY;
 
 export const usePlaylists = create<PlaylistsState>((set, get) => {
   const save = (playlists: Playlist[]) => {

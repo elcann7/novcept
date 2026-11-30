@@ -21,6 +21,24 @@ function createStore(): SyncStore {
 
 const store = createStore();
 
+/** the raw string store, for code that keeps its own serialization (the cloud sync's state) */
+export const rawStore = {
+  get: (key: string): string | null => {
+    try {
+      return store.getItemSync(key);
+    } catch {
+      return null;
+    }
+  },
+  set: (key: string, value: string): void => {
+    try {
+      store.setItemSync(key, value);
+    } catch {
+      // storage full or unavailable
+    }
+  },
+};
+
 export function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = store.getItemSync(key);

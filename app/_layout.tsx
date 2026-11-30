@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import "../src/store/wave";
 import { startPlayTracking } from "../src/services/playTracker";
+import { initAuth } from "../src/backend/auth";
 import { colors } from "../src/ui/theme";
 import { useDesktop } from "../src/ui/desktop/desktop";
 import { DesktopShell } from "../src/ui/desktop/Shell";
@@ -29,6 +30,8 @@ const floating = {
 export default function RootLayout() {
   const desktop = useDesktop();
   useEffect(() => startPlayTracking(), []);
+  // the optional account: restores the session (does nothing without a backend)
+  useEffect(() => initAuth(), []);
   const stack = (
     <Stack
       screenOptions={{
@@ -45,6 +48,8 @@ export default function RootLayout() {
       <Stack.Screen name="settings"options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="stats" options={{ animation: "none" }} />
       <Stack.Screen name="profile" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="account/sign-in" options={{ animation: "slide_from_bottom" }} />
+      <Stack.Screen name="account/code" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="edit-profile" options={desktop ? floating : sheet([0.7, 1])} />
       <Stack.Screen name="list/[kind]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="playlist/[id]" options={{ animation: "slide_from_right" }} />

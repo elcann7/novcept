@@ -51,7 +51,7 @@ export interface ArtistPlays {
   last: number;
 }
 
-const LIKED_KEY = "library.liked";
+export const LIKED_KEY = "library.liked";
 const DOWNLOADS_KEY = "library.downloads";
 const RECENT_KEY = "library.recent";
 const PLAYS_KEY = "library.artistPlays";

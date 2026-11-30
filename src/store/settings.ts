@@ -24,7 +24,7 @@ export interface Settings {
   waveNovelty: WaveNovelty;
 }
 
-const DEFAULTS: Settings = {
+export const DEFAULTS: Settings = {
   radio: true,
   lyricsSize: "medium",
   ambientMotion: true,

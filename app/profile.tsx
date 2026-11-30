@@ -18,6 +18,7 @@ import { usePlayer } from "../src/store/player";
 import { usePlaylists } from "../src/store/playlists";
 import { useSettings } from "../src/store/settings";
 import { BOTTOM_SPACE } from "../src/ui/Shelves";
+import { AccountRow } from "../src/ui/AccountRow";
 
 // the system's own segmented control (its typings predate react 19's class types)
 const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<SegmentedControlProps>;
@@ -161,6 +162,7 @@ export default function ProfileScreen() {
         <IconButton name="chevron-back" size={26} onPress={() => router.back()} label="Geri" />
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + BOTTOM_SPACE }}>
+        <AccountRow />
         <View style={styles.header}>
           <Avatar size={96} />
           <Text style={[type.largeTitle, styles.name]} numberOfLines={1}>

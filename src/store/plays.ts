@@ -79,22 +79,89 @@ const web = () => (webLog ??= readJson<PlayEntry[]>(WEB_KEY, []));
 
 const isWeb = Platform.OS === "web";
 
+function insertPlay(row: PlayRow) {
+  if (isWeb) {
+    const log = web();
+    log.push({ ...row, id: (log[log.length - 1]?.id ?? 0) + 1 });
+    if (log.length > WEB_CAP) log.splice(0, log.length - WEB_CAP);
+    writeJson(WEB_KEY, log);
+  } else {
+    database().runSync(
+      "INSERT INTO plays (trackId, title, artist, artistId, artwork, durationMs, startedAt, listenedMs, skipped) VALUES (?,?,?,?,?,?,?,?,?)",
+      [row.trackId, row.title, row.artist, row.artistId, row.artwork, row.durationMs, row.startedAt, row.listenedMs, row.skipped],
+    );
+  }
+}
+
+/** who wants to know about new plays (the cloud sync): set by src/backend/sync/runtime.ts */
+const playListeners = new Set<(row: PlayRow) => void>();
+export function onPlayAdded(listener: (row: PlayRow) => void): () => void {
+  playListeners.add(listener);
+  return () => playListeners.delete(listener);
+}
+
 export function addPlay(row: PlayRow) {
   try {
-    if (isWeb) {
-      const log = web();
-      log.push({ ...row, id: (log[log.length - 1]?.id ?? 0) + 1 });
-      if (log.length > WEB_CAP) log.splice(0, log.length - WEB_CAP);
-      writeJson(WEB_KEY, log);
-    } else {
-      database().runSync(
-        "INSERT INTO plays (trackId, title, artist, artistId, artwork, durationMs, startedAt, listenedMs, skipped) VALUES (?,?,?,?,?,?,?,?,?)",
-        [row.trackId, row.title, row.artist, row.artistId, row.artwork, row.durationMs, row.startedAt, row.listenedMs, row.skipped],
-      );
-    }
+    insertPlay(row);
     bump();
   } catch {
     // the log is a bonus: never break playback over it
+    return;
+  }
+  for (const listener of playListeners) {
+    try {
+      listener(row);
+    } catch {
+      // a sync problem must never reach playback
+    }
+  }
+}
+
+// ---------- cloud sync access (src/backend/sync/local.ts) ----------
+
+/** plays that came from the cloud: written without telling the listeners (they are not new) */
+export function addPlaysQuietly(rows: PlayRow[]) {
+  try {
+    if (isWeb) {
+      for (const row of rows) insertPlay(row);
+    } else {
+      const open = database();
+      open.withTransactionSync(() => rows.forEach(insertPlay));
+    }
+    bump();
+  } catch {
+    // retried by the next sync
+  }
+}
+
+export function playKeys(): { id: number; trackId: string; startedAt: number }[] {
+  if (isWeb) return web().map((r) => ({ id: r.id, trackId: r.trackId, startedAt: r.startedAt }));
+  return database().getAllSync<{ id: number; trackId: string; startedAt: number }>("SELECT id, trackId, startedAt FROM plays");
+}
+
+export function maxPlayId(): number {
+  if (isWeb) return web().reduce((max, r) => Math.max(max, r.id), 0);
+  return database().getFirstSync<{ m: number | null }>("SELECT MAX(id) AS m FROM plays")?.m ?? 0;
+}
+
+/** rows with afterId < id <= upToId, oldest first */
+export function playsPage(afterId: number, upToId: number, limit: number): PlayEntry[] {
+  if (isWeb) return web().filter((r) => r.id > afterId && r.id <= upToId).slice(0, limit);
+  return database().getAllSync<PlayEntry>("SELECT * FROM plays WHERE id > ? AND id <= ? ORDER BY id LIMIT ?", [afterId, upToId, limit]);
+}
+
+/** "sign out and delete local data" */
+export function clearPlays() {
+  try {
+    if (isWeb) {
+      webLog = [];
+      writeJson(WEB_KEY, []);
+    } else {
+      database().runSync("DELETE FROM plays");
+    }
+    bump();
+  } catch {
+    // nothing to clear
   }
 }
 
