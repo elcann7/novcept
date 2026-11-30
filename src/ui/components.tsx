@@ -18,6 +18,7 @@ import { artistLine } from "../services/types";
 import { formatTime } from "./theme";
 import { useLibrary } from "../store/library";
 import { usePlayer } from "../store/player";
+import { NowPlayingBars } from "./NowPlayingBars";
 
 export type { IconName };
 
@@ -132,6 +133,7 @@ export const TrackRow = memo(function TrackRow({
 }) {
   const playingId = usePlayer((state) => state.queue[state.index]?.id);
   const active = playingId === track.id;
+  const playing = usePlayer((state) => state.playing);
   const desktop = useDesktop();
   const [hover, setHover] = useState(false);
   // pc: a table row (# / title / album / duration), hover highlights it
@@ -147,17 +149,22 @@ export const TrackRow = memo(function TrackRow({
           <View style={{ width: 40, alignItems: "center" }}>
             {hover ? (
               <AppIcon name="play" size={14} color={colors.text} />
+            ) : active ? (
+              <NowPlayingBars playing={playing} />
             ) : (
-              <Text style={[styles.rowIndex, { width: 40 }, active && { color: colors.accent }]}>{index + 1}</Text>
+              <Text style={[styles.rowIndex, { width: 40 }]}>{index + 1}</Text>
             )}
           </View>
         ) : null}
         <View style={[styles.dtitle, index === undefined && { paddingLeft: 4 }]}>
           {showArtwork ? <Artwork uri={track.artwork} size={40} /> : null}
           <View style={styles.rowText}>
-            <Text style={[styles.dname, active && { color: colors.accent }]} numberOfLines={1}>
-              {track.title}
-            </Text>
+            <View style={styles.titleLine}>
+              {active && index === undefined ? <NowPlayingBars playing={playing} /> : null}
+              <Text style={[styles.dname, { flexShrink: 1 }]} numberOfLines={1}>
+                {track.title}
+              </Text>
+            </View>
             <View style={styles.rowMeta}>
               <DownloadBadge id={track.id} />
               {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
@@ -188,12 +195,17 @@ export const TrackRow = memo(function TrackRow({
       {showArtwork ? (
         <Artwork uri={track.artwork} size={48} />
       ) : (
-        <Text style={[styles.rowIndex, active && { color: colors.accent }]}>{(index ?? 0) + 1}</Text>
+        <View style={{ width: 24, alignItems: "center" }}>
+          {active ? <NowPlayingBars playing={playing} /> : <Text style={styles.rowIndex}>{(index ?? 0) + 1}</Text>}
+        </View>
       )}
       <View style={styles.rowText}>
-        <Text style={[type.body, styles.rowTitle, active && { color: colors.accent }]} numberOfLines={1}>
-          {track.title}
-        </Text>
+        <View style={styles.titleLine}>
+          {active && showArtwork ? <NowPlayingBars playing={playing} /> : null}
+          <Text style={[type.body, styles.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>
+            {track.title}
+          </Text>
+        </View>
         <View style={styles.rowMeta}>
           <DownloadBadge id={track.id} />
           {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
@@ -313,6 +325,7 @@ const styles = StyleSheet.create({
   rowIndex: { width: 24, textAlign: "center", color: colors.secondary, fontSize: fontSize.body, fontVariant: ["tabular-nums"] },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { fontWeight: "500" },
+  titleLine: { flexDirection: "row", alignItems: "center", gap: 6 },
   rowMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   explicit: {
     fontSize: fontSize.nano,

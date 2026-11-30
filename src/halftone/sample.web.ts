@@ -25,14 +25,13 @@ export async function sampleCells(sources: string[], spec: GridSpec): Promise<st
     ctx.fillRect(0, 0, width, height);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
-    const mosaic = sources.length >= 4;
-    const used = mosaic ? sources.slice(0, 4) : sources.slice(0, 1);
+    const used = sources.slice(0, 1);
     const images = await Promise.all(used.map(load));
     images.forEach((img, i) => {
-      const dw = mosaic ? width / 2 : width;
-      const dh = mosaic ? height / 2 : height;
-      const dx = mosaic ? (i % 2) * dw : 0;
-      const dy = mosaic ? Math.floor(i / 2) * dh : 0;
+      const dw = width;
+      const dh = height;
+      const dx = 0;
+      const dy = 0;
       const { sx, sy, sw, sh } = cropRect(used[i]!, img.naturalWidth, img.naturalHeight, dw / dh);
       ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
     });

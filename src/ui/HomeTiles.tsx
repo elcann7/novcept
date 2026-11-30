@@ -6,7 +6,7 @@ import type { Track } from "../services/types";
 import { Artwork } from "./components";
 import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
 import { usePlayer } from "../store/player";
-import { MIX_GRID, coverSources, isVideoThumb } from "../halftone/core";
+import { MIX_GRID, MIX_GRID_SMALL, coverSources, isVideoThumb } from "../halftone/core";
 import { Dots } from "../halftone/Dots";
 import { useHalftone } from "../halftone/useHalftone";
 
@@ -37,30 +37,24 @@ export function QuickGrid({ tracks, onPlay }: { tracks: Track[]; onPlay: (track:
   );
 }
 
-// the mix cover: a halftone of its lead covers (a dotted print on the app background).
-// the plain 2x2 collage shows while the dots are computed, or when a picture can't be read.
+// the mix cover: a duotone halftone of its lead cover (a dotted print on the app background).
+// the plain cover shows while the dots are computed, or when the picture can't be read.
 export const MixCover = memo(function MixCover({ mix, size }: { mix: Mix; size: number }) {
   const sources = useMemo(() => coverSources(mix.covers), [mix.covers]);
-  const cells = useHalftone(mix.id, sources, MIX_GRID);
-  const collage = sources.length === 4;
-  const cell = collage ? size / 2 : size;
+  const small = size <= 72;
+  const cells = useHalftone(small ? `${mix.id}.s` : mix.id, sources, small ? MIX_GRID_SMALL : MIX_GRID);
+  const uri = sources[0];
   return (
     <View style={[styles.cover, { width: size, height: size }]}>
       {cells ? (
         <Dots cells={cells} width={size} height={size} />
-      ) : (
-        <View style={styles.collage}>
-          {sources.map((uri, i) => (
-            <View key={`${uri}-${i}`} style={{ width: cell, height: cell, overflow: "hidden" }}>
-              <Image
-                source={{ uri }}
-                style={[StyleSheet.absoluteFill, isVideoThumb(uri) && { transform: [{ scale: 1.34 }] }]}
-                contentFit="cover"
-              />
-            </View>
-          ))}
-        </View>
-      )}
+      ) : uri ? (
+        <Image
+          source={{ uri }}
+          style={[StyleSheet.absoluteFill, isVideoThumb(uri) && { transform: [{ scale: 1.34 }] }]}
+          contentFit="cover"
+        />
+      ) : null}
     </View>
   );
 });
@@ -95,7 +89,6 @@ const styles = StyleSheet.create({
   quickTitle: { flex: 1, color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
   cover: { borderRadius: radius.md, overflow: "hidden", backgroundColor: colors.bg },
-  collage: { flexDirection: "row", flexWrap: "wrap" },
   mixTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600", marginTop: space(2) },
   mixSubtitle: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2, lineHeight: 17 },
 });

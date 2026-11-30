@@ -1,5 +1,6 @@
-// halftone: a picture turned into a grid of dots. the dot's size follows the cell's
-// brightness, its color is the cell's own color (pushed a little deeper).
+// halftone: a picture turned into a grid of dots, printed as a duotone: one hue taken
+// from the picture, every dot drawn in it. a cell's brightness sets the dot's size and
+// lightness (dark = small and dim, bright = large and light).
 // sampling the picture is platform code (sample.ts skia / sample.web.ts canvas);
 // everything here is shared and pure.
 import { readJson, writeJson } from "../store/storage";
@@ -24,17 +25,19 @@ export interface Dot {
 }
 
 /** the mix cover: a square */
-export const MIX_GRID: GridSpec = { cols: 26, rows: 26 };
+export const MIX_GRID: GridSpec = { cols: 32, rows: 32 };
+/** the 56 px quick-grid tiles: a coarser grid so the dots stay readable */
+export const MIX_GRID_SMALL: GridSpec = { cols: 14, rows: 14 };
 /** the Dalga card (about 358 x 200) */
 export const WAVE_GRID: GridSpec = { cols: 40, rows: 22 };
 
 /** pixels sampled per cell side before averaging (cleaner than a single tap) */
 export const OVERSAMPLE = 3;
 
-/** the sources that make a cover: a 2x2 mosaic of 4, else the first one */
+/** the one picture that makes a cover: the first one, so the print has a single subject */
 export function coverSources(covers: string[]): string[] {
-  const list = covers.filter(Boolean).map(normalizeCover);
-  return list.length >= 4 ? list.slice(0, 4) : list.slice(0, 1);
+  const first = covers.find(Boolean);
+  return first ? [normalizeCover(first)] : [];
 }
 
 /** ask google hosts for a small square, youtube for the 4:3 frame that always exists */
@@ -90,37 +93,91 @@ export function averageCells(rgba: ArrayLike<number>, { cols, rows }: GridSpec):
   return out;
 }
 
-/** deeper, not louder: pull channels away from their gray by a third, keep them off the extremes */
-function deepen(r: number, g: number, b: number): [number, number, number] {
-  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const k = 1.32;
-  const c = (v: number) => Math.max(0, Math.min(236, y + (v - y) * k));
-  return [c(r), c(g), c(b)];
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  return [h, s, l];
 }
 
-/** keep very dark colors readable as dots on the dark ground */
-function lift(r: number, g: number, b: number): [number, number, number] {
-  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  const add = Math.max(0, 70 - y) * 0.7;
-  return [r + add, g + add, b + add];
+function hslToHex(h: number, s: number, l: number): string {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return `#${hex2((r + m) * 255)}${hex2((g + m) * 255)}${hex2((b + m) * 255)}`;
 }
 
-/** the dots of a cell grid. radius follows brightness; every cell gets one */
-export function dotsOf({ cols, rows, hex }: Cells): Dot[] {
+const channel = (hex: string, i: number, k: number) => parseInt(hex.slice(i * 6 + k * 2, i * 6 + k * 2 + 2), 16);
+
+/**
+ * the picture's one hue: the dominant hue among its most saturated cells, then the average
+ * of those cells (averaging opposite hues would give mud). a gray picture stays nearly gray.
+ */
+export function toneOf({ cols, rows, hex }: Cells): { h: number; s: number } {
+  const n = cols * rows;
+  const cells: { r: number; g: number; b: number; h: number; w: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = channel(hex, i, 0);
+    const g = channel(hex, i, 1);
+    const b = channel(hex, i, 2);
+    const [h, s, l] = rgbToHsl(r, g, b);
+    // washed-out near-black / near-white cells carry no real hue
+    cells.push({ r, g, b, h, w: s * (1 - Math.abs(2 * l - 1)) });
+  }
+  cells.sort((a, b) => b.w - a.w);
+  const top = cells.slice(0, Math.max(1, Math.round(n * 0.2)));
+  const bins = new Array<number>(12).fill(0);
+  for (const c of top) bins[Math.floor(c.h / 30) % 12]! += c.w;
+  let best = 0;
+  for (let i = 0; i < 12; i++) {
+    const score = bins[i]! + 0.5 * (bins[(i + 11) % 12]! + bins[(i + 1) % 12]!);
+    if (score > bins[best]! + 0.5 * (bins[(best + 11) % 12]! + bins[(best + 1) % 12]!)) best = i;
+  }
+  const mid = best * 30 + 15;
+  const near = top.filter((c) => Math.abs(((c.h - mid + 540) % 360) - 180) <= 45);
+  const pool = near.length ? near : top;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (const c of pool) {
+    r += c.r;
+    g += c.g;
+    b += c.b;
+  }
+  const [h, s] = rgbToHsl(r / pool.length, g / pool.length, b / pool.length);
+  // restrained: never neon, but a coloured picture keeps a visible tint
+  const colourful = top[0]!.w > 0.12;
+  return { h, s: colourful ? Math.max(0.3, Math.min(0.55, s * 0.9)) : Math.min(0.1, s) };
+}
+
+/** the dots of a cell grid. radius and lightness follow brightness; every cell gets one */
+export function dotsOf(cells: Cells): Dot[] {
+  const { cols, rows, hex } = cells;
+  const { h, s } = toneOf(cells);
   const dots: Dot[] = [];
   for (let i = 0; i < cols * rows; i++) {
-    const r = parseInt(hex.slice(i * 6, i * 6 + 2), 16);
-    const g = parseInt(hex.slice(i * 6 + 2, i * 6 + 4), 16);
-    const b = parseInt(hex.slice(i * 6 + 4, i * 6 + 6), 16);
+    const r = channel(hex, i, 0);
+    const g = channel(hex, i, 1);
+    const b = channel(hex, i, 2);
     const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
     // dark cells keep a small dot (a print never goes blank), bright ones fill the cell
     const size = Math.min(1, 0.2 + Math.pow(lum, 0.75) * 0.92);
-    const [dr, dg, db] = lift(...deepen(r, g, b));
     dots.push({
       x: (i % cols) + 0.5,
       y: Math.floor(i / cols) + 0.5,
       r: size,
-      color: `#${hex2(dr)}${hex2(dg)}${hex2(db)}`,
+      color: hslToHex(h, s, clamp01(0.3 + Math.pow(lum, 0.8) * 0.52)),
     });
   }
   return dots;
@@ -130,7 +187,7 @@ export function dotsOf({ cols, rows, hex }: Cells): Dot[] {
 
 type Stamped = Cells & { stamp: string };
 const memory = new Map<string, Stamped>();
-const keyOf = (id: string) => `halftone.v1.${id}`;
+const keyOf = (id: string) => `halftone.v2.${id}`;
 
 const hash = (text: string) => {
   let h = 5381;
@@ -168,15 +225,21 @@ export interface WaveDot extends Dot {
   phase: number;
 }
 
-/** dots for the Dalga field; sizes fade in from the left so the text sits on quiet dots */
+const smoothstep = (a: number, b: number, v: number) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+/** dots for the Dalga field; the left half (text and buttons) is empty, full by ~76% */
 export function waveDots(cells: Cells): WaveDot[] {
-  return dotsOf(cells).map((dot) => {
+  const out: WaveDot[] = [];
+  for (const dot of dotsOf(cells)) {
     const u = dot.x / cells.cols;
     const v = dot.y / cells.rows;
-    const edge = Math.max(0, Math.min(1, (u - 0.2) / 0.55));
-    const fade = 0.06 + 0.94 * edge * edge * (3 - 2 * edge);
-    return { ...dot, r: dot.r * fade, phase: u * 5.2 + v * 3.1 };
-  });
+    const r = dot.r * smoothstep(0.52, 0.76, u);
+    if (r > 0.01) out.push({ ...dot, r, phase: u * 5.2 + v * 3.1 });
+  }
+  return out;
 }
 
 /** a dot's size factor at time t (0..1 loops seamlessly): a gentle traveling ripple */
