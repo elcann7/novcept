@@ -6,6 +6,7 @@
     "@expo/vector-icons": "^15.0.2",
     "@react-native-segmented-control/segmented-control": "2.5.7",
     "@shopify/react-native-skia": "2.14.0",
+    "@supabase/supabase-js": "^2.120.0",
     "event-target-polyfill": "^0.0.4",
     "expo": "~58.0.23",
     "expo-audio": "~58.0.11",
