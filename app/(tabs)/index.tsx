@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
@@ -8,9 +8,14 @@ import type { Shelf, Track } from "../../src/services/types";
 import { useAsync } from "../../src/ui/useAsync";
 import { BOTTOM_SPACE, ShelfRow } from "../../src/ui/Shelves";
 import { AmbientBackground } from "../../src/ui/AmbientBackground";
-import { MixTile, QuickGrid } from "../../src/ui/HomeTiles";
+import { MixCover, MixTile, QuickGrid } from "../../src/ui/HomeTiles";
 import { EmptyState, IconButton, SectionHeader } from "../../src/ui/components";
 import { ProfileButton } from "../../src/ui/ProfileButton";
+import { LikedCover, PlaylistCover } from "../../src/ui/PlaylistCover";
+import { Artwork } from "../../src/ui/components";
+import { useDesktop } from "../../src/ui/desktop/desktop";
+import { DeskShelfMeasured, FilterChips, QuickGrid as DeskQuickGrid, type QuickItem } from "../../src/ui/desktop/Cards";
+import { usePlaylists } from "../../src/store/playlists";
 import { colors, space, type } from "../../src/ui/theme";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
@@ -72,7 +77,10 @@ export default function HomeScreen() {
   const mixes = useMixes((state) => state.mixes);
   const mixesLoading = useMixes((state) => state.loading);
   const nowPlaying = usePlayer((state) => state.queue[state.index]);
-
+  const desktop = useDesktop();
+  const playlists = usePlaylists((state) => state.playlists);
+  const [filter, setFilter] = useState<"all" | "songs" | "mixes">("all");
+  const [pageW, setPageW] = useState(0);
 
   const forYou = useForYou((state) => state.tracks);
 
@@ -99,9 +107,36 @@ export default function HomeScreen() {
 
   // spotify's grid: what you played lately (nothing yet -> no grid)
   const quick = useMemo(() => (recent.length >= 2 ? uniqueTracks([...recent, ...liked]).slice(0, 6) : []), [recent, liked]);
-  const ambient = nowPlaying?.artwork ?? quick[0]?.artwork ?? forYou[0]?.artwork ?? home.data?.chart[0]?.artwork;
   const play = (tracks: Track[], track: Track) =>
     void usePlayer.getState().playTracks(tracks, Math.max(0, tracks.findIndex((t) => t.id === track.id)), { radio: true });
+
+  // pc: 2 rows x 4 compact tiles from what is yours: liked songs, playlists, mixes, recent songs
+  const deskQuick = useMemo<QuickItem[]>(() => {
+    const items: QuickItem[] = [];
+    const playAll = (tracks: Track[]) => () => tracks.length && void usePlayer.getState().playTracks(tracks, 0, { radio: true });
+    if (filter !== "mixes") {
+      if (liked.length && filter === "all")
+        items.push({ key: "liked", title: "Bəyənilən mahnılar", art: (n) => <LikedCover size={n} />, onPress: () => router.push("/list/liked"), onPlay: playAll(liked) });
+      if (filter === "all")
+        playlists.slice(0, 3).forEach((pl) =>
+          items.push({ key: pl.id, title: pl.name, art: (n) => <PlaylistCover playlist={pl} size={n} />, onPress: () => router.push(`/playlist/${pl.id}`), onPlay: playAll(pl.tracks) }),
+        );
+    }
+    if (filter !== "songs")
+      mixes.slice(0, 4).forEach((mix) =>
+        items.push({ key: mix.id, title: mix.title, art: (n) => <MixCover mix={mix} size={n} />, onPress: () => router.push(`/mix/${mix.id}`), onPlay: playAll(mix.tracks) }),
+      );
+    if (filter !== "mixes") {
+      const pool = uniqueTracks([...recent, ...liked, ...forYou, ...(home.data?.chart ?? [])]);
+      for (const track of pool) {
+        if (items.length >= 8) break;
+        items.push({ key: "t" + track.id, title: track.title, art: (n) => <Artwork uri={track.artwork} size={n} style={{ borderRadius: 0 }} />, onPress: () => play(pool, track), onPlay: () => play(pool, track) });
+      }
+    }
+    return items.slice(0, 8);
+  }, [filter, liked, playlists, mixes, recent, forYou, home.data?.chart]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ambient = nowPlaying?.artwork ?? quick[0]?.artwork ?? forYou[0]?.artwork ?? home.data?.chart[0]?.artwork;
 
   return (
     <View style={styles.root}>
@@ -109,7 +144,7 @@ export default function HomeScreen() {
         <AmbientBackground uri={ambient} dim={0.5} />
       </View>
       <ScrollView
-        contentContainerStyle={{ paddingTop: insets.top + space(2), paddingBottom: BOTTOM_SPACE }}
+        contentContainerStyle={{ paddingTop: desktop ? 16 : insets.top + space(2), paddingBottom: BOTTOM_SPACE }}
         refreshControl={
           <RefreshControl
             refreshing={home.loading && Boolean(home.data)}
@@ -122,17 +157,50 @@ export default function HomeScreen() {
           />
         }
       >
-        <View style={styles.header}>
-          <ProfileButton size={34} />
-        </View>
+        {desktop ? (
+          <View style={{ paddingHorizontal: 24 }} onLayout={(e) => setPageW(e.nativeEvent.layout.width)}>
+            <FilterChips
+              options={[
+                ["all", "Hamısı"],
+                ["songs", "Mahnılar"],
+                ["mixes", "Mikslər"],
+              ]}
+              value={filter}
+              onChange={setFilter}
+            />
+            {pageW > 0 && deskQuick.length ? (
+              <View style={{ marginTop: 16 }}>
+                <DeskQuickGrid items={deskQuick} width={pageW - 48} />
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <View style={styles.header}>
+            <ProfileButton size={34} />
+          </View>
+        )}
 
-        {quick.length ? <QuickGrid tracks={quick} onPlay={(track) => play(quick, track)} /> : null}
+        {!desktop && quick.length ? <QuickGrid tracks={quick} onPlay={(track) => play(quick, track)} /> : null}
 
-        {forYou.length ? (
+        {filter !== "mixes" && forYou.length ? (
           <ShelfRow shelf={{ title: "Sənin üçün", items: forYou.map((track) => ({ type: "track", track })) }} size={150} />
         ) : null}
 
-        {mixes.length || mixesLoading ? (
+        {desktop && filter !== "songs" && mixes.length ? (
+          <DeskShelfMeasured
+            title="Sənin mikslərin"
+            items={mixes.map((mix) => ({
+              key: mix.id,
+              title: mix.title,
+              subtitle: mix.subtitle,
+              art: (n: number) => <MixCover mix={mix} size={n} />,
+              onPress: () => router.push(`/mix/${mix.id}`),
+              onPlay: () => void usePlayer.getState().playTracks(mix.tracks, 0, { radio: true }),
+            }))}
+          />
+        ) : null}
+
+        {!desktop && (mixes.length || mixesLoading) ? (
           <View>
             <SectionHeader title="Sənin mikslərin" />
             {mixes.length ? (
@@ -150,22 +218,22 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {recent.length ? (
+        {filter !== "mixes" && recent.length ? (
           <ShelfRow shelf={{ title: "Son dinlədiklərin", items: recent.slice(0, 15).map((track) => ({ type: "track", track })) }} size={132} />
         ) : null}
 
-        {home.data?.chart.length ? (
+        {filter !== "mixes" && home.data?.chart.length ? (
           <ShelfRow
             shelf={{ title: "Dünyada ən çox dinlənənlər", items: home.data.chart.slice(0, 30).map((track) => ({ type: "track", track })) }}
             size={140}
           />
         ) : null}
 
-        {home.data?.us.length ? (
+        {filter !== "mixes" && home.data?.us.length ? (
           <ShelfRow shelf={{ title: "ABŞ-da top 100", items: home.data.us.slice(0, 30).map((track) => ({ type: "track", track })) }} size={140} />
         ) : null}
 
-        {home.data?.shelves.map((shelf, i) => <ShelfRow key={`${shelf.title}-${i}`} shelf={{ ...shelf, title: SHELF_TITLES[shelf.title] ?? shelf.title }} />)}
+        {filter !== "mixes" && home.data?.shelves.map((shelf, i) => <ShelfRow key={`${shelf.title}-${i}`} shelf={{ ...shelf, title: SHELF_TITLES[shelf.title] ?? shelf.title }} />)}
 
         {home.loading && !home.data ? <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} /> : null}
         {home.error ? (
@@ -179,7 +247,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 520 },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: space(4), paddingBottom: space(3) },
   row: { paddingHorizontal: space(4), gap: space(3) },

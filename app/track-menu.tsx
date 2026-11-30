@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, Icon, type IconName } from "../src/ui/components";
 import { useTrackMenu } from "../src/ui/TrackMenu";
+import { CenterCard } from "../src/ui/desktop/Panels";
 import { colors, space, type } from "../src/ui/theme";
 import { artistLine } from "../src/services/types";
 import { useLibrary } from "../src/store/library";
@@ -24,6 +25,14 @@ function goTo(path: string) {
 }
 
 export default function TrackMenuScreen() {
+  return (
+    <CenterCard width={460}>
+      <TrackMenuContent />
+    </CenterCard>
+  );
+}
+
+function TrackMenuContent() {
   const track = useTrackMenu((state) => state.track);
   const insets = useSafeAreaInsets();
   const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));

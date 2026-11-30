@@ -31,7 +31,8 @@ export function parseLrc(lrc: string): LyricLine[] {
   for (const raw of lrc.split(/\r?\n/)) {
     const stamps = [...raw.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
     if (stamps.length === 0) continue;
-    const text = raw.replace(/\[[^\]]*\]/g, "").trim();
+    // enhanced LRC also carries per-word <mm:ss.xx> stamps; drop them along with [..] tags
+    const text = raw.replace(/\[[^\]]*\]|<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, "").replace(/\s{2,}/g, " ").trim();
     for (const stamp of stamps) {
       const fraction = stamp[3] ? Number(stamp[3].padEnd(3, "0").slice(0, 3)) : 0;
       lines.push({

@@ -1,8 +1,10 @@
-import { Stack } from "expo-router";
+import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
 import { hasLiquidGlass } from "../src/ui/Glass";
 import { colors } from "../src/ui/theme";
+import { useDesktop } from "../src/ui/desktop/desktop";
+import { DesktopShell } from "../src/ui/desktop/Shell";
 
 // native form sheets: liquid glass on ios 26, a dark card before that
 const sheet = (detents: number[]) => ({
@@ -13,37 +15,62 @@ const sheet = (detents: number[]) => ({
   contentStyle: { backgroundColor: hasLiquidGlass ? "transparent" : colors.surface },
 });
 
+// pc: the same screens float over the page (side panel / centered card)
+const floating = {
+  presentation: "transparentModal" as const,
+  animation: "fade" as const,
+  contentStyle: { backgroundColor: "transparent" },
+};
+
 export default function RootLayout() {
+  const desktop = useDesktop();
+  const stack = (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        // pc: transparent so the shell's song-colored backdrop shows through
+        contentStyle: { backgroundColor: desktop ? "transparent" : colors.bg },
+        ...(desktop ? { animation: "fade" as const } : null),
+      }}
+    >
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="collection/[kind]/[id]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="mix/[id]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="stats" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="list/[kind]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="playlist/[id]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="category/[id]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="add-songs/[addTo]" options={{ animation: "slide_from_bottom" }} />
+      <Stack.Screen
+        name="menu"
+        options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }}
+      />
+      <Stack.Screen name="track-menu" options={desktop ? floating : sheet([0.72, 1])} />
+      <Stack.Screen name="add-to-playlist" options={desktop ? floating : sheet([0.7, 1])} />
+      <Stack.Screen name="effects" options={desktop ? floating : sheet([0.85, 1])} />
+      <Stack.Screen
+        name="player"
+        options={{
+          presentation: desktop ? "fullScreenModal" : "modal",
+          animation: desktop ? "fade" : undefined,
+          gestureEnabled: true,
+          contentStyle: { backgroundColor: "#000" },
+        }}
+      />
+    </Stack>
+  );
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.bg },
-        }}
-      >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="collection/[kind]/[id]" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="mix/[id]" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="stats" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="list/[kind]" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="playlist/[id]" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="category/[id]" options={{ animation: "slide_from_right" }} />
-        <Stack.Screen name="add-songs/[addTo]" options={{ animation: "slide_from_bottom" }} />
-        <Stack.Screen
-          name="menu"
-          options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }}
-        />
-        <Stack.Screen name="track-menu" options={sheet([0.72, 1])} />
-        <Stack.Screen name="add-to-playlist" options={sheet([0.7, 1])} />
-        <Stack.Screen name="effects" options={sheet([0.85, 1])} />
-        <Stack.Screen
-          name="player"
-          options={{ presentation: "modal", gestureEnabled: true, contentStyle: { backgroundColor: "#000" } }}
-        />
-      </Stack>
+      {desktop ? (
+        // navigation's default theme paints scenes light grey; make it see-through so the shell's backdrop shows
+        <ThemeProvider value={{ ...DarkTheme, colors: { ...DarkTheme.colors, background: "transparent", card: "transparent" } }}>
+          <DesktopShell>{stack}</DesktopShell>
+        </ThemeProvider>
+      ) : (
+        stack
+      )}
     </View>
   );
 }

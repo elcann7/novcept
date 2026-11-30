@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -11,7 +11,8 @@ import {
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { AppIcon, type IconName } from "./icons";
-import { colors, radius, space, type } from "./theme";
+import { colors, panel, radius, space, type } from "./theme";
+import { useDesktop } from "./desktop/desktop";
 import type { CollectionCard, Track } from "../services/types";
 import { artistLine } from "../services/types";
 import { formatTime } from "./theme";
@@ -131,6 +132,54 @@ export const TrackRow = memo(function TrackRow({
 }) {
   const playingId = usePlayer((state) => state.queue[state.index]?.id);
   const active = playingId === track.id;
+  const desktop = useDesktop();
+  const [hover, setHover] = useState(false);
+  // pc: a table row (# / title / album / duration), hover highlights it
+  if (desktop)
+    return (
+      <Pressable
+        onPress={onPress}
+        onHoverIn={() => setHover(true)}
+        onHoverOut={() => setHover(false)}
+        style={[styles.drow, hover && { backgroundColor: panel.hover }]}
+      >
+        {index !== undefined ? (
+          <View style={{ width: 40, alignItems: "center" }}>
+            {hover ? (
+              <AppIcon name="play" size={14} color={colors.text} />
+            ) : (
+              <Text style={[styles.rowIndex, { width: 40 }, active && { color: colors.accent }]}>{index + 1}</Text>
+            )}
+          </View>
+        ) : null}
+        <View style={[styles.dtitle, index === undefined && { paddingLeft: 4 }]}>
+          {showArtwork ? <Artwork uri={track.artwork} size={40} /> : null}
+          <View style={styles.rowText}>
+            <Text style={[styles.dname, active && { color: colors.accent }]} numberOfLines={1}>
+              {track.title}
+            </Text>
+            <View style={styles.rowMeta}>
+              <DownloadBadge id={track.id} />
+              {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
+              <Text style={[type.subhead, hover && { color: colors.text }]} numberOfLines={1}>
+                {artistLine(track.artists)}
+              </Text>
+            </View>
+          </View>
+        </View>
+        <Text style={[type.subhead, styles.dalbum]} numberOfLines={1}>
+          {track.album?.name ?? artistLine(track.artists)}
+        </Text>
+        <Text style={[type.subhead, styles.dtime]}>{track.durationMs ? formatTime(track.durationMs / 1000) : ""}</Text>
+        <View style={{ width: 36, alignItems: "center" }}>
+          {onMore ? (
+            <View style={{ opacity: hover ? 1 : 0 }}>
+              <IconButton name="ellipsis-horizontal" size={18} color={colors.secondary} onPress={onMore} label="More" />
+            </View>
+          ) : null}
+        </View>
+      </Pressable>
+    );
   return (
     <Pressable
       onPress={onPress}
@@ -256,6 +305,11 @@ const styles = StyleSheet.create({
     paddingVertical: space(2),
     gap: space(3),
   },
+  drow: { flexDirection: "row", alignItems: "center", height: 56, marginHorizontal: 16, paddingHorizontal: 8, borderRadius: 6 },
+  dtitle: { flex: 3, flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
+  dname: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  dalbum: { flex: 2, paddingRight: 12 },
+  dtime: { width: 70, textAlign: "right", paddingRight: 8, fontVariant: ["tabular-nums"] },
   rowIndex: { width: 24, textAlign: "center", color: colors.secondary, fontSize: 15, fontVariant: ["tabular-nums"] },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { fontWeight: "500" },

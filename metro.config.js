@@ -5,6 +5,8 @@ const path = require("path");
 const { getDefaultConfig } = require("expo/metro-config");
 
 const config = getDefaultConfig(__dirname);
+// expo-sqlite's web worker imports a .wasm file; metro must treat it as an asset.
+if (!config.resolver.assetExts.includes("wasm")) config.resolver.assetExts.push("wasm");
 const bundles = path.join(__dirname, "node_modules", "youtubei.js", "bundle");
 
 const resolveRequest = config.resolver.resolveRequest;

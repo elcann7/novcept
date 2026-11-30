@@ -17,3 +17,11 @@ Personal iOS music player (Expo SDK 58 + expo-router). Catalog from YouTube Musi
 - `src/services` — youtube, stream, lyrics, mixes, importer (Spotify / Apple Music / YouTube links)
 - `src/store` — zustand: player, library, playlists, mixes, settings
 - `modules/echo-audio` — native Swift engine + Expo Go and web fallbacks
+
+## PC layout (web, window >= 820px)
+A panelled app window (`src/ui/desktop/`): top bar (history, home, search pill, settings, avatar),
+library panel on the left (collapsible), the page in the middle with a tint taken from its cover,
+a now-playing panel on the right (>= 1200px, toggled from the player bar) and one player bar at
+the bottom. There is no bottom tab bar on PC; "Yarat" is the `+` in the library header.
+The phone layout and palette are unchanged (`IS_PC` in `src/ui/theme.ts` picks the palette at load).
+Build for the Electron wrapper (`../Echo-PC`): `npx expo export -p web`, then `npm run pack` there.

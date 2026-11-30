@@ -71,7 +71,7 @@ export default function StatsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: space(3) },
   tile: { width: "47.5%", padding: space(4), borderRadius: radius.lg, backgroundColor: colors.surface },

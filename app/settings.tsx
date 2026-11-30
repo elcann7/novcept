@@ -239,7 +239,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
   heading: { color: colors.text, fontSize: 17, fontWeight: "600" },
   group: { marginTop: space(6), paddingHorizontal: space(4) },

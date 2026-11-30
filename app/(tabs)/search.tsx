@@ -11,12 +11,15 @@ import {
   View,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useDesktop, useDeskSearch } from "../../src/ui/desktop/desktop";
+import { DeskShelfMeasured } from "../../src/ui/desktop/Cards";
 import { search } from "../../src/services/youtube";
 import type { SearchResults, Track } from "../../src/services/types";
 import { artistLine } from "../../src/services/types";
 import { Artwork, CollectionTile, EmptyState, Icon, IconButton, SectionHeader, TrackRow } from "../../src/ui/components";
-import { BOTTOM_SPACE, openCollection } from "../../src/ui/Shelves";
+import { BOTTOM_SPACE, openCollection, shelfCards } from "../../src/ui/Shelves";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { CATEGORIES } from "../../src/ui/categories";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
@@ -31,6 +34,7 @@ type HistoryItem = { query: string; track?: Track };
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
+  const desktop = useDesktop();
   const { addTo } = useLocalSearchParams<{ addTo?: string }>();
   const target = usePlaylists((s) => (addTo ? s.playlists.find((p) => p.id === addTo) : undefined));
   const [focused, setFocused] = useState(Boolean(addTo));
@@ -40,6 +44,18 @@ export default function SearchScreen() {
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>(() => readJson(HISTORY_KEY, []));
   const latest = useRef(0);
+
+  // pc: the search pill in the top bar owns the text; this page follows it
+  const deskQuery = useDeskSearch((state) => state.query);
+  useEffect(() => {
+    if (!desktop) return;
+    setQuery(deskQuery);
+    setFocused(deskQuery.trim().length > 0 || Boolean(addTo));
+    if (!deskQuery.trim()) {
+      setSubmitted("");
+      setResults(null);
+    }
+  }, [deskQuery, desktop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fetchResults = (value: string) => {
     const id = ++latest.current;
@@ -89,26 +105,38 @@ export default function SearchScreen() {
   // the colored browse page
   if (!focused)
     return (
-      <ScrollView style={styles.root} contentContainerStyle={{ paddingTop: insets.top + space(2), paddingBottom: BOTTOM_SPACE }}>
-        <View style={styles.header}>
-          <ProfileButton />
-          <Text style={type.largeTitle}>Axtar</Text>
-        </View>
-        <Pressable
-          onPress={() => setFocused(true)}
-          style={styles.fakeField}
-        >
-          <Icon name="search" size={22} color="#121212" />
-          <Text style={styles.fakeText}>Nə dinləmək istəyirsən?</Text>
-        </Pressable>
-        <Text style={[type.title, styles.browseTitle]}>Hamısına bax</Text>
-        <View style={styles.grid}>
+      <ScrollView style={styles.root} contentContainerStyle={{ paddingTop: desktop ? 8 : insets.top + space(2), paddingBottom: BOTTOM_SPACE }}>
+        {desktop ? null : (
+          <>
+            <View style={styles.header}>
+              <ProfileButton />
+              <Text style={type.largeTitle}>Axtar</Text>
+            </View>
+            <Pressable
+              onPress={() => setFocused(true)}
+              style={styles.fakeField}
+            >
+              <Icon name="search" size={22} color={colors.secondary} />
+              <Text style={styles.fakeText}>Nə dinləmək istəyirsən?</Text>
+            </Pressable>
+          </>
+        )}
+        <Text style={[type.title, styles.browseTitle, desktop && { marginTop: 16, paddingHorizontal: 24 }]}>Hamısına bax</Text>
+        <View style={[styles.grid, desktop && { paddingHorizontal: 24 }]}>
           {CATEGORIES.map((category) => (
             <Pressable
               key={category.id}
               onPress={() => router.push(`/category/${category.id}`)}
-              style={({ pressed }) => [styles.category, { backgroundColor: category.color }, pressed && { opacity: 0.8 }]}
+              style={({ pressed }) => [styles.category, desktop && { width: "23.6%" }, pressed && { opacity: 0.8 }]}
             >
+              {/* a dark glass card washed with the category's color from one corner */}
+              <LinearGradient
+                colors={[`${category.color}CC`, `${category.color}33`, "transparent"]}
+                locations={[0, 0.55, 1]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
               <Text style={styles.categoryTitle}>{category.title}</Text>
             </Pressable>
           ))}
@@ -119,7 +147,7 @@ export default function SearchScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
       {target ? <Text style={styles.addingTo}>“{target.name}” playlistinə əlavə et</Text> : null}
-      <View style={styles.searchRow}>
+      {desktop ? <View style={{ height: 8 }} /> : <View style={styles.searchRow}>
         <View style={styles.field}>
           <Icon name="search" size={18} color={colors.secondary} />
           <TextInput
@@ -153,9 +181,11 @@ export default function SearchScreen() {
         <Pressable onPress={cancel} hitSlop={8}>
           <Text style={styles.cancel}>Ləğv et</Text>
         </Pressable>
-      </View>
+      </View>}
 
-      {!submitted ? (
+      {!submitted && desktop && query.trim() ? (
+        <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} />
+      ) : !submitted ? (
         <FlatList
           data={history}
           keyboardShouldPersistTaps="handled"
@@ -263,6 +293,13 @@ export default function SearchScreen() {
                 ] as const
               ).map(([title, cards]) =>
                 cards.length ? (
+                  desktop ? (
+                    <DeskShelfMeasured
+                      key={title}
+                      title={title}
+                      items={shelfCards({ title, items: cards.map((collection) => ({ type: "collection" as const, collection })) })}
+                    />
+                  ) : (
                   <View key={title}>
                     <SectionHeader title={title} />
                     <FlatList
@@ -274,6 +311,7 @@ export default function SearchScreen() {
                       renderItem={({ item }) => <CollectionTile card={item} width={140} onPress={() => openCollection(item)} />}
                     />
                   </View>
+                  )
                 ) : null,
               )
             : null}
@@ -286,7 +324,7 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   fakeField: {
     flexDirection: "row",
@@ -297,12 +335,23 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: radius.sm + 2,
     paddingHorizontal: space(3.5),
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.16)",
   },
-  fakeText: { color: "#121212", fontSize: 16, fontWeight: "700" },
+  fakeText: { color: colors.secondary, fontSize: 16, fontWeight: "600" },
   browseTitle: { paddingHorizontal: space(4), marginTop: space(7), marginBottom: space(3) },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
-  category: { width: "47.8%", height: 96, borderRadius: radius.sm + 2, overflow: "hidden", padding: space(3) },
+  category: {
+    width: "47.8%",
+    height: 96,
+    borderRadius: radius.md,
+    overflow: "hidden",
+    padding: space(3.5),
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.1)",
+  },
   categoryTitle: { color: "#fff", fontSize: 16, fontWeight: "700", letterSpacing: -0.2, maxWidth: "85%" },
   addingTo: { color: colors.accent, fontSize: 13, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
   searchRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },

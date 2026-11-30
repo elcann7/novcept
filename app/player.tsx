@@ -19,6 +19,7 @@ import { colors, formatTime, space } from "../src/ui/theme";
 import { artistLine } from "../src/services/types";
 import { usePlayer, NORMAL_EFFECTS } from "../src/store/player";
 import { useLibrary } from "../src/store/library";
+import { useDesktop } from "../src/ui/desktop/desktop";
 
 type View_ = "art" | "lyrics" | "queue";
 
@@ -130,7 +131,100 @@ function QueueView() {
   );
 }
 
+// pc: liner's full-screen player, cover and controls on the left, the lyrics (or
+// the queue) filling the right half
+function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlayer.getState>["queue"][number]> }) {
+  const { width, height } = useWindowDimensions();
+  const effects = usePlayer((s) => s.effects);
+  const error = usePlayer((s) => s.error);
+  const liked = useLibrary((s) => s.liked.some((t) => t.id === track.id));
+  const saved = useLibrary((s) => Boolean(s.downloads[track.id]));
+  const busy = useLibrary((s) => Boolean(s.downloading[track.id]));
+  const [mode, setMode] = useState<"lyrics" | "queue">("lyrics");
+  const art = Math.max(200, Math.min(width * 0.32, height - 330, 460));
+  const effectsOn =
+    effects.rate !== NORMAL_EFFECTS.rate || effects.reverb > 0 || effects.eqOn || (!effects.linked && effects.semitones !== 0);
+
+  return (
+    <View style={styles.root}>
+      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo="rgba(0,0,0,0.85)" />
+      <View style={styles.dTop}>
+        <IconButton name="chevron-down" size={26} onPress={() => router.back()} label="Close" />
+        <View style={{ flex: 1 }} />
+        <IconButton name="ellipsis-horizontal" size={22} onPress={() => openTrackMenu(track)} label="More" />
+      </View>
+      <View style={styles.dBody}>
+        <View style={styles.dLeft}>
+          <View style={{ width: art }}>
+            <Artwork uri={track.artwork} size={art} style={{ borderRadius: 14 }} />
+            <View style={styles.titleRow}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {track.title}
+                </Text>
+                <Pressable
+                  disabled={!track.artists[0]?.id}
+                  onPress={() => {
+                    router.back();
+                    router.push(`/collection/artist/${track.artists[0].id}`);
+                  }}
+                >
+                  <Text style={styles.artist} numberOfLines={1}>
+                    {artistLine(track.artists)}
+                  </Text>
+                </Pressable>
+              </View>
+              <IconButton
+                name={liked ? "heart" : "heart-outline"}
+                size={24}
+                color={liked ? colors.accent : colors.text}
+                onPress={() => useLibrary.getState().toggleLike(track)}
+                label="Like"
+              />
+            </View>
+            {error ? <Text style={styles.error} numberOfLines={2}>{error}</Text> : null}
+            <Timeline />
+            <Controls />
+            <View style={styles.tools}>
+              <IconButton
+                name={saved ? "checkmark-circle" : "arrow-down-circle-outline"}
+                size={22}
+                color={saved ? colors.success : busy ? colors.secondary : "rgba(255,255,255,0.8)"}
+                onPress={() => {
+                  if (saved) useLibrary.getState().removeDownload(track.id);
+                  else void useLibrary.getState().download(track);
+                }}
+                label={saved ? "Downloaded" : "Download"}
+              />
+              <Pressable onPress={() => router.push("/effects")} style={[styles.fxButton, effectsOn && styles.fxOn]}>
+                <IconButton
+                  name="options-outline"
+                  size={18}
+                  color={effectsOn ? colors.bg : "rgba(255,255,255,0.85)"}
+                  onPress={() => router.push("/effects")}
+                />
+                <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
+                  {effectsOn ? `x${effects.rate.toFixed(2)}${effects.reverb > 0 ? " · yankı" : ""}` : "Effektlər"}
+                </Text>
+              </Pressable>
+              <IconButton
+                name={mode === "queue" ? "chatbubble-ellipses-outline" : "list"}
+                size={22}
+                color="rgba(255,255,255,0.8)"
+                onPress={() => setMode(mode === "queue" ? "lyrics" : "queue")}
+                label={mode === "queue" ? "Lyrics" : "Queue"}
+              />
+            </View>
+          </View>
+        </View>
+        <View style={styles.dRight}>{mode === "lyrics" ? <LyricsView track={track} /> : <QueueView />}</View>
+      </View>
+    </View>
+  );
+}
+
 export default function PlayerScreen() {
+  const desktop = useDesktop();
   const track = usePlayer((s) => s.queue[s.index]);
   const playing = usePlayer((s) => s.playing);
   const effects = usePlayer((s) => s.effects);
@@ -152,6 +246,7 @@ export default function PlayerScreen() {
     if (!track) router.back();
   }, [track]);
   if (!track) return null;
+  if (desktop) return <DesktopPlayer track={track} />;
 
   const art = Math.min(width - space(14), 380);
   const effectsOn =
@@ -281,6 +376,11 @@ export default function PlayerScreen() {
 const styles = StyleSheet.create({
   // the blurred backdrop is scaled past the edges; keep it inside the screen
   root: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
+  dTop: { flexDirection: "row", alignItems: "center", paddingHorizontal: space(4), paddingTop: space(3) },
+  // lyrics on the left, the cover and controls on the right
+  dBody: { flex: 1, flexDirection: "row-reverse" },
+  dLeft: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space(8), paddingBottom: space(6) },
+  dRight: { flex: 1.15, paddingLeft: space(8) },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(3) },
   grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.35)" },
   artArea: { flex: 1, alignItems: "center", justifyContent: "center" },

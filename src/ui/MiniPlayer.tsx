@@ -7,6 +7,7 @@ import { colors, radius, space } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
 import { useLibrary } from "../store/library";
+import { useDesktop } from "./desktop/desktop";
 
 const SWIPE = 70;
 
@@ -20,6 +21,7 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
   const progress = usePlayer((state) => (state.duration > 0 ? state.position / state.duration : 0));
   const liked = useLibrary((state) => (track ? state.liked.some((t) => t.id === track.id) : false));
   const shift = useRef(new Animated.Value(0)).current;
+  const desktop = useDesktop();
 
   const pan = useRef(
     PanResponder.create({
@@ -35,7 +37,8 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
     }),
   ).current;
 
-  if (!track) return null;
+  // pc: the shell's player bar replaces it
+  if (!track || desktop) return null;
 
   return (
     <View style={accessory ? styles.accessoryWrap : styles.wrap} pointerEvents="box-none">

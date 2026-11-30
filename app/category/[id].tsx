@@ -79,7 +79,7 @@ export default function CategoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   hero: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: space(4), paddingBottom: space(4) },
   title: { ...type.largeTitle, fontSize: 38, flex: 1 },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },

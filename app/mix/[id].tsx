@@ -8,6 +8,8 @@ import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
 import { colors, radius, space, type } from "../../src/ui/theme";
+import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
+import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useMixes } from "../../src/store/mixes";
 import { usePlayer } from "../../src/store/player";
 import { useLibrary } from "../../src/store/library";
@@ -17,6 +19,8 @@ export default function MixScreen() {
   const mix = useMixes((state) => state.mixes.find((item) => item.id === id));
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
+  const desktop = useDesktop();
+  usePageArtwork(desktop ? mix?.covers[0] : undefined);
 
   if (!mix)
     return (
@@ -39,6 +43,26 @@ export default function MixScreen() {
         data={mix.tracks}
         keyExtractor={(track, i) => `${track.id}-${i}`}
         ListHeaderComponent={
+          desktop ? (
+            <View>
+              <DeskPageHeader
+                cover={<MixCover mix={mix} size={220} />}
+                kind="Miks"
+                title={mix.title}
+                meta={
+                  <Text style={styles.deskMeta} numberOfLines={2}>
+                    {mix.subtitle} · {mix.tracks.length} mahnı
+                  </Text>
+                }
+              />
+              <DeskActions>
+                <PlayCircle onPress={() => play(0)} />
+                <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, mix.tracks.length)), true)} label="Qarışdır" />
+                <IconButton name="arrow-down-circle-outline" size={28} color={colors.secondary} onPress={() => void useLibrary.getState().downloadAll(mix.tracks)} label="Yüklə" />
+              </DeskActions>
+              <TrackTableHeader />
+            </View>
+          ) : (
           <View style={[styles.hero, { paddingTop: insets.top + space(12) }]}>
             <MixCover mix={mix} size={Math.min(250, width * 0.64)} />
             <Text style={[type.title, styles.title]}>{mix.title}</Text>
@@ -60,15 +84,18 @@ export default function MixScreen() {
               </Pressable>
             </View>
           </View>
+          )
         }
         renderItem={({ item, index }) => (
-          <TrackRow track={item} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
+          <TrackRow track={item} index={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
         )}
         ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
       />
-      <View style={[styles.back, { top: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-      </View>
+      {desktop ? null : (
+        <View style={[styles.back, { top: insets.top + space(1) }]}>
+          <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
+        </View>
+      )}
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
       </View>
@@ -77,11 +104,12 @@ export default function MixScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 560 },
   hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4) },
   title: { marginTop: space(4) },
   subtitle: { textAlign: "center", marginTop: space(1) },
+  deskMeta: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
   meta: { color: colors.tertiary, fontSize: 12, marginTop: space(1.5) },
   buttons: { flexDirection: "row", alignItems: "center", gap: space(3), marginTop: space(5) },
   pill: {

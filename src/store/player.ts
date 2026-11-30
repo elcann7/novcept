@@ -1,5 +1,6 @@
 // the player: queue, radio (endless "more like this"), transport and effects.
 // audio itself runs in the native engine (modules/echo-audio).
+import { Platform } from "react-native";
 import { create } from "zustand";
 import { EchoAudio, ReverbPreset, type EchoSource } from "../../modules/echo-audio";
 import type { AudioStream, Track } from "../services/types";
@@ -99,7 +100,9 @@ let crossfadingFrom = -1;
 /** a blend is loading or fading right now */
 let blending = false;
 /** time it takes to fetch the next song before the blend can start */
-const CROSSFADE_LEAD_S = 1.5;
+// head start for opening the next stream before the blend; the pc opens youtube streams
+// slower (seen ~6 s), so it starts earlier there
+const CROSSFADE_LEAD_S = Platform.OS === "web" ? 7 : 1.5;
 
 /** the real length of the current song (see AudioStream.durationS); 0 = unknown */
 let trustedDuration = 0;

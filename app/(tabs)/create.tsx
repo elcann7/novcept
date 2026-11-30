@@ -156,7 +156,7 @@ export default function CreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), marginBottom: space(4) },
   card: { marginHorizontal: space(4), marginBottom: space(4), padding: space(4), borderRadius: radius.lg, backgroundColor: colors.surface },
   cardHead: { flexDirection: "row", alignItems: "center", gap: space(3) },

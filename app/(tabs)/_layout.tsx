@@ -1,5 +1,6 @@
+import { useRef } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { Tabs } from "expo-router";
+import { Tabs, usePathname } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +10,7 @@ import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { AccessoryPlayer } from "../../src/ui/AccessoryPlayer";
 import { colors, space } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
+import { useDesktop } from "../../src/ui/desktop/desktop";
 
 const TABS: { name: string; label: string; icon: IconName; active: IconName }[] = [
   { name: "index", label: "Əsas", icon: "home-outline", active: "home" },
@@ -77,9 +79,33 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   );
 }
 
+const TAB_OF_PATH: [string, string][] = [
+  ["/search", "search"],
+  ["/library", "library"],
+  ["/create", "create"],
+];
+
 function FallbackTabs() {
+  // pc: the shell draws the icon rail and the player bar, so the tab bar goes away
+  const desktop = useDesktop();
+  // which tab is on screen, from the url; a page opened on top (panel, playlist) keeps the last one
+  const path = usePathname();
+  const lastTab = useRef("index");
+  const hit = path === "/" || path === "/index" ? "index" : TAB_OF_PATH.find(([prefix]) => path.startsWith(prefix))?.[1];
+  if (hit) lastTab.current = hit;
+  const shownTab = lastTab.current;
   return (
-    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}>
+    <Tabs
+      tabBar={(props) => (desktop ? null : <TabBar {...props} />)}
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        // pc: scenes are see-through (the shell paints the backdrop), and react-native-screens
+        // doesn't detach inactive tabs on web, so hide them by hand or they show through
+        sceneStyle: desktop
+          ? { backgroundColor: "transparent", display: route.name === shownTab ? "flex" : "none" }
+          : { backgroundColor: colors.bg },
+      })}
+    >
       {TABS.map((tab) => (
         <Tabs.Screen key={tab.name} name={tab.name} />
       ))}

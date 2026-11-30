@@ -9,6 +9,7 @@ import { MixCover } from "../../src/ui/HomeTiles";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { colors, radius, space, type } from "../../src/ui/theme";
+import { SIDEBAR_W, useDesktop } from "../../src/ui/desktop/desktop";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
 import { usePlaylists } from "../../src/store/playlists";
@@ -87,7 +88,12 @@ export default function LibraryScreen() {
     return [...pinned, ...own, ...made];
   }, [filter, liked, downloads, playlists, mixes]);
 
-  const tile = (width - space(4) * 2 - space(3) * 2) / 3;
+  // pc: as many ~200px tiles as fit beside the icon rail
+  const desktop = useDesktop();
+  const pad = desktop ? space(6) : space(4);
+  const avail = width - (desktop ? SIDEBAR_W : 0) - pad * 2;
+  const cols = desktop ? Math.max(3, Math.floor((avail + space(3)) / (200 + space(3)))) : 3;
+  const tile = (avail - space(3) * (cols - 1)) / cols;
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
@@ -124,11 +130,11 @@ export default function LibraryScreen() {
         />
       </View>
       <FlatList
-        key={grid ? "grid" : "list"}
+        key={grid ? `grid${cols}` : "list"}
         data={entries}
-        numColumns={grid ? 3 : 1}
+        numColumns={grid ? cols : 1}
         keyExtractor={(entry) => entry.key}
-        columnWrapperStyle={grid ? { gap: space(3), paddingHorizontal: space(4) } : undefined}
+        columnWrapperStyle={grid ? { gap: space(3), paddingHorizontal: pad } : undefined}
         contentContainerStyle={{ paddingBottom: BOTTOM_SPACE, gap: grid ? space(4) : 0 }}
         renderItem={({ item }) =>
           grid ? (
@@ -164,7 +170,7 @@ export default function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   filters: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginTop: space(4) },
   filter: { height: 34, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, justifyContent: "center" },

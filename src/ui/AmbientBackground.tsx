@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { colors } from "./theme";
 import { useSettings } from "../store/settings";
+import { useDesktop } from "./desktop/desktop";
 
 // a living backdrop made from the artwork: two heavily blurred copies drift and turn
 // slowly against each other, so the colors of the song move behind the screen.
@@ -51,6 +52,7 @@ export function AmbientBackground({
   fadeTo?: string;
 }) {
   const { width, height } = useWindowDimensions();
+  const desktop = useDesktop();
   const size = Math.max(width, height) * 1.25;
   const [layers, setLayers] = useState<{ uri: string; key: number }[]>(uri ? [{ uri, key: 0 }] : []);
   const fade = useRef(new Animated.Value(1)).current;
@@ -63,6 +65,10 @@ export function AmbientBackground({
       setLayers((current) => current.slice(-1)),
     );
   }, [uri]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // pc: the shell already paints the song's backdrop behind every page, a second one
+  // (clipped to a strip) would leave a seam. the full-screen player passes its own fadeTo.
+  if (desktop && fadeTo === colors.bg) return null;
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.root]} pointerEvents="none">

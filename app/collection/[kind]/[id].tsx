@@ -20,6 +20,8 @@ import { BOTTOM_SPACE, ShelfRow } from "../../../src/ui/Shelves";
 import { MiniPlayer } from "../../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../../src/ui/TrackMenu";
 import { colors, radius, space, type } from "../../../src/ui/theme";
+import { useDesktop, usePageArtwork } from "../../../src/ui/desktop/desktop";
+import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../../src/ui/desktop/Cards";
 import { usePlayer } from "../../../src/store/player";
 import { useLibrary } from "../../../src/store/library";
 
@@ -57,6 +59,8 @@ export default function CollectionScreen() {
   const state = useAsync(() => loaders[kind](decoded), [kind, decoded]);
   const data = state.data;
   const isArtist = kind === "artist";
+  const desktop = useDesktop();
+  usePageArtwork(desktop ? data?.artwork : undefined);
 
   const play = (index: number, shuffle = false) => {
     if (!data?.tracks.length) return;
@@ -66,6 +70,28 @@ export default function CollectionScreen() {
 
   const header = useMemo(() => {
     if (!data) return null;
+    if (desktop)
+      return (
+        <View>
+          <DeskPageHeader
+            round={isArtist}
+            cover={<Artwork uri={data.artwork} size={220} round={isArtist} style={{ borderRadius: isArtist ? 110 : 6 }} />}
+            kind={kind === "album" ? "Albom" : isArtist ? "Sənətçi" : "Playlist"}
+            title={data.title}
+            meta={
+              <Text style={styles.deskMeta} numberOfLines={2}>
+                {[data.subtitle, data.tracks.length ? `${data.tracks.length} mahnı` : ""].filter(Boolean).join(" · ")}
+              </Text>
+            }
+          />
+          <DeskActions>
+            <PlayCircle onPress={() => play(0)} />
+            <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, data.tracks.length)), true)} label="Qarışdır" />
+            <DownloadAllButton data={data} />
+          </DeskActions>
+          {data.tracks.length ? <TrackTableHeader showAlbum={kind !== "album"} /> : null}
+        </View>
+      );
     if (isArtist)
       return (
         <View>
@@ -118,7 +144,7 @@ export default function CollectionScreen() {
         </View>
       </View>
     );
-  }, [data, isArtist, width, insets.top]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, isArtist, width, insets.top, desktop]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={styles.root}>
@@ -148,9 +174,11 @@ export default function CollectionScreen() {
         />
       )}
 
-      <View style={[styles.back, { top: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-      </View>
+      {desktop ? null : (
+        <View style={[styles.back, { top: insets.top + space(1) }]}>
+          <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
+        </View>
+      )}
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
       </View>
@@ -159,7 +187,7 @@ export default function CollectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4), overflow: "hidden" },
   heroBlur: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.6 }], opacity: 0.7 },
   heroArt: {
@@ -182,6 +210,7 @@ const styles = StyleSheet.create({
   },
   pillWide: { flex: 1, maxWidth: 150 },
   pillText: { color: colors.text, fontSize: 15, fontWeight: "700" },
+  deskMeta: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
   round: {
     width: 42,
     height: 42,

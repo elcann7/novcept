@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio, EQ_BANDS, ReverbPreset } from "../modules/echo-audio";
 import { EQ_PRESETS, NORMAL_EFFECTS, usePlayer } from "../src/store/player";
 import { Icon } from "../src/ui/components";
+import { SidePanel } from "../src/ui/desktop/Panels";
 import { EqBand } from "../src/ui/EqBand";
 import { Ruler } from "../src/ui/Ruler";
 import { colors, radius, space, type } from "../src/ui/theme";
@@ -54,7 +55,7 @@ const sameGains = (a: number[], b: number[]) => a.every((gain, i) => Math.abs(ga
 
 // speed, pitch, reverb and equalizer of the echo engine. a native sheet, so it
 // opens over the player and closes with it.
-export default function EffectsScreen() {
+function EffectsContent() {
   const effects = usePlayer((state) => state.effects);
   const set = usePlayer((state) => state.setEffects);
   const insets = useSafeAreaInsets();
@@ -187,6 +188,14 @@ export default function EffectsScreen() {
           <Text style={styles.resetText}>Hamısını sıfırla</Text>
         </Pressable>
     </ScrollView>
+  );
+}
+
+export default function EffectsScreen() {
+  return (
+    <SidePanel>
+      <EffectsContent />
+    </SidePanel>
   );
 }
 

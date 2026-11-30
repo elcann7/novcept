@@ -1,6 +1,11 @@
 // səda design tokens: a dark, warm palette. apple music's big titles and glass,
 // spotify's dense shelves and tinted player; one rose accent instead of red/green.
-export const colors = {
+import { Platform } from "react-native";
+
+/** pc build: web and a wide window at load time (the electron app); the phone keeps its own palette */
+export const IS_PC = Platform.OS === "web" && typeof window !== "undefined" && window.innerWidth >= 820;
+
+const phone = {
   bg: "#0B0B0D",
   surface: "#141418",
   elevated: "#1C1C22",
@@ -13,6 +18,26 @@ export const colors = {
   success: "#34D399",
   overlay: "rgba(0,0,0,0.55)",
 };
+
+// echo's pc palette: near-black window, slightly lifted panels, one coral accent
+const pc: typeof phone = {
+  bg: "#050506",
+  surface: "#1C1C20",
+  elevated: "#232328",
+  line: "rgba(255,255,255,0.07)",
+  text: "#FFFFFF",
+  secondary: "#A7A7AE",
+  tertiary: "#6E6E76",
+  accent: "#FF5C4D",
+  accentSoft: "rgba(255,92,77,0.16)",
+  success: "#34D399",
+  overlay: "rgba(0,0,0,0.55)",
+};
+
+export const colors = IS_PC ? pc : phone;
+
+/** pc panel colors (library, page, now playing) */
+export const panel = { bg: "#121214", hover: "#1C1C20", elevated: "#232328", hairline: "rgba(255,255,255,0.07)" };
 
 export const radius = {
   sm: 6,

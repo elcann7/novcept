@@ -12,6 +12,7 @@ export function Slider({
   color = colors.text,
   track = "rgba(255,255,255,0.22)",
   height = 4,
+  hoverColor,
 }: {
   value: number;
   min?: number;
@@ -21,7 +22,10 @@ export function Slider({
   color?: string;
   track?: string;
   height?: number;
+  /** pc: the fill turns this colour and a knob shows while the pointer is over the bar */
+  hoverColor?: string;
 }) {
+  const [hover, setHover] = useState(false);
   const [width, setWidth] = useState(0);
   const [dragging, setDragging] = useState<number | null>(null);
   const widthRef = useRef(0);
@@ -62,7 +66,8 @@ export function Slider({
 
   const shown = dragging ?? value;
   const ratio = max > min ? Math.max(0, Math.min(1, (shown - min) / (max - min))) : 0;
-  const barHeight = dragging !== null ? height * 2 : height;
+  const barHeight = dragging !== null && !hoverColor ? height * 2 : height;
+  const hot = Boolean(hoverColor) && (hover || dragging !== null);
 
   return (
     <View
@@ -72,10 +77,25 @@ export function Slider({
         setWidth(event.nativeEvent.layout.width);
       }}
       style={styles.hit}
+      {...(hoverColor ? ({ onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false) } as object) : null)}
     >
       <View style={[styles.track, { height: barHeight, borderRadius: barHeight, backgroundColor: track }]}>
-        <View style={{ width: width * ratio, height: "100%", backgroundColor: color, borderRadius: barHeight }} />
+        <View style={{ width: width * ratio, height: "100%", backgroundColor: hot ? hoverColor : color, borderRadius: barHeight }} />
       </View>
+      {hot ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: Math.max(0, Math.min(width - 12, width * ratio - 6)),
+            top: 8,
+            width: 12,
+            height: 12,
+            borderRadius: 6,
+            backgroundColor: "#fff",
+          }}
+        />
+      ) : null}
     </View>
   );
 }

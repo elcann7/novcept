@@ -10,6 +10,8 @@ import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
 import { colors, formatTime, radius, space, type } from "../../src/ui/theme";
 import { artistLine } from "../../src/services/types";
+import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
+import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { usePlaylists } from "../../src/store/playlists";
 import { useLibrary } from "../../src/store/library";
 import { usePlayer } from "../../src/store/player";
@@ -35,6 +37,8 @@ export default function PlaylistScreen() {
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState("");
+  const desktop = useDesktop();
+  usePageArtwork(desktop ? playlist?.tracks[0]?.artwork : undefined);
 
   if (!playlist)
     return (
@@ -76,6 +80,61 @@ export default function PlaylistScreen() {
         data={tracks}
         keyExtractor={(track, i) => `${track.id}-${i}`}
         ListHeaderComponent={
+          desktop ? (
+            <View>
+              <DeskPageHeader
+                cover={<PlaylistCover playlist={playlist} size={220} />}
+                kind="Playlist"
+                title={playlist.name}
+                meta={
+                  <Text style={styles.deskMeta}>
+                    <Text style={{ color: colors.text, fontWeight: "700" }}>{owner}</Text>
+                    {` · ${tracks.length} mahnı${total ? `, ${Math.round(total / 60)} dəq` : ""}${savedCount ? ` · ${savedCount} yüklənib` : ""}`}
+                  </Text>
+                }
+              />
+              {renaming ? (
+                <View style={{ paddingHorizontal: 24 }}>
+                  <TextInput
+                    autoFocus
+                    value={draft}
+                    onChangeText={setDraft}
+                    onSubmitEditing={() => {
+                      usePlaylists.getState().rename(playlist.id, draft);
+                      setRenaming(false);
+                    }}
+                    onBlur={() => setRenaming(false)}
+                    style={styles.nameInput}
+                    returnKeyType="done"
+                  />
+                </View>
+              ) : null}
+              <DeskActions>
+                <PlayCircle onPress={() => play(0)} />
+                <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true)} label="Qarışdır" />
+                <IconButton
+                  name={allSaved ? "checkmark-circle" : "arrow-down-circle-outline"}
+                  size={28}
+                  color={allSaved ? colors.success : busy ? colors.tertiary : colors.secondary}
+                  onPress={() => void useLibrary.getState().downloadAll(tracks)}
+                  label="Download all"
+                />
+                <Chip icon="add" label="Əlavə et" onPress={() => router.push(`/add-songs/${playlist.id}`)} />
+                <Chip icon="swap-vertical" label={editing ? "Hazır" : "Redaktə"} active={editing} onPress={() => setEditing(!editing)} />
+                <Chip
+                  icon="pencil"
+                  label="Adı dəyiş"
+                  onPress={() => {
+                    setDraft(playlist.name);
+                    setRenaming(true);
+                  }}
+                />
+                <View style={{ flex: 1 }} />
+                <IconButton name="trash-outline" size={22} color={colors.secondary} onPress={remove} label="Delete" />
+              </DeskActions>
+              {tracks.length && !editing ? <TrackTableHeader /> : null}
+            </View>
+          ) : (
           <View style={{ paddingTop: insets.top + space(12) }}>
             <View style={styles.coverBox}>
               <PlaylistCover playlist={playlist} size={240} />
@@ -141,6 +200,7 @@ export default function PlaylistScreen() {
               />
             </ScrollView>
           </View>
+          )
         }
         ListEmptyComponent={
           <EmptyState icon="add-circle-outline" title="Playlist boşdur" body="“Əlavə et” ilə axtar, ya da hər mahnının menyusundan “Playlistə əlavə et”." />
@@ -166,14 +226,16 @@ export default function PlaylistScreen() {
               />
             </View>
           ) : (
-            <TrackRow track={item} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
+            <TrackRow track={item} index={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
           )
         }
         ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
       />
-      <View style={[styles.back, { top: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-      </View>
+      {desktop ? null : (
+        <View style={[styles.back, { top: insets.top + space(1) }]}>
+          <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
+        </View>
+      )}
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
       </View>
@@ -182,10 +244,11 @@ export default function PlaylistScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 560 },
   coverBox: { alignItems: "center", shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
   info: { paddingHorizontal: space(4), marginTop: space(5), gap: 4 },
+  deskMeta: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
   owner: { color: colors.text, fontSize: 14, fontWeight: "700" },
   nameInput: { color: colors.text, fontSize: 22, fontWeight: "700", paddingVertical: 0 },
   actions: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(3), marginTop: space(3) },

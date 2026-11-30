@@ -10,6 +10,8 @@ import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
 import { colors, radius, space, type } from "../../src/ui/theme";
+import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
+import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useLibrary } from "../../src/store/library";
 import { usePlayer } from "../../src/store/player";
 
@@ -35,6 +37,8 @@ export default function ListScreen() {
   const saved = useMemo(() => Object.values(downloads).sort((a, b) => b.savedAt - a.savedAt), [downloads]);
   const tracks: Track[] = kind === "liked" ? liked : kind === "downloads" ? saved.map((d) => d.track) : recent;
   const bytes = saved.reduce((sum, d) => sum + d.bytes, 0);
+  const desktop = useDesktop();
+  usePageArtwork(desktop ? tracks[0]?.artwork : undefined);
 
   const play = (index: number, shuffle = false) => {
     if (!tracks.length) return;
@@ -48,6 +52,37 @@ export default function ListScreen() {
         data={tracks}
         keyExtractor={(track) => track.id}
         ListHeaderComponent={
+          desktop ? (
+            <View>
+              <DeskPageHeader
+                cover={
+                  kind === "liked" ? (
+                    <LikedCover size={220} />
+                  ) : (
+                    <View style={[styles.badge, { backgroundColor: meta.gradient[0], width: 220, height: 220 }]}>
+                      <Icon name={meta.icon} size={88} />
+                    </View>
+                  )
+                }
+                kind="Playlist"
+                title={meta.title}
+                meta={
+                  <Text style={{ color: colors.secondary, fontSize: 14, fontWeight: "500" }}>
+                    {tracks.length} mahnı{kind === "downloads" && bytes ? ` · ${formatBytes(bytes)}` : ""}
+                  </Text>
+                }
+              />
+              {tracks.length ? (
+                <>
+                  <DeskActions>
+                    <PlayCircle onPress={() => play(0)} />
+                    <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * tracks.length), true)} label="Qarışdır" />
+                  </DeskActions>
+                  <TrackTableHeader />
+                </>
+              ) : null}
+            </View>
+          ) : (
           <View>
             <LinearGradient colors={meta.gradient} style={[styles.hero, { paddingTop: insets.top + space(14) }]}>
               {kind === "liked" ? (
@@ -76,14 +111,17 @@ export default function ListScreen() {
               </View>
             ) : null}
           </View>
+          )
         }
         ListEmptyComponent={<EmptyState icon={meta.icon} title="Burada hələ heç nə yoxdur" body={meta.empty} />}
-        renderItem={({ item, index }) => <TrackRow track={item} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />}
+        renderItem={({ item, index }) => <TrackRow track={item} index={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />}
         ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
       />
-      <View style={[styles.back, { top: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-      </View>
+      {desktop ? null : (
+        <View style={[styles.back, { top: insets.top + space(1) }]}>
+          <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
+        </View>
+      )}
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
       </View>
@@ -92,7 +130,7 @@ export default function ListScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: "transparent" },
   hero: { alignItems: "center", paddingBottom: space(4), paddingHorizontal: space(6) },
   badge: { width: 180, height: 180, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   title: { marginTop: space(5), textAlign: "center" },

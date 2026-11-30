@@ -5,11 +5,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../src/ui/components";
 import { PlaylistCover } from "../src/ui/PlaylistCover";
 import { useTrackMenu } from "../src/ui/TrackMenu";
+import { CenterCard } from "../src/ui/desktop/Panels";
 import { colors, radius, space, type } from "../src/ui/theme";
 import { usePlaylists } from "../src/store/playlists";
 
 // choose a playlist for the song from the track menu (or make a new one)
 export default function AddToPlaylistScreen() {
+  return (
+    <CenterCard width={460}>
+      <AddToPlaylistContent />
+    </CenterCard>
+  );
+}
+
+function AddToPlaylistContent() {
   const track = useTrackMenu((state) => state.track);
   const playlists = usePlaylists((state) => state.playlists);
   const insets = useSafeAreaInsets();

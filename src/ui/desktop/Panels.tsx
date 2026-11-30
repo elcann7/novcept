@@ -1,0 +1,60 @@
+import type { ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { router } from "expo-router";
+import { panel } from "../theme";
+import { useDesktop } from "./desktop";
+
+// on the phone these screens are native sheets; on the pc they become a side panel
+// (effects) or a centered card (menus) over the page, and a click outside closes them.
+
+export function SidePanel({ children, width = 430 }: { children: ReactNode; width?: number }) {
+  const desktop = useDesktop();
+  if (!desktop) return <>{children}</>;
+  return (
+    <View style={styles.fill}>
+      <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.28)" }]} onPress={() => router.back()} />
+      <View
+        style={[
+          styles.panel,
+          { width, bottom: 8 },
+        ]}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
+export function CenterCard({ children, width = 520 }: { children: ReactNode; width?: number }) {
+  const desktop = useDesktop();
+  if (!desktop) return <>{children}</>;
+  return (
+    <View style={[styles.fill, { alignItems: "center", justifyContent: "center" }]}>
+      <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.5)" }]} onPress={() => router.back()} />
+      <View style={[styles.card, { width }]}>{children}</View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  fill: { flex: 1 },
+  panel: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: panel.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.07)",
+  },
+  card: {
+    height: "78%",
+    maxHeight: 680,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: panel.bg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,255,255,0.07)",
+  },
+});

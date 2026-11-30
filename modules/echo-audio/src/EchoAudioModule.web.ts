@@ -1,5 +1,6 @@
-// browser stand-in for the ios engine, used to design and test the app on a pc:
-// <audio> -> dry + convolver (reverb) -> output, with the same api and events.
+// browser / pc engine: two <audio> decks so the next song can start under the end of
+// this one (the mix), each deck -> its own gain -> shared 10-band eq -> dry + convolver
+// (reverb) -> output. same api and events as the ios engine.
 // pitch follows speed when they are linked (the app does that), a separate pitch
 // shift is ios only.
 import { EQ_BANDS } from "./EchoAudio.types";
@@ -13,12 +14,19 @@ import type {
 
 type Listener = (payload: never) => void;
 
+interface Deck {
+  audio: HTMLAudioElement;
+  gain: GainNode | null;
+}
+
 class WebEchoAudio implements EchoAudioApi {
-  readonly capabilities = { reverb: true, pitch: false, equalizer: true, crossfade: false };
+  readonly capabilities = { reverb: true, pitch: false, equalizer: true, crossfade: true };
   private eq: BiquadFilterNode[] = [];
   private eqGains = new Array(10).fill(0);
   private eqOn = false;
-  private audio = typeof Audio !== "undefined" ? new Audio() : null;
+  private decks: Deck[] = [];
+  /** index of the deck the app is looking at */
+  private live = 0;
   private context: AudioContext | null = null;
   private dry: GainNode | null = null;
   private wet: GainNode | null = null;
@@ -26,33 +34,49 @@ class WebEchoAudio implements EchoAudioApi {
   private listeners = new Map<keyof EchoEvents, Set<Listener>>();
   private generation = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private fadeTimer: ReturnType<typeof setTimeout> | null = null;
   private reverbMix = 0;
   private pitchCents = 0;
   private rate = 1;
 
   constructor() {
-    const audio = this.audio;
-    if (!audio) return;
-    audio.crossOrigin = "anonymous";
-    audio.preload = "auto";
-    audio.addEventListener("ended", () => {
-      this.publish();
-      this.emit("onEnded", { generation: this.generation });
-    });
-    audio.addEventListener("play", () => this.startTimer());
-    audio.addEventListener("pause", () => {
-      this.stopTimer();
-      this.publish();
-    });
-    audio.addEventListener("error", () =>
-      this.emit("onError", { message: audio.error?.message || "audio error" }),
-    );
+    if (typeof Audio === "undefined") return;
+    for (let i = 0; i < 2; i++) {
+      const audio = new Audio();
+      audio.crossOrigin = "anonymous";
+      audio.preload = "auto";
+      const deck: Deck = { audio, gain: null };
+      // only the live deck talks to the app; the outgoing one fades out silently
+      const isLive = () => this.decks[this.live] === deck;
+      audio.addEventListener("ended", () => {
+        if (!isLive()) return;
+        this.publish();
+        this.emit("onEnded", { generation: this.generation });
+      });
+      audio.addEventListener("play", () => isLive() && this.startTimer());
+      audio.addEventListener("pause", () => {
+        if (!isLive()) return;
+        this.stopTimer();
+        this.publish();
+      });
+      audio.addEventListener("error", () => {
+        if (isLive() && audio.getAttribute("src")) this.emit("onError", { message: audio.error?.message || "audio error" });
+      });
+      this.decks.push(deck);
+    }
+  }
+
+  private get audio(): HTMLAudioElement | null {
+    return this.decks[this.live]?.audio ?? null;
+  }
+
+  private get spare(): Deck | null {
+    return this.decks[1 - this.live] ?? null;
   }
 
   private graph() {
-    if (this.context || !this.audio) return;
+    if (this.context || !this.decks.length) return;
     const context = new AudioContext();
-    const source = context.createMediaElementSource(this.audio);
     this.dry = context.createGain();
     this.wet = context.createGain();
     this.convolver = context.createConvolver();
@@ -64,12 +88,17 @@ class WebEchoAudio implements EchoAudioApi {
       filter.Q.value = 1.1;
       return filter;
     });
-    let chain: AudioNode = source;
-    for (const filter of this.eq) chain = chain.connect(filter);
-    chain.connect(this.dry).connect(context.destination);
-    chain.connect(this.convolver).connect(this.wet).connect(context.destination);
-    this.applyEq();
+    for (let i = 1; i < this.eq.length; i++) this.eq[i - 1].connect(this.eq[i]);
+    const last = this.eq[this.eq.length - 1];
+    last.connect(this.dry).connect(context.destination);
+    last.connect(this.convolver).connect(this.wet).connect(context.destination);
+    this.decks.forEach((deck, i) => {
+      deck.gain = context.createGain();
+      deck.gain.gain.value = i === this.live ? 1 : 0;
+      context.createMediaElementSource(deck.audio).connect(deck.gain).connect(this.eq[0]);
+    });
     this.context = context;
+    this.applyEq();
     this.applyReverb();
   }
 
@@ -80,11 +109,25 @@ class WebEchoAudio implements EchoAudioApi {
   }
 
   private applyRate() {
-    if (!this.audio) return;
-    this.audio.playbackRate = this.rate;
     // linked speed + pitch ("slowed") is what the browser can do: let pitch follow
     const linked = Math.abs(1200 * Math.log2(this.rate) - this.pitchCents) < 1;
-    this.audio.preservesPitch = !linked;
+    for (const { audio } of this.decks) {
+      audio.playbackRate = this.rate;
+      audio.preservesPitch = !linked;
+    }
+  }
+
+  /** stop any blend in progress: the live deck at full volume, the other one silent */
+  private settle() {
+    if (this.fadeTimer) clearTimeout(this.fadeTimer);
+    this.fadeTimer = null;
+    this.decks.forEach((deck, i) => {
+      if (deck.gain) {
+        deck.gain.gain.cancelScheduledValues(0);
+        deck.gain.gain.value = i === this.live ? 1 : 0;
+      }
+      if (i !== this.live) deck.audio.pause();
+    });
   }
 
   private emit<K extends keyof EchoEvents>(event: K, payload: Parameters<EchoEvents[K]>[0]) {
@@ -116,14 +159,10 @@ class WebEchoAudio implements EchoAudioApi {
     this.timer = null;
   }
 
-  async load(source: EchoSource, startAt: number, autoplay: boolean): Promise<number> {
-    const audio = this.audio;
-    if (!audio) return 0;
-    this.generation += 1;
-    const generation = this.generation;
-    audio.src = source.uri;
+  private open(audio: HTMLAudioElement, uri: string, generation: number) {
+    audio.src = uri;
     this.applyRate();
-    await new Promise<void>((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
       const done = () => {
         audio.removeEventListener("loadedmetadata", done);
         audio.removeEventListener("error", fail);
@@ -136,8 +175,16 @@ class WebEchoAudio implements EchoAudioApi {
       };
       audio.addEventListener("loadedmetadata", done);
       audio.addEventListener("error", fail);
-    });
-    if (generation !== this.generation) return -1;
+    }).then(() => generation === this.generation);
+  }
+
+  async load(source: EchoSource, startAt: number, autoplay: boolean): Promise<number> {
+    const audio = this.audio;
+    if (!audio) return 0;
+    this.generation += 1;
+    const generation = this.generation;
+    this.settle();
+    if (!(await this.open(audio, source.uri, generation))) return -1;
     if (startAt > 0) audio.currentTime = startAt;
     if (autoplay) await this.play();
     else this.publish();
@@ -155,6 +202,8 @@ class WebEchoAudio implements EchoAudioApi {
   }
 
   async pause() {
+    // pausing in the middle of a blend finishes it: the new song is the one that stays
+    this.settle();
     this.audio?.pause();
   }
 
@@ -164,10 +213,12 @@ class WebEchoAudio implements EchoAudioApi {
   }
 
   async stop() {
-    if (!this.audio) return;
-    this.audio.pause();
-    this.audio.removeAttribute("src");
-    this.audio.load();
+    this.settle();
+    for (const { audio } of this.decks) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
     this.publish();
   }
 
@@ -201,9 +252,61 @@ class WebEchoAudio implements EchoAudioApi {
     this.applyEq();
   }
 
-  // the browser preview just switches; the phone engines blend
-  async crossfadeTo(source: EchoSource) {
-    return this.load(source, 0, true);
+  // the mix: the next song starts on the spare deck at silence, then an equal-power
+  // curve swaps the volumes over `seconds`; the old deck stops when it is silent
+  async crossfadeTo(source: EchoSource, seconds: number) {
+    this.graph();
+    const spare = this.spare;
+    const outgoing = this.decks[this.live];
+    const context = this.context;
+    if (!spare || !outgoing?.gain || !spare.gain || !context || seconds <= 0) return this.load(source, 0, true);
+    this.generation += 1;
+    const generation = this.generation;
+    if (!(await this.open(spare.audio, source.uri, generation))) return -1;
+    // the app asks early so the stream has time to open; hold the ready song until only
+    // `seconds` of the old one are left, so none of its ending is lost
+    const remaining = () => (outgoing.audio.duration - outgoing.audio.currentTime) / (outgoing.audio.playbackRate || 1);
+    while (Number.isFinite(remaining()) && remaining() > seconds + 0.25) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (generation !== this.generation) return -1;
+    }
+    await context.resume();
+    // plain value, not an automation event: the fade curve below must not overlap one
+    spare.gain.gain.cancelScheduledValues(0);
+    spare.gain.gain.value = 0;
+    await spare.audio.play();
+    if (generation !== this.generation) {
+      spare.audio.pause();
+      return -1;
+    }
+
+    const steps = 64;
+    const fadeIn = new Float32Array(steps);
+    const fadeOut = new Float32Array(steps);
+    for (let i = 0; i < steps; i++) {
+      const t = i / (steps - 1);
+      fadeIn[i] = Math.sin((t * Math.PI) / 2);
+      fadeOut[i] = Math.cos((t * Math.PI) / 2);
+    }
+    // the stream can take a few seconds to open: fit the blend into what is left of the
+    // old song so it fades all the way out instead of being cut off at its end
+    const left = (outgoing.audio.duration - outgoing.audio.currentTime) / (outgoing.audio.playbackRate || 1);
+    if (Number.isFinite(left) && left > 0.5) seconds = Math.min(seconds, left);
+    const now = context.currentTime;
+    const from = outgoing.gain.gain.value;
+    outgoing.gain.gain.cancelScheduledValues(0);
+    outgoing.gain.gain.value = from;
+    outgoing.gain.gain.setValueCurveAtTime(fadeOut.map((v) => v * from), now, seconds);
+    spare.gain.gain.setValueCurveAtTime(fadeIn, now, seconds);
+
+    // the app follows the new song from now on
+    this.live = 1 - this.live;
+    this.startTimer();
+    this.fadeTimer = setTimeout(() => {
+      this.fadeTimer = null;
+      outgoing.audio.pause();
+    }, seconds * 1000 + 100);
+    return spare.audio.duration || 0;
   }
 
   async setNowPlaying(info: EchoNowPlaying) {
