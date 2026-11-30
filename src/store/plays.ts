@@ -175,8 +175,10 @@ export function topArtists(range: Range, limit = 10): TopArtist[] {
   const from = since(range);
   return database().getAllSync<TopArtist>(
     `SELECT g.artist, g.artistId, g.plays, g.listenedMs,
-       (SELECT p.artwork FROM plays p WHERE p.artist = g.artist AND p.startedAt >= ?
-        GROUP BY p.trackId ORDER BY SUM(p.skipped = 0) DESC, SUM(p.listenedMs) DESC LIMIT 1) AS artwork
+       (SELECT p2.artwork FROM plays p2 WHERE p2.trackId =
+          (SELECT p.trackId FROM plays p WHERE p.artist = g.artist AND p.startedAt >= ?
+           GROUP BY p.trackId ORDER BY SUM(p.skipped = 0) DESC, SUM(p.listenedMs) DESC LIMIT 1)
+        ORDER BY p2.startedAt DESC LIMIT 1) AS artwork
      FROM (SELECT artist, MAX(artistId) AS artistId, SUM(skipped = 0) AS plays, SUM(listenedMs) AS listenedMs
            FROM plays WHERE startedAt >= ? AND artist <> '' GROUP BY artist HAVING plays > 0
            ORDER BY plays DESC, listenedMs DESC LIMIT ?) g
