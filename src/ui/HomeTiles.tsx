@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { Mix } from "../services/mixes";
 import type { Track } from "../services/types";
 import { Artwork } from "./components";
-import { colors, radius, space } from "./theme";
+import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
 import { usePlayer } from "../store/player";
 
 // spotify's "quick picks": two columns of compact tiles at the top of home
@@ -54,7 +54,7 @@ export const MixCover = memo(function MixCover({ mix, size }: { mix: Mix; size: 
           </View>
         ))}
       </View>
-      <LinearGradient colors={["transparent", "rgba(0,0,0,0.75)"]} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={["transparent", blackAlpha(0.75)]} style={StyleSheet.absoluteFill} />
       <Text style={[styles.mixLabel, { fontSize: size * 0.17 }]}>{mix.title.toUpperCase()}</Text>
       <View style={styles.mixBar} />
     </View>
@@ -82,10 +82,10 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: radius.sm,
     overflow: "hidden",
-    backgroundColor: "rgba(255,255,255,0.1)",
+    backgroundColor: whiteAlpha(0.1),
     paddingRight: space(2),
   },
-  quickTitle: { flex: 1, color: colors.text, fontSize: 13, fontWeight: "700" },
+  quickTitle: { flex: 1, color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
   cover: { borderRadius: radius.md, overflow: "hidden", backgroundColor: colors.elevated },
   collage: { flexDirection: "row", flexWrap: "wrap" },
@@ -93,10 +93,10 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: space(3),
     bottom: space(4),
-    color: "#fff",
-    fontWeight: "900",
+    color: colors.white,
+    fontWeight: "700",
     letterSpacing: -0.5,
   },
   mixBar: { position: "absolute", left: 0, right: 0, bottom: 0, height: 4, backgroundColor: colors.accent },
-  mixSubtitle: { color: colors.secondary, fontSize: 13, marginTop: space(2), lineHeight: 17 },
+  mixSubtitle: { color: colors.secondary, fontSize: fontSize.small, marginTop: space(2), lineHeight: 17 },
 });

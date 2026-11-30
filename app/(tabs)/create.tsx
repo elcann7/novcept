@@ -7,7 +7,7 @@ import { Icon } from "../../src/ui/components";
 import { PlaylistCover } from "../../src/ui/PlaylistCover";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
-import { colors, radius, space, type } from "../../src/ui/theme";
+import { colors, radius, space, type, fontSize } from "../../src/ui/theme";
 import { usePlaylists } from "../../src/store/playlists";
 
 const SERVICE_NAME = { spotify: "Spotify", apple: "Apple Music", youtube: "YouTube" } as const;
@@ -65,8 +65,8 @@ export default function CreateScreen() {
 
       <View style={styles.card}>
         <View style={styles.cardHead}>
-          <View style={[styles.icon, { backgroundColor: colors.accent }]}>
-            <Icon name="musical-notes" size={22} color={colors.bg} />
+          <View style={[styles.icon, { backgroundColor: colors.elevated }]}>
+            <Icon name="musical-notes" size={22} color={colors.text} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={type.headline}>Yeni playlist</Text>
@@ -78,7 +78,7 @@ export default function CreateScreen() {
             value={name}
             onChangeText={setName}
             placeholder="Playlistin adı"
-            placeholderTextColor={colors.tertiary}
+            placeholderTextColor={colors.secondary}
             style={styles.input}
             returnKeyType="done"
             onSubmitEditing={create}
@@ -91,8 +91,8 @@ export default function CreateScreen() {
 
       <View style={styles.card}>
         <View style={styles.cardHead}>
-          <View style={[styles.icon, { backgroundColor: "#1DB954" }]}>
-            <Icon name="link" size={22} color="#000" />
+          <View style={[styles.icon, { backgroundColor: colors.elevated }]}>
+            <Icon name="link" size={22} color={colors.text} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={type.headline}>Linkdən gətir</Text>
@@ -103,7 +103,7 @@ export default function CreateScreen() {
           value={link}
           onChangeText={setLink}
           placeholder="https://open.spotify.com/playlist/…"
-          placeholderTextColor={colors.tertiary}
+          placeholderTextColor={colors.secondary}
           autoCapitalize="none"
           autoCorrect={false}
           style={[styles.input, { marginTop: space(3) }]}
@@ -162,11 +162,11 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: "row", alignItems: "center", gap: space(3) },
   icon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   inputRow: { flexDirection: "row", gap: space(2), marginTop: space(3) },
-  input: { flex: 1, minHeight: 44, borderRadius: radius.md, paddingHorizontal: space(3), color: colors.text, fontSize: 15, backgroundColor: colors.elevated },
+  input: { flex: 1, minHeight: 44, borderRadius: radius.md, paddingHorizontal: space(3), color: colors.text, fontSize: fontSize.body, backgroundColor: colors.elevated },
   button: { height: 44, paddingHorizontal: space(5), borderRadius: radius.md, backgroundColor: colors.text, justifyContent: "center" },
   wide: { flexDirection: "row", gap: space(2), height: 46, marginTop: space(3), borderRadius: radius.pill, backgroundColor: colors.text, alignItems: "center", justifyContent: "center" },
-  buttonText: { color: colors.bg, fontWeight: "700", fontSize: 15 },
-  message: { color: colors.secondary, fontSize: 13, marginTop: space(3), textAlign: "center" },
+  buttonText: { color: colors.bg, fontWeight: "700", fontSize: fontSize.body },
+  message: { color: colors.secondary, fontSize: fontSize.small, marginTop: space(3), textAlign: "center" },
   section: { paddingHorizontal: space(4), marginTop: space(4), marginBottom: space(2) },
   row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
 });

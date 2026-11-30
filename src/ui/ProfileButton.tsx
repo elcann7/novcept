@@ -18,6 +18,6 @@ export function ProfileButton({ size = 34 }: { size?: number }) {
 }
 
 const styles = StyleSheet.create({
-  root: { backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
-  letter: { color: colors.bg, fontWeight: "800" },
+  root: { backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
+  letter: { color: colors.text, fontWeight: "700" },
 });

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, IconButton } from "../src/ui/components";
-import { colors, radius, space, type } from "../src/ui/theme";
+import { colors, radius, space, type, fontSize } from "../src/ui/theme";
 import { useLibrary } from "../src/store/library";
 import { usePlaylists } from "../src/store/playlists";
 
@@ -75,8 +75,8 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: space(3) },
   tile: { width: "47.5%", padding: space(4), borderRadius: radius.lg, backgroundColor: colors.surface },
-  value: { color: colors.text, fontSize: 28, fontWeight: "800" },
-  label: { color: colors.secondary, fontSize: 13, marginTop: 2 },
+  value: { color: colors.text, fontSize: fontSize.stat, fontWeight: "700" },
+  label: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2 },
   artist: { flexDirection: "row", alignItems: "center", gap: space(3), paddingVertical: space(2) },
-  rank: { width: 22, color: colors.secondary, fontSize: 15, fontWeight: "700", textAlign: "center" },
+  rank: { width: 22, color: colors.secondary, fontSize: fontSize.body, fontWeight: "700", textAlign: "center" },
 });

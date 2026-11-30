@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from "react-native";
-import { colors } from "./theme";
+import { colors, whiteAlpha } from "./theme";
 
 // a thin scrubber that grows while dragged (apple music style)
 export function Slider({
@@ -10,7 +10,7 @@ export function Slider({
   onChange,
   onCommit,
   color = colors.text,
-  track = "rgba(255,255,255,0.22)",
+  track = whiteAlpha(0.22),
   height = 4,
   hoverColor,
 }: {
@@ -92,7 +92,7 @@ export function Slider({
             width: 12,
             height: 12,
             borderRadius: 6,
-            backgroundColor: "#fff",
+            backgroundColor: colors.white,
           }}
         />
       ) : null}

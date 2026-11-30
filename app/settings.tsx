@@ -7,7 +7,7 @@ import { Directory, Paths } from "expo-file-system";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio } from "../modules/echo-audio";
 import { Icon, IconButton } from "../src/ui/components";
-import { colors, radius, space, type } from "../src/ui/theme";
+import { colors, radius, space, type, fontSize } from "../src/ui/theme";
 import { useSettings, type LyricsSize } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
 import { useMixes } from "../src/store/mixes";
@@ -55,8 +55,8 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean
       value={value}
       onValueChange={onChange}
       trackColor={{ true: colors.accent, false: colors.elevated }}
-      thumbColor="#fff"
-      {...({ activeThumbColor: "#fff" } as object)}
+      thumbColor={colors.white}
+      {...({ activeThumbColor: colors.white } as object)}
       ios_backgroundColor={colors.elevated}
     />
   );
@@ -241,17 +241,17 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "transparent" },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
-  heading: { color: colors.text, fontSize: 17, fontWeight: "600" },
+  heading: { color: colors.text, fontSize: fontSize.headline, fontWeight: "600" },
   group: { marginTop: space(6), paddingHorizontal: space(4) },
-  groupTitle: { color: colors.secondary, fontSize: 13, fontWeight: "400", textTransform: "uppercase", letterSpacing: 0.2, marginBottom: space(1.5), marginLeft: space(4) },
+  groupTitle: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "400", textTransform: "uppercase", letterSpacing: 0.2, marginBottom: space(1.5), marginLeft: space(4) },
   card: { backgroundColor: colors.surface, borderRadius: radius.md + 2, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", paddingLeft: space(4) },
   rowBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), minHeight: 48, paddingVertical: space(3), paddingRight: space(4) },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  rowTitle: { color: colors.text, fontSize: 16, letterSpacing: -0.2 },
-  detail: { color: colors.secondary, fontSize: 13, marginTop: 2 },
-  value: { color: colors.secondary, fontSize: 15 },
-  danger: { color: "#F87171", fontSize: 15, fontWeight: "600" },
+  rowTitle: { color: colors.text, fontSize: fontSize.md, letterSpacing: -0.2 },
+  detail: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2 },
+  value: { color: colors.secondary, fontSize: fontSize.body },
+  danger: { color: colors.danger, fontSize: fontSize.body, fontWeight: "600" },
   fadeRow: { marginLeft: space(4), paddingRight: space(4), paddingBottom: space(3.5), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   segmented: { height: 32 },
 });

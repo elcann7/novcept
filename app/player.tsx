@@ -15,7 +15,7 @@ import { Artwork, IconButton } from "../src/ui/components";
 import { Slider } from "../src/ui/Slider";
 import { LyricsView } from "../src/ui/player/LyricsView";
 import { openTrackMenu } from "../src/ui/TrackMenu";
-import { colors, formatTime, space } from "../src/ui/theme";
+import { colors, formatTime, space, whiteAlpha, blackAlpha, fontSize } from "../src/ui/theme";
 import { artistLine } from "../src/services/types";
 import { usePlayer, NORMAL_EFFECTS } from "../src/store/player";
 import { useLibrary } from "../src/store/library";
@@ -34,7 +34,7 @@ function Controls({ big }: { big?: boolean }) {
       <IconButton
         name="shuffle"
         size={22}
-        color={shuffle ? colors.accent : "rgba(255,255,255,0.75)"}
+        color={shuffle ? colors.accent : whiteAlpha(0.75)}
         onPress={() => player.setShuffle(!shuffle)}
         label="Shuffle"
       />
@@ -55,7 +55,7 @@ function Controls({ big }: { big?: boolean }) {
       <IconButton
         name={repeat === "one" ? "repeat" : "repeat"}
         size={22}
-        color={repeat === "off" ? "rgba(255,255,255,0.75)" : colors.accent}
+        color={repeat === "off" ? whiteAlpha(0.75) : colors.accent}
         onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")}
         label="Repeat"
       />
@@ -121,7 +121,7 @@ function QueueView() {
           <IconButton
             name="remove-circle-outline"
             size={20}
-            color="rgba(255,255,255,0.5)"
+            color={whiteAlpha(0.5)}
             onPress={() => usePlayer.getState().removeFromQueue(index + 1 + i)}
           />
         </Pressable>
@@ -147,7 +147,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
 
   return (
     <View style={styles.root}>
-      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo="rgba(0,0,0,0.85)" />
+      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo={blackAlpha(0.85)} />
       <View style={styles.dTop}>
         <IconButton name="chevron-down" size={26} onPress={() => router.back()} label="Close" />
         <View style={{ flex: 1 }} />
@@ -189,7 +189,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
               <IconButton
                 name={saved ? "checkmark-circle" : "arrow-down-circle-outline"}
                 size={22}
-                color={saved ? colors.success : busy ? colors.secondary : "rgba(255,255,255,0.8)"}
+                color={saved ? colors.success : busy ? colors.secondary : whiteAlpha(0.8)}
                 onPress={() => {
                   if (saved) useLibrary.getState().removeDownload(track.id);
                   else void useLibrary.getState().download(track);
@@ -200,7 +200,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                 <IconButton
                   name="options-outline"
                   size={18}
-                  color={effectsOn ? colors.bg : "rgba(255,255,255,0.85)"}
+                  color={effectsOn ? colors.bg : whiteAlpha(0.85)}
                   onPress={() => router.push("/effects")}
                 />
                 <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
@@ -210,7 +210,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
               <IconButton
                 name={mode === "queue" ? "chatbubble-ellipses-outline" : "list"}
                 size={22}
-                color="rgba(255,255,255,0.8)"
+                color={whiteAlpha(0.8)}
                 onPress={() => setMode(mode === "queue" ? "lyrics" : "queue")}
                 label={mode === "queue" ? "Lyrics" : "Queue"}
               />
@@ -254,7 +254,7 @@ export default function PlayerScreen() {
 
   return (
     <View style={styles.root}>
-      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo="rgba(0,0,0,0.85)" />
+      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo={blackAlpha(0.85)} />
 
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
         <IconButton name="chevron-down" size={28} onPress={() => router.back()} label="Close" />
@@ -334,14 +334,14 @@ export default function PlayerScreen() {
           <IconButton
             name="chatbubble-ellipses-outline"
             size={22}
-            color={mode === "lyrics" ? colors.accent : "rgba(255,255,255,0.8)"}
+            color={mode === "lyrics" ? colors.accent : whiteAlpha(0.8)}
             onPress={() => setMode(mode === "lyrics" ? "art" : "lyrics")}
             label="Lyrics"
           />
           <IconButton
             name={saved ? "checkmark-circle" : "arrow-down-circle-outline"}
             size={22}
-            color={saved ? colors.success : busy ? colors.secondary : "rgba(255,255,255,0.8)"}
+            color={saved ? colors.success : busy ? colors.secondary : whiteAlpha(0.8)}
             onPress={() => {
               if (saved) useLibrary.getState().removeDownload(track.id);
               else void useLibrary.getState().download(track);
@@ -352,7 +352,7 @@ export default function PlayerScreen() {
             <IconButton
               name="options-outline"
               size={18}
-              color={effectsOn ? colors.bg : "rgba(255,255,255,0.85)"}
+              color={effectsOn ? colors.bg : whiteAlpha(0.85)}
               onPress={() => router.push("/effects")}
             />
             <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
@@ -362,7 +362,7 @@ export default function PlayerScreen() {
           <IconButton
             name="list"
             size={22}
-            color={mode === "queue" ? colors.accent : "rgba(255,255,255,0.8)"}
+            color={mode === "queue" ? colors.accent : whiteAlpha(0.8)}
             onPress={() => setMode(mode === "queue" ? "art" : "queue")}
             label="Queue"
           />
@@ -375,20 +375,16 @@ export default function PlayerScreen() {
 
 const styles = StyleSheet.create({
   // the blurred backdrop is scaled past the edges; keep it inside the screen
-  root: { flex: 1, backgroundColor: "#000", overflow: "hidden" },
+  root: { flex: 1, backgroundColor: colors.black, overflow: "hidden" },
   dTop: { flexDirection: "row", alignItems: "center", paddingHorizontal: space(4), paddingTop: space(3) },
   // lyrics on the left, the cover and controls on the right
   dBody: { flex: 1, flexDirection: "row-reverse" },
   dLeft: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space(8), paddingBottom: space(6) },
   dRight: { flex: 1.15, paddingLeft: space(8) },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(3) },
-  grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.35)" },
+  grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: whiteAlpha(0.35) },
   artArea: { flex: 1, alignItems: "center", justifyContent: "center" },
   artShadow: {
-    shadowColor: "#000",
-    shadowOpacity: 0.5,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 18 },
     elevation: 20,
   },
   compactHead: {
@@ -398,15 +394,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(6),
     paddingVertical: space(3),
   },
-  compactTitle: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  compactArtist: { color: "rgba(255,255,255,0.65)", fontSize: 14 },
+  compactTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
+  compactArtist: { color: whiteAlpha(0.65), fontSize: fontSize.subhead },
   bottom: { paddingHorizontal: space(7) },
   titleRow: { flexDirection: "row", alignItems: "center", marginBottom: space(3) },
-  title: { color: colors.text, fontSize: 22, fontWeight: "700", letterSpacing: -0.3 },
-  artist: { color: "rgba(255,255,255,0.65)", fontSize: 18, marginTop: 2 },
-  error: { color: "#FCA5A5", fontSize: 12, marginBottom: space(1) },
+  title: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", letterSpacing: -0.3 },
+  artist: { color: whiteAlpha(0.65), fontSize: fontSize.lg, marginTop: 2 },
+  error: { color: colors.danger, fontSize: fontSize.caption, marginBottom: space(1) },
   times: { flexDirection: "row", justifyContent: "space-between", marginTop: -2 },
-  time: { color: "rgba(255,255,255,0.55)", fontSize: 12, fontVariant: ["tabular-nums"] },
+  time: { color: whiteAlpha(0.55), fontSize: fontSize.caption, fontVariant: ["tabular-nums"] },
   controls: {
     flexDirection: "row",
     alignItems: "center",
@@ -414,7 +410,7 @@ const styles = StyleSheet.create({
     marginTop: space(3),
     marginBottom: space(4),
   },
-  repeatOne: { position: "absolute", right: 4, top: 6, color: colors.accent, fontSize: 9, fontWeight: "800" },
+  repeatOne: { position: "absolute", right: 4, top: 6, color: colors.accent, fontSize: fontSize.nano, fontWeight: "700" },
   playButton: {
     width: 64,
     height: 64,
@@ -431,14 +427,14 @@ const styles = StyleSheet.create({
     paddingRight: space(3.5),
     paddingLeft: space(1),
     borderRadius: 999,
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: whiteAlpha(0.12),
   },
   fxOn: { backgroundColor: colors.text },
-  fxLabel: { color: "rgba(255,255,255,0.9)", fontSize: 13, fontWeight: "700" },
+  fxLabel: { color: whiteAlpha(0.9), fontSize: fontSize.small, fontWeight: "700" },
   queueHead: { paddingHorizontal: space(6), paddingTop: space(2), paddingBottom: space(2) },
-  queueTitle: { color: colors.text, fontSize: 18, fontWeight: "800" },
-  queueHint: { color: "rgba(255,255,255,0.55)", fontSize: 13, marginTop: 2 },
+  queueTitle: { color: colors.text, fontSize: fontSize.lg, fontWeight: "700" },
+  queueHint: { color: whiteAlpha(0.55), fontSize: fontSize.small, marginTop: 2 },
   queueRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(6), paddingVertical: space(2) },
-  queueSong: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  queueArtist: { color: "rgba(255,255,255,0.6)", fontSize: 13 },
+  queueSong: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
+  queueArtist: { color: whiteAlpha(0.6), fontSize: fontSize.small },
 });

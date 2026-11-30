@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { colors } from "./theme";
+import { blackAlpha, colors } from "./theme";
 import { useSettings } from "../store/settings";
 import { useDesktop } from "./desktop/desktop";
 
@@ -81,7 +81,7 @@ export function AmbientBackground({
           <Layer uri={layer.uri} size={size * 0.8} duration={31000} reverse scale={1.35} />
         </Animated.View>
       ))}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${dim})` }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: blackAlpha(dim) }]} />
       <LinearGradient colors={["transparent", "transparent", fadeTo]} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
     </View>
   );

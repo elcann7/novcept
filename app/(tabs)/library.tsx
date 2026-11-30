@@ -2,13 +2,12 @@ import { useMemo, useState, type ReactNode } from "react";
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { Icon, IconButton } from "../../src/ui/components";
 import { LikedCover, PlaylistCover } from "../../src/ui/PlaylistCover";
 import { MixCover } from "../../src/ui/HomeTiles";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
-import { colors, radius, space, type } from "../../src/ui/theme";
+import { colors, radius, space, type, fontSize, coverTints } from "../../src/ui/theme";
 import { SIDEBAR_W, useDesktop } from "../../src/ui/desktop/desktop";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
@@ -30,9 +29,9 @@ const VIEW_KEY = "library.view";
 
 function DownloadsCover({ size }: { size: number }) {
   return (
-    <LinearGradient colors={["#047857", "#064E3B"]} style={[styles.square, { width: size, height: size }]}>
+    <View style={[styles.square, { width: size, height: size, backgroundColor: coverTints.downloads }]}>
       <Icon name="arrow-down-circle" size={size * 0.42} />
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -111,7 +110,7 @@ export default function LibraryScreen() {
           ] as const
         ).map(([id, label]) => (
           <Pressable key={id} onPress={() => setFilter(id)} style={[styles.filter, filter === id && styles.filterOn]}>
-            <Text style={[styles.filterText, filter === id && { color: colors.bg }]}>{label}</Text>
+            <Text style={[styles.filterText, filter === id && { color: colors.onAccent }]}>{label}</Text>
           </Pressable>
         ))}
       </View>
@@ -175,12 +174,12 @@ const styles = StyleSheet.create({
   filters: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginTop: space(4) },
   filter: { height: 34, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, justifyContent: "center" },
   filterOn: { backgroundColor: colors.accent },
-  filterText: { color: colors.text, fontWeight: "600", fontSize: 14 },
+  filterText: { color: colors.text, fontWeight: "600", fontSize: fontSize.subhead },
   sortRow: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2) },
-  sortText: { color: colors.text, fontSize: 14, fontWeight: "600" },
+  sortText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
   row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
   subRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   square: { borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
-  gridTitle: { color: colors.text, fontSize: 13, fontWeight: "600", marginTop: space(2) },
-  gridSubtitle: { color: colors.secondary, fontSize: 12 },
+  gridTitle: { color: colors.text, fontSize: fontSize.small, fontWeight: "600", marginTop: space(2) },
+  gridSubtitle: { color: colors.secondary, fontSize: fontSize.caption },
 });

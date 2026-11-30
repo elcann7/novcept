@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "./components";
-import { colors, radius, space } from "./theme";
+import { colors, radius, space, whiteAlpha, fontSize } from "./theme";
 
 const TICKS = 41;
 
@@ -127,15 +127,15 @@ const styles = StyleSheet.create({
     borderTopColor: colors.text,
   },
   ticks: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", height: 30 },
-  tick: { width: 2, height: 12, borderRadius: 1, backgroundColor: "rgba(255,255,255,0.22)" },
-  tickMajor: { height: 20, backgroundColor: "rgba(255,255,255,0.35)" },
+  tick: { width: 2, height: 12, borderRadius: 1, backgroundColor: whiteAlpha(0.22) },
+  tickMajor: { height: 20, backgroundColor: whiteAlpha(0.35) },
   tickNeutral: { height: 28, width: 3, backgroundColor: colors.text },
   stepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   stepButton: {
     width: 44,
     height: 36,
     borderRadius: radius.md,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: whiteAlpha(0.08),
     alignItems: "center",
     justifyContent: "center",
   },
@@ -144,9 +144,9 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: space(4),
     borderRadius: radius.md,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: whiteAlpha(0.08),
     alignItems: "center",
     justifyContent: "center",
   },
-  value: { color: colors.text, fontSize: 16, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  value: { color: colors.text, fontSize: fontSize.md, fontWeight: "700", fontVariant: ["tabular-nums"] },
 });

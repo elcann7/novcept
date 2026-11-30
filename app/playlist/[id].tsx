@@ -8,7 +8,7 @@ import { PlaylistCover } from "../../src/ui/PlaylistCover";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, formatTime, radius, space, type } from "../../src/ui/theme";
+import { colors, formatTime, radius, space, type, whiteAlpha, blackAlpha, fontSize } from "../../src/ui/theme";
 import { artistLine } from "../../src/services/types";
 import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
@@ -184,7 +184,7 @@ export default function PlaylistScreen() {
               <View style={{ flex: 1 }} />
               <IconButton name="shuffle" size={26} onPress={() => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true)} />
               <Pressable onPress={() => play(0)} style={styles.play}>
-                <Icon name="play" size={26} color={colors.bg} />
+                <Icon name="play" size={26} color={colors.onAccent} />
               </Pressable>
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -208,7 +208,7 @@ export default function PlaylistScreen() {
         renderItem={({ item, index }) =>
           editing ? (
             <View style={styles.editRow}>
-              <IconButton name="remove-circle-outline" size={22} color="#F87171" onPress={() => usePlaylists.getState().removeTrack(playlist.id, index)} />
+              <IconButton name="remove-circle-outline" size={22} color={colors.danger} onPress={() => usePlaylists.getState().removeTrack(playlist.id, index)} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={type.body} numberOfLines={1}>
                   {item.title}
@@ -246,18 +246,18 @@ export default function PlaylistScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "transparent" },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 560 },
-  coverBox: { alignItems: "center", shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 } },
+  coverBox: { alignItems: "center" },
   info: { paddingHorizontal: space(4), marginTop: space(5), gap: 4 },
-  deskMeta: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
-  owner: { color: colors.text, fontSize: 14, fontWeight: "700" },
-  nameInput: { color: colors.text, fontSize: 22, fontWeight: "700", paddingVertical: 0 },
+  deskMeta: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500" },
+  owner: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "700" },
+  nameInput: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", paddingVertical: 0 },
   actions: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(3), marginTop: space(3) },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   chips: { gap: space(2), paddingHorizontal: space(4), paddingVertical: space(3) },
-  chip: { flexDirection: "row", alignItems: "center", gap: space(1.5), height: 36, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.1)" },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  chip: { flexDirection: "row", alignItems: "center", gap: space(1.5), height: 36, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: whiteAlpha(0.1) },
+  chipText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "700" },
   editRow: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(3), paddingVertical: space(2) },
   back: { position: "absolute", left: space(2) },
-  backButton: { backgroundColor: "rgba(0,0,0,0.35)", borderRadius: 20, width: 38, height: 38 },
+  backButton: { backgroundColor: blackAlpha(0.35), borderRadius: 20, width: 38, height: 38 },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

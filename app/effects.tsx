@@ -8,7 +8,7 @@ import { Icon } from "../src/ui/components";
 import { SidePanel } from "../src/ui/desktop/Panels";
 import { EqBand } from "../src/ui/EqBand";
 import { Ruler } from "../src/ui/Ruler";
-import { colors, radius, space, type } from "../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, fontSize } from "../src/ui/theme";
 
 const ROOMS: { label: string; preset: number }[] = [
   { label: "Otaq", preset: ReverbPreset.mediumRoom },
@@ -28,10 +28,10 @@ function Toggle({ value, onChange, disabled }: { value: boolean; onChange: (valu
       value={value}
       disabled={disabled}
       onValueChange={onChange}
-      trackColor={{ true: colors.accent, false: "rgba(255,255,255,0.14)" }}
-      thumbColor="#fff"
-      {...({ activeThumbColor: "#fff" } as object)}
-      ios_backgroundColor="rgba(255,255,255,0.14)"
+      trackColor={{ true: colors.accent, false: whiteAlpha(0.14) }}
+      thumbColor={colors.white}
+      {...({ activeThumbColor: colors.white } as object)}
+      ios_backgroundColor={whiteAlpha(0.14)}
     />
   );
 }
@@ -202,24 +202,24 @@ export default function EffectsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(1), paddingTop: space(6), paddingBottom: space(1) },
-  done: { color: colors.accent, fontSize: 16, fontWeight: "700" },
-  card: { backgroundColor: "rgba(255,255,255,0.06)", borderRadius: radius.lg, padding: space(4), gap: space(4) },
+  done: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
+  card: { backgroundColor: whiteAlpha(0.06), borderRadius: radius.lg, padding: space(4), gap: space(4) },
   headRow: { flexDirection: "row", alignItems: "center", gap: space(3) },
   titleLine: { flexDirection: "row", alignItems: "center", gap: space(1.5) },
-  cardTitle: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  hint: { color: colors.secondary, fontSize: 13, marginTop: 3, lineHeight: 18 },
+  cardTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
+  hint: { color: colors.secondary, fontSize: fontSize.small, marginTop: 3, lineHeight: 18 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(2) },
   tile: {
     width: "31.6%",
     height: 34,
     borderRadius: radius.sm + 2,
-    backgroundColor: "rgba(255,255,255,0.07)",
+    backgroundColor: whiteAlpha(0.07),
     alignItems: "center",
     justifyContent: "center",
   },
   tileOn: { backgroundColor: colors.text },
-  tileText: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  tileText: { color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
   bands: { flexDirection: "row", justifyContent: "space-between", paddingTop: space(1) },
   reset: { flexDirection: "row", alignSelf: "center", alignItems: "center", gap: space(1.5), padding: space(2) },
-  resetText: { color: colors.secondary, fontSize: 15, fontWeight: "600" },
+  resetText: { color: colors.secondary, fontSize: fontSize.body, fontWeight: "600" },
 });

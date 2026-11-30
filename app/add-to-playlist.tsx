@@ -6,7 +6,7 @@ import { Icon } from "../src/ui/components";
 import { PlaylistCover } from "../src/ui/PlaylistCover";
 import { useTrackMenu } from "../src/ui/TrackMenu";
 import { CenterCard } from "../src/ui/desktop/Panels";
-import { colors, radius, space, type } from "../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, fontSize } from "../src/ui/theme";
 import { usePlaylists } from "../src/store/playlists";
 
 // choose a playlist for the song from the track menu (or make a new one)
@@ -41,7 +41,7 @@ function AddToPlaylistContent() {
             value={name}
             onChangeText={setName}
             placeholder="Playlistin adı"
-            placeholderTextColor={colors.tertiary}
+            placeholderTextColor={colors.secondary}
             style={styles.input}
             onSubmitEditing={() => {
               const playlist = usePlaylists.getState().create(name, [track]);
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.text,
     marginBottom: space(4),
   },
-  newText: { color: colors.bg, fontWeight: "700", fontSize: 15 },
+  newText: { color: colors.bg, fontWeight: "700", fontSize: fontSize.body },
   createRow: { flexDirection: "row", gap: space(2), paddingHorizontal: space(5), marginBottom: space(4) },
   input: {
     flex: 1,
@@ -118,10 +118,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: space(3),
     color: colors.text,
-    fontSize: 16,
-    backgroundColor: "rgba(255,255,255,0.1)",
+    fontSize: fontSize.md,
+    backgroundColor: whiteAlpha(0.1),
   },
-  save: { height: 44, paddingHorizontal: space(4), borderRadius: radius.md, backgroundColor: colors.accent, justifyContent: "center" },
+  save: { height: 44, paddingHorizontal: space(4), borderRadius: radius.md, backgroundColor: colors.text, justifyContent: "center" },
   saveText: { color: colors.bg, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(5), paddingVertical: space(2) },
   empty: { textAlign: "center", marginTop: space(6) },

@@ -14,7 +14,7 @@ import type { Track } from "../../services/types";
 import { usePlayer } from "../../store/player";
 import { useSettings, type LyricsSize } from "../../store/settings";
 import { readJson, writeJson } from "../../store/storage";
-import { colors, space } from "../theme";
+import { colors, space, whiteAlpha, fontSize } from "../theme";
 
 const FONT: Record<LyricsSize, { size: number; line: number }> = {
   small: { size: 24, line: 31 },
@@ -212,14 +212,14 @@ export function LyricsView({ track }: { track: Track }) {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  missing: { color: "rgba(255,255,255,0.6)", fontSize: 17, fontWeight: "600" },
+  missing: { color: whiteAlpha(0.6), fontSize: fontSize.headline, fontWeight: "600" },
   content: {
     paddingHorizontal: space(6),
     paddingTop: space(6),
     paddingBottom: space(40),
   },
   lineBox: { marginBottom: space(4.5) },
-  line: { fontWeight: "800", letterSpacing: -0.4, color: colors.text },
+  line: { fontWeight: "700", letterSpacing: -0.4, color: colors.text },
   active: { color: colors.text },
   offsetBar: {
     flexDirection: "row",
@@ -233,14 +233,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(3),
     height: 30,
     borderRadius: 15,
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: whiteAlpha(0.12),
     justifyContent: "center",
   },
   offsetValue: {
     paddingHorizontal: space(3.5),
     height: 30,
     borderRadius: 15,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    backgroundColor: whiteAlpha(0.18),
     justifyContent: "center",
     minWidth: 84,
     alignItems: "center",
@@ -248,16 +248,16 @@ const styles = StyleSheet.create({
   offsetActive: { backgroundColor: colors.text },
   offsetText: {
     color: colors.text,
-    fontSize: 13,
+    fontSize: fontSize.small,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
-  past: { color: "rgba(255,255,255,0.28)" },
-  future: { color: "rgba(255,255,255,0.38)" },
-  plain: { color: "rgba(255,255,255,0.85)", fontWeight: "700" },
+  past: { color: whiteAlpha(0.28) },
+  future: { color: whiteAlpha(0.38) },
+  plain: { color: whiteAlpha(0.85), fontWeight: "700" },
   source: {
-    color: "rgba(255,255,255,0.35)",
-    fontSize: 12,
+    color: whiteAlpha(0.35),
+    fontSize: fontSize.caption,
     marginTop: space(6),
   },
 });

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { BlurView } from "expo-blur";
+import { colors } from "./theme";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 
 const liquid = (() => {
@@ -32,7 +33,7 @@ export function Glass({
   return (
     <View style={[style, styles.clip]}>
       <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint ?? "rgba(40,40,46,0.55)" }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint ?? colors.scrim }]} />
       {children}
     </View>
   );

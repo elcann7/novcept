@@ -36,7 +36,9 @@ export function shelfCards(shelf: Shelf): CardItem[] {
           onPress: () => openCollection(item.collection),
           onPlay: () =>
             void collectionLoaders[item.collection.kind](item.collection.id)
-              .then((c) => c.tracks.length && usePlayer.getState().playTracks(c.tracks, 0, { radio: true }))
+              .then((c) => {
+                if (c.tracks.length) void usePlayer.getState().playTracks(c.tracks, 0, { radio: true });
+              })
               .catch(() => undefined),
         },
   );

@@ -8,7 +8,7 @@ import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
 import { Icon, type IconName } from "../../src/ui/components";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { AccessoryPlayer } from "../../src/ui/AccessoryPlayer";
-import { colors, space } from "../../src/ui/theme";
+import { colors, space, fontSize, bgAlpha } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 import { useDesktop } from "../../src/ui/desktop/desktop";
 
@@ -122,8 +122,8 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     paddingTop: space(2),
-    backgroundColor: "rgba(11,11,13,0.78)",
+    backgroundColor: bgAlpha(0.78),
   },
   tab: { flex: 1, alignItems: "center", gap: 3 },
-  label: { fontSize: 10.5, fontWeight: "600" },
+  label: { fontSize: fontSize.nano, fontWeight: "600" },
 });

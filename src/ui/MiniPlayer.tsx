@@ -3,7 +3,7 @@ import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Artwork, IconButton } from "./components";
-import { colors, radius, space } from "./theme";
+import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
 import { useLibrary } from "../store/library";
@@ -100,18 +100,18 @@ const styles = StyleSheet.create({
     backgroundColor: colors.elevated,
   },
   tint: { ...StyleSheet.absoluteFill, transform: [{ scale: 2.5 }] },
-  shade: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.45)" },
+  shade: { ...StyleSheet.absoluteFill, backgroundColor: blackAlpha(0.45) },
   content: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(2.5), minWidth: 0 },
   text: { flex: 1, minWidth: 0 },
-  title: { color: colors.text, fontSize: 14.5, fontWeight: "600" },
-  artist: { color: "rgba(255,255,255,0.7)", fontSize: 13, marginTop: 1 },
+  title: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
+  artist: { color: whiteAlpha(0.7), fontSize: fontSize.small, marginTop: 1 },
   progressTrack: {
     position: "absolute",
     left: space(2),
     right: space(2),
     bottom: 0,
     height: 2,
-    backgroundColor: "rgba(255,255,255,0.2)",
+    backgroundColor: whiteAlpha(0.2),
     borderRadius: 1,
   },
   progress: { height: 2, backgroundColor: colors.text, borderRadius: 1 },

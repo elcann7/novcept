@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native"
 import { router } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { Artwork, IconButton } from "./components";
-import { space } from "./theme";
+import { space, whiteAlpha, blackAlpha, fontSize, colors } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
 
@@ -17,7 +17,7 @@ export function AccessoryPlayer() {
   const loading = usePlayer((state) => state.loading);
   if (!track) return null;
 
-  const ink = dark ? "#FFFFFF" : "#000000";
+  const ink = dark ? colors.white : colors.black;
   const inline = placement === "inline";
 
   return (
@@ -28,7 +28,7 @@ export function AccessoryPlayer() {
           {track.title}
         </Text>
         {inline ? null : (
-          <Text style={[styles.artist, { color: dark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.5)" }]} numberOfLines={1}>
+          <Text style={[styles.artist, { color: dark ? whiteAlpha(0.6) : blackAlpha(0.5) }]} numberOfLines={1}>
             {artistLine(track.artists)}
           </Text>
         )}
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), paddingLeft: space(2.5), paddingRight: space(2) },
   inline: { gap: space(2), paddingLeft: space(1.5), paddingRight: space(1) },
   text: { flex: 1, minWidth: 0 },
-  title: { fontSize: 14, fontWeight: "600", letterSpacing: -0.2 },
-  artist: { fontSize: 12, marginTop: 1 },
+  title: { fontSize: fontSize.subhead, fontWeight: "600", letterSpacing: -0.2 },
+  artist: { fontSize: fontSize.caption, marginTop: 1 },
   button: { width: 34, height: 34 },
 });

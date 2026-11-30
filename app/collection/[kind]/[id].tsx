@@ -19,7 +19,7 @@ import { Artwork, EmptyState, Icon, IconButton, TrackRow } from "../../../src/ui
 import { BOTTOM_SPACE, ShelfRow } from "../../../src/ui/Shelves";
 import { MiniPlayer } from "../../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../../src/ui/TrackMenu";
-import { colors, radius, space, type } from "../../../src/ui/theme";
+import { colors, radius, space, type, blackAlpha, fontSize, bgAlpha } from "../../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../../src/ui/desktop/Cards";
 import { usePlayer } from "../../../src/store/player";
@@ -97,7 +97,7 @@ export default function CollectionScreen() {
         <View>
           <View style={{ width, height: width * 0.9 }}>
             <Image source={{ uri: data.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
-            <LinearGradient colors={["transparent", "rgba(11,11,13,0.4)", colors.bg]} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={["transparent", bgAlpha(0.4), colors.bg]} style={StyleSheet.absoluteFill} />
             <View style={styles.artistName}>
               <Text style={styles.artistTitle} numberOfLines={2}>
                 {data.title}
@@ -107,8 +107,8 @@ export default function CollectionScreen() {
           </View>
           <View style={styles.buttons}>
             <Pressable onPress={() => play(0)} style={[styles.pill, { backgroundColor: colors.accent }]}>
-              <Icon name="play" size={18} color={colors.bg} />
-              <Text style={[styles.pillText, { color: colors.bg }]}>Çal</Text>
+              <Icon name="play" size={18} color={colors.onAccent} />
+              <Text style={[styles.pillText, { color: colors.onAccent }]}>Çal</Text>
             </Pressable>
             <Pressable onPress={() => play(0, true)} style={styles.pill}>
               <Icon name="shuffle" size={18} />
@@ -121,7 +121,7 @@ export default function CollectionScreen() {
     return (
       <View style={[styles.hero, { paddingTop: insets.top + space(12) }]}>
         <Image source={{ uri: data.artwork }} style={styles.heroBlur} blurRadius={60} contentFit="cover" />
-        <LinearGradient colors={["rgba(11,11,13,0.2)", colors.bg]} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={[bgAlpha(0.2), colors.bg]} style={StyleSheet.absoluteFill} />
         <Artwork uri={data.artwork} size={Math.min(240, width * 0.62)} style={styles.heroArt} />
         <Text style={[type.title, styles.heroTitle]} numberOfLines={2}>
           {data.title}
@@ -134,8 +134,8 @@ export default function CollectionScreen() {
         <View style={styles.buttons}>
           <DownloadAllButton data={data} />
           <Pressable onPress={() => play(0)} style={[styles.pill, styles.pillWide, { backgroundColor: colors.accent }]}>
-            <Icon name="play" size={18} color={colors.bg} />
-            <Text style={[styles.pillText, { color: colors.bg }]}>Çal</Text>
+            <Icon name="play" size={18} color={colors.onAccent} />
+            <Text style={[styles.pillText, { color: colors.onAccent }]}>Çal</Text>
           </Pressable>
           <Pressable onPress={() => play(0, true)} style={[styles.pill, styles.pillWide]}>
             <Icon name="shuffle" size={18} />
@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
   hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4), overflow: "hidden" },
   heroBlur: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.6 }], opacity: 0.7 },
   heroArt: {
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOpacity: 0.5,
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 12 },
@@ -209,8 +209,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.elevated,
   },
   pillWide: { flex: 1, maxWidth: 150 },
-  pillText: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  deskMeta: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
+  pillText: { color: colors.text, fontSize: fontSize.body, fontWeight: "700" },
+  deskMeta: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500" },
   round: {
     width: 42,
     height: 42,
@@ -219,11 +219,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  progress: { color: colors.success, fontSize: 11, fontWeight: "800" },
+  progress: { color: colors.success, fontSize: fontSize.micro, fontWeight: "700" },
   artistName: { position: "absolute", left: space(4), right: space(4), bottom: space(2) },
-  artistTitle: { color: colors.text, fontSize: 40, fontWeight: "900", letterSpacing: -1 },
+  artistTitle: { color: colors.text, fontSize: fontSize.hero, fontWeight: "700", letterSpacing: -1 },
   sub: { paddingHorizontal: space(4), marginTop: space(6), marginBottom: space(1) },
   back: { position: "absolute", left: space(2) },
-  backButton: { backgroundColor: "rgba(0,0,0,0.35)", borderRadius: 20, width: 38, height: 38 },
+  backButton: { backgroundColor: blackAlpha(0.35), borderRadius: 20, width: 38, height: 38 },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

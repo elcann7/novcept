@@ -55,7 +55,7 @@ export default function RootLayout() {
           presentation: desktop ? "fullScreenModal" : "modal",
           animation: desktop ? "fade" : undefined,
           gestureEnabled: true,
-          contentStyle: { backgroundColor: "#000" },
+          contentStyle: { backgroundColor: colors.black },
         }}
       />
     </Stack>

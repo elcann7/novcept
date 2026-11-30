@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { SymbolView, type SFSymbol } from "expo-symbols";
+import { colors } from "./theme";
 import { Ionicons } from "@expo/vector-icons";
 
 // one icon set for the app: SF Symbols on iOS (the system look), Ionicons elsewhere
@@ -80,7 +81,7 @@ const SF: Record<string, SFSymbol> = {
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
-export function AppIcon({ name, size = 22, color = "#fff" }: { name: IconName; size?: number; color?: string }) {
+export function AppIcon({ name, size = 22, color = colors.white }: { name: IconName; size?: number; color?: string }) {
   const symbol = SF[name];
   if (Platform.OS === "ios" && symbol) {
     return (

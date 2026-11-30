@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Icon } from "../components";
-import { colors, panel } from "../theme";
+import { colors, panel, whiteAlpha, fontSize } from "../theme";
 
 // pc building blocks for the page: shelf cards with a hover play button, the quick-access
 // tiles, page headers and the track table header.
@@ -19,7 +19,7 @@ export interface CardItem {
 function PlayDot({ size = 44, style }: { size?: number; style?: object }) {
   return (
     <View style={[styles.playDot, { width: size, height: size, borderRadius: size / 2 }, style]}>
-      <Icon name="play" size={size * 0.46} color="#000" />
+      <Icon name="play" size={size * 0.46} color={colors.onAccent} />
     </View>
   );
 }
@@ -126,7 +126,7 @@ export function QuickTile({ item }: { item: QuickItem }) {
       onPress={item.onPress}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
-      style={[styles.quick, { backgroundColor: hover ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.07)" }]}
+      style={[styles.quick, { backgroundColor: hover ? whiteAlpha(0.12) : whiteAlpha(0.07) }]}
     >
       <View style={styles.quickArt}>{item.art(64)}</View>
       <Text style={styles.quickTitle} numberOfLines={2}>
@@ -168,9 +168,9 @@ export function FilterChips<T extends string>({ options, value, onChange }: { op
         <Pressable
           key={id}
           onPress={() => onChange(id)}
-          style={({ hovered }: any) => [styles.chip, hovered && { backgroundColor: "#2E2E34" }, value === id && { backgroundColor: "#F2F2F2" }]}
+          style={({ hovered }: any) => [styles.chip, hovered && { backgroundColor: panel.elevatedHover }, value === id && { backgroundColor: colors.accent }]}
         >
-          <Text style={[styles.chipText, value === id && { color: "#121214" }]}>{label}</Text>
+          <Text style={[styles.chipText, value === id && { color: colors.onAccent }]}>{label}</Text>
         </Pressable>
       ))}
     </View>
@@ -241,28 +241,28 @@ export function TrackTableHeader({ showAlbum = true }: { showAlbum?: boolean }) 
 }
 
 const styles = StyleSheet.create({
-  playDot: { backgroundColor: "#fff", alignItems: "center", justifyContent: "center", paddingLeft: 2 },
+  playDot: { backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingLeft: 2 },
   card: { padding: 12, borderRadius: 8, backgroundColor: "transparent" },
   cardArt: { width: "100%", height: "100%", overflow: "hidden", backgroundColor: panel.elevated },
   cardPlay: { position: "absolute", right: 8, bottom: 8 },
-  cardTitle: { color: colors.text, fontSize: 15, fontWeight: "600", marginTop: 12 },
-  cardSub: { color: colors.secondary, fontSize: 13, lineHeight: 18, marginTop: 4, minHeight: 36 },
+  cardTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600", marginTop: 12 },
+  cardSub: { color: colors.secondary, fontSize: fontSize.small, lineHeight: 18, marginTop: 4, minHeight: 36 },
 
   shelf: { marginTop: 24 },
   shelfHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8, paddingHorizontal: 12 },
-  shelfTitle: { color: colors.text, fontSize: 22, fontWeight: "700", letterSpacing: -0.4, flexShrink: 1 },
-  link: { color: colors.secondary, fontSize: 13, fontWeight: "700" },
+  shelfTitle: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", letterSpacing: -0.4, flexShrink: 1 },
+  link: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "700" },
   cardRow: { flexDirection: "row", marginHorizontal: -0 },
 
   quickGrid: { flexDirection: "row", flexWrap: "wrap" },
   quick: { height: 64, borderRadius: 6, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 12 },
   quickArt: { width: 64, height: 64 },
-  quickTitle: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "700", paddingRight: 8 },
+  quickTitle: { flex: 1, color: colors.text, fontSize: fontSize.subhead, fontWeight: "700", paddingRight: 8 },
   quickPlay: { position: "absolute", right: 10, top: 12 },
 
   chips: { flexDirection: "row", gap: 8 },
-  chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.1)", alignItems: "center", justifyContent: "center" },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: "500" },
+  chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: whiteAlpha(0.1), alignItems: "center", justifyContent: "center" },
+  chipText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "500" },
 
   pageHead: { flexDirection: "row", alignItems: "flex-end", gap: 24, paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, minHeight: 280 },
   pageCover: {
@@ -270,13 +270,13 @@ const styles = StyleSheet.create({
     height: 220,
     borderRadius: 6,
     overflow: "hidden",
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOpacity: 0.5,
     shadowRadius: 40,
     shadowOffset: { width: 0, height: 12 },
   },
-  kind: { color: colors.text, fontSize: 13, fontWeight: "700" },
-  pageTitle: { color: colors.text, fontWeight: "800", letterSpacing: -1.5, marginTop: 6 },
+  kind: { color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
+  pageTitle: { color: colors.text, fontWeight: "700", letterSpacing: -1.5, marginTop: 6 },
   actions: { flexDirection: "row", alignItems: "center", gap: 20, paddingHorizontal: 24, paddingVertical: 16 },
 
   tableHead: {
@@ -286,8 +286,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     paddingHorizontal: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(255,255,255,0.12)",
+    borderBottomColor: whiteAlpha(0.12),
     marginBottom: 8,
   },
-  th: { color: colors.secondary, fontSize: 12, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" },
+  th: { color: colors.secondary, fontSize: fontSize.caption, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" },
 });

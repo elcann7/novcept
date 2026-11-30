@@ -1,61 +1,122 @@
-// səda design tokens: a dark, warm palette. apple music's big titles and glass,
-// spotify's dense shelves and tinted player; one rose accent instead of red/green.
+// echo design tokens: one source of truth for color, type and spacing.
+// spotify-like dark structure, a single amber accent used only for functional states
+// (primary play/pause, active tab, liked heart, toggles on, progress fill, selected segment).
 import { Platform } from "react-native";
 
-/** pc build: web and a wide window at load time (the electron app); the phone keeps its own palette */
+/** pc build: web and a wide window at load time (the electron app) */
 export const IS_PC = Platform.OS === "web" && typeof window !== "undefined" && window.innerWidth >= 820;
 
-const phone = {
-  bg: "#0B0B0D",
-  surface: "#141418",
-  elevated: "#1C1C22",
+export const colors = {
+  bg: "#121212",
+  surface: "#1C1C1C",
+  elevated: "#282828",
   line: "rgba(255,255,255,0.08)",
-  text: "#F5F5F7",
-  secondary: "#A1A1AA",
-  tertiary: "#6B6B75",
-  accent: "#FF4D6A",
-  accentSoft: "rgba(255,77,106,0.16)",
-  success: "#34D399",
-  overlay: "rgba(0,0,0,0.55)",
-};
-
-// echo's pc palette: near-black window, slightly lifted panels, one coral accent
-const pc: typeof phone = {
-  bg: "#050506",
-  surface: "#1C1C20",
-  elevated: "#232328",
-  line: "rgba(255,255,255,0.07)",
   text: "#FFFFFF",
-  secondary: "#A7A7AE",
-  tertiary: "#6E6E76",
-  accent: "#FF5C4D",
-  accentSoft: "rgba(255,92,77,0.16)",
+  secondary: "#B3B3B3",
+  /** never on `elevated` (4.27:1) */
+  tertiary: "#8A8A8A",
+  accent: "#FFB547",
+  onAccent: "#121212",
+  accentSoft: "rgba(255,181,71,0.14)",
   success: "#34D399",
+  danger: "#FF6B6B",
   overlay: "rgba(0,0,0,0.55)",
+  scrim: "rgba(18,18,18,0.72)",
+  /** pure black: the pc window behind the panels, the full-bleed player */
+  black: "#000000",
+  white: "#FFFFFF",
 };
 
-export const colors = IS_PC ? pc : phone;
+/** pc panel surfaces (library, page, now playing), derived from the one palette */
+export const panel = {
+  window: colors.black,
+  bg: colors.bg,
+  hover: colors.surface,
+  elevated: colors.elevated,
+  hairline: colors.line,
+  /** pc hover for elevated chips/buttons */
+  elevatedHover: "#333333",
+};
 
-/** pc panel colors (library, page, now playing) */
-export const panel = { bg: "#121214", hover: "#1C1C20", elevated: "#232328", hairline: "rgba(255,255,255,0.07)" };
+/** translucent white/black layers over artwork, borders and hovers */
+export const whiteAlpha = (a: number) => `rgba(255,255,255,${a})`;
+export const blackAlpha = (a: number) => `rgba(0,0,0,${a})`;
+export const bgAlpha = (a: number) => `rgba(18,18,18,${a})`;
+
+/** muted tints for the search category tiles; white text on every one is >= 4.5:1 (checked by script) */
+export const categoryTints = [
+  "#B3311A", // pop
+  "#8F4A0C", // hip-hop
+  "#76559A", // r&b
+  "#2B4A8C", // electronic
+  "#9A2A86", // rock
+  "#B8154D", // latin
+  "#1B7013", // k-pop
+  "#3E6E86", // slowed
+  "#1F7260", // chill
+  "#B13800", // workout
+  "#5E4AD6", // romantic
+  "#6A4A6A", // sad
+  "#C21227", // turk pop
+  "#0E6B55", // rus
+  "#0B62C4", // azeri
+  "#6B6B6B", // classic
+];
+
+/** flat cover fills for liked / downloads / recent (white icon on top, >= 6:1) */
+export const coverTints = {
+  liked: "#4A3AA8",
+  downloads: "#1F6F5C",
+  recent: "#8A4A1F",
+  empty: "#3A3A3A",
+};
 
 export const radius = {
-  sm: 6,
-  md: 10,
-  lg: 16,
-  xl: 22,
+  sm: 4,
+  md: 8,
+  lg: 12,
+  xl: 16,
   pill: 999,
 };
 
 export const space = (n: number) => n * 4;
 
+export const fontSize = {
+  nano: 10,
+  micro: 11,
+  caption: 12,
+  small: 13,
+  subhead: 14,
+  body: 15,
+  md: 16,
+  headline: 17,
+  lg: 18,
+  xl: 20,
+  title: 22,
+  xxl: 24,
+  stat: 28,
+  largeTitle: 28,
+  display: 34,
+  hero: 40,
+} as const;
+
+export const lineHeight = {
+  small: 18,
+  body: 22,
+  title: 28,
+  display: 40,
+} as const;
+
 export const type = {
-  largeTitle: { fontSize: 32, fontWeight: "800" as const, letterSpacing: -0.6, color: colors.text },
+  display: { fontSize: 34, fontWeight: "700" as const, letterSpacing: -0.8, color: colors.text },
+  largeTitle: { fontSize: 28, fontWeight: "700" as const, letterSpacing: -0.5, color: colors.text },
   title: { fontSize: 22, fontWeight: "700" as const, letterSpacing: -0.3, color: colors.text },
   headline: { fontSize: 17, fontWeight: "600" as const, letterSpacing: -0.2, color: colors.text },
   body: { fontSize: 15, fontWeight: "400" as const, color: colors.text },
+  bodyStrong: { fontSize: 15, fontWeight: "600" as const, color: colors.text },
   subhead: { fontSize: 14, fontWeight: "400" as const, color: colors.secondary },
   caption: { fontSize: 12, fontWeight: "500" as const, color: colors.tertiary },
+  micro: { fontSize: 11, fontWeight: "600" as const, letterSpacing: 0.2, color: colors.secondary },
 };
 
 export const formatTime = (seconds: number) => {

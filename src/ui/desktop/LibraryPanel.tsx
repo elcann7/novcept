@@ -1,11 +1,10 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { Icon } from "../components";
 import { LikedCover, PlaylistCover } from "../PlaylistCover";
 import { MixCover } from "../HomeTiles";
-import { colors, panel } from "../theme";
+import { colors, panel, fontSize, coverTints, radius } from "../theme";
 import { useLibrary } from "../../store/library";
 import { useMixes } from "../../store/mixes";
 import { usePlaylists } from "../../store/playlists";
@@ -23,9 +22,9 @@ interface Entry {
 
 function DownloadsCover({ size }: { size: number }) {
   return (
-    <LinearGradient colors={["#1F6F5C", "#12392F"]} style={{ width: size, height: size, borderRadius: 4, alignItems: "center", justifyContent: "center" }}>
-      <Icon name="arrow-down-circle" size={size * 0.46} color="#fff" />
-    </LinearGradient>
+    <View style={{ width: size, height: size, borderRadius: radius.sm, alignItems: "center", justifyContent: "center", backgroundColor: coverTints.downloads }}>
+      <Icon name="arrow-down-circle" size={size * 0.46} color={colors.white} />
+    </View>
   );
 }
 
@@ -99,9 +98,9 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
       onPress={onPress}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
-      style={[styles.chip, hover && { backgroundColor: "#2E2E34" }, on && { backgroundColor: "#F2F2F2" }]}
+      style={[styles.chip, hover && { backgroundColor: panel.elevatedHover }, on && { backgroundColor: colors.accent }]}
     >
-      <Text style={[styles.chipText, on && { color: "#121214" }]}>{label}</Text>
+      <Text style={[styles.chipText, on && { color: colors.onAccent }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -167,15 +166,15 @@ const styles = StyleSheet.create({
   panel: { borderRadius: 8, backgroundColor: panel.bg, overflow: "hidden" },
   head: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
   headTitle: { flexDirection: "row", alignItems: "center", gap: 12 },
-  headText: { color: colors.secondary, fontSize: 16, fontWeight: "700" },
+  headText: { color: colors.secondary, fontSize: fontSize.md, fontWeight: "700" },
   plus: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 2 },
   chip: { height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  chipText: { color: colors.text, fontSize: 13, fontWeight: "500" },
+  chipText: { color: colors.text, fontSize: fontSize.small, fontWeight: "500" },
   row: { height: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 8, borderRadius: 6 },
   rowCollapsed: { justifyContent: "center", paddingHorizontal: 0 },
   art: { width: 48, height: 48, borderRadius: 4, overflow: "hidden" },
   plusArt: { backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  rowTitle: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  rowSub: { color: colors.secondary, fontSize: 13, marginTop: 2 },
+  rowTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
+  rowSub: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2 },
 });

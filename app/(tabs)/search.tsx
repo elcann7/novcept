@@ -11,7 +11,6 @@ import {
   View,
 } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDesktop, useDeskSearch } from "../../src/ui/desktop/desktop";
 import { DeskShelfMeasured } from "../../src/ui/desktop/Cards";
@@ -23,7 +22,7 @@ import { BOTTOM_SPACE, openCollection, shelfCards } from "../../src/ui/Shelves";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { CATEGORIES } from "../../src/ui/categories";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type } from "../../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, fontSize } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 import { usePlaylists } from "../../src/store/playlists";
 import { readJson, writeJson } from "../../src/store/storage";
@@ -127,16 +126,8 @@ export default function SearchScreen() {
             <Pressable
               key={category.id}
               onPress={() => router.push(`/category/${category.id}`)}
-              style={({ pressed }) => [styles.category, desktop && { width: "23.6%" }, pressed && { opacity: 0.8 }]}
+              style={({ pressed }) => [styles.category, { backgroundColor: category.color }, desktop && { width: "23.6%" }, pressed && { opacity: 0.8 }]}
             >
-              {/* a dark glass card washed with the category's color from one corner */}
-              <LinearGradient
-                colors={[`${category.color}CC`, `${category.color}33`, "transparent"]}
-                locations={[0, 0.55, 1]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
               <Text style={styles.categoryTitle}>{category.title}</Text>
             </Pressable>
           ))}
@@ -167,7 +158,7 @@ export default function SearchScreen() {
               if (value !== submitted) fetchResults(value);
             }}
             placeholder="Nə dinləmək istəyirsən?"
-            placeholderTextColor={colors.tertiary}
+            placeholderTextColor={colors.secondary}
             returnKeyType="search"
             autoCorrect={false}
             style={styles.input}
@@ -335,11 +326,11 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: radius.sm + 2,
     paddingHorizontal: space(3.5),
-    backgroundColor: "rgba(255,255,255,0.12)",
+    backgroundColor: whiteAlpha(0.12),
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.16)",
+    borderColor: whiteAlpha(0.16),
   },
-  fakeText: { color: colors.secondary, fontSize: 16, fontWeight: "600" },
+  fakeText: { color: colors.secondary, fontSize: fontSize.md, fontWeight: "600" },
   browseTitle: { paddingHorizontal: space(4), marginTop: space(7), marginBottom: space(3) },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
   category: {
@@ -348,12 +339,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: "hidden",
     padding: space(3.5),
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(255,255,255,0.1)",
   },
-  categoryTitle: { color: "#fff", fontSize: 16, fontWeight: "700", letterSpacing: -0.2, maxWidth: "85%" },
-  addingTo: { color: colors.accent, fontSize: 13, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
+  categoryTitle: { color: colors.white, fontSize: fontSize.md, fontWeight: "700", letterSpacing: -0.2, maxWidth: "85%" },
+  addingTo: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
   searchRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   field: {
     flex: 1,
@@ -365,8 +353,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.elevated,
   },
-  input: { flex: 1, color: colors.text, fontSize: 16, paddingVertical: 0 },
-  cancel: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  input: { flex: 1, color: colors.text, fontSize: fontSize.md, paddingVertical: 0 },
+  cancel: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
   recentTitle: { paddingHorizontal: space(4), marginTop: space(5), marginBottom: space(2) },
   historyRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
   queryIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },

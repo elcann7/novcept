@@ -7,7 +7,7 @@ import { EmptyState, Icon, IconButton, TrackRow } from "../../src/ui/components"
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type } from "../../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, blackAlpha, fontSize } from "../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useMixes } from "../../src/store/mixes";
@@ -75,8 +75,8 @@ export default function MixScreen() {
                 <Icon name="arrow-down-circle-outline" size={24} />
               </Pressable>
               <Pressable onPress={() => play(0)} style={[styles.pill, { backgroundColor: colors.accent }]}>
-                <Icon name="play" size={18} color={colors.bg} />
-                <Text style={[styles.pillText, { color: colors.bg }]}>Çal</Text>
+                <Icon name="play" size={18} color={colors.onAccent} />
+                <Text style={[styles.pillText, { color: colors.onAccent }]}>Çal</Text>
               </Pressable>
               <Pressable onPress={() => play(Math.floor(Math.random() * mix.tracks.length), true)} style={styles.pill}>
                 <Icon name="shuffle" size={18} />
@@ -109,8 +109,8 @@ const styles = StyleSheet.create({
   hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4) },
   title: { marginTop: space(4) },
   subtitle: { textAlign: "center", marginTop: space(1) },
-  deskMeta: { color: colors.secondary, fontSize: 14, fontWeight: "500" },
-  meta: { color: colors.tertiary, fontSize: 12, marginTop: space(1.5) },
+  deskMeta: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500" },
+  meta: { color: colors.tertiary, fontSize: fontSize.caption, marginTop: space(1.5) },
   buttons: { flexDirection: "row", alignItems: "center", gap: space(3), marginTop: space(5) },
   pill: {
     flexDirection: "row",
@@ -120,12 +120,12 @@ const styles = StyleSheet.create({
     height: 42,
     paddingHorizontal: space(5),
     borderRadius: radius.pill,
-    backgroundColor: "rgba(255,255,255,0.14)",
+    backgroundColor: whiteAlpha(0.14),
     minWidth: 120,
   },
-  pillText: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  round: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.14)", alignItems: "center", justifyContent: "center" },
+  pillText: { color: colors.text, fontSize: fontSize.body, fontWeight: "700" },
+  round: { width: 42, height: 42, borderRadius: 21, backgroundColor: whiteAlpha(0.14), alignItems: "center", justifyContent: "center" },
   back: { position: "absolute", left: space(2) },
-  backButton: { backgroundColor: "rgba(0,0,0,0.35)", borderRadius: 20, width: 38, height: 38 },
+  backButton: { backgroundColor: blackAlpha(0.35), borderRadius: 20, width: 38, height: 38 },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

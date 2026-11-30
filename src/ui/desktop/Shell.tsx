@@ -6,7 +6,7 @@ import { Artwork, Icon, type IconName } from "../components";
 import { Slider } from "../Slider";
 import { useLyrics } from "../player/LyricsView";
 import { LibraryPanel } from "./LibraryPanel";
-import { colors, formatTime, panel } from "../theme";
+import { colors, formatTime, panel, whiteAlpha, fontSize } from "../theme";
 import { activeLine } from "../../services/lyrics";
 import { artistLine } from "../../services/types";
 import { NORMAL_EFFECTS, usePlayer } from "../../store/player";
@@ -45,14 +45,14 @@ function useWebChrome() {
     const style = document.createElement("style");
     style.textContent = `
       *:focus, *:focus-visible { outline: none !important; }
-      body, #root { background:#050506; }
+      body, #root { background:${panel.window}; }
       div, span, input, textarea { font-family: "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
       [style*="onicons" i], [style*="ionicons" i] { font-family: ionicons !important; }
       *::-webkit-scrollbar { width: 10px; height: 10px; }
       *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
       *::-webkit-scrollbar-thumb { background: transparent; border-radius: 5px; }
-      *:hover::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); }
-      *::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.3); }
+      *:hover::-webkit-scrollbar-thumb { background: ${whiteAlpha(0.18)}; }
+      *::-webkit-scrollbar-thumb:hover { background: ${whiteAlpha(0.3)}; }
     `;
     document.head.appendChild(style);
     return () => style.remove();
@@ -118,7 +118,7 @@ function SearchPill({ base }: { base: string }) {
     <Pressable
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
-      style={[styles.pill, hover && { backgroundColor: "#2D2D33" }, focus && { borderColor: "#fff" }]}
+      style={[styles.pill, hover && { backgroundColor: panel.elevatedHover }, focus && { borderColor: colors.white }]}
     >
       <Icon name="search" size={20} color={focus ? colors.text : colors.secondary} />
       <TextInput
@@ -128,7 +128,7 @@ function SearchPill({ base }: { base: string }) {
         onBlur={() => setFocus(false)}
         onSubmitEditing={() => go(query)}
         placeholder="Nə dinləmək istəyirsən?"
-        placeholderTextColor={colors.tertiary}
+        placeholderTextColor={colors.secondary}
         autoCorrect={false}
         returnKeyType="search"
         style={styles.pillInput}
@@ -167,7 +167,7 @@ function TopBar({ base }: { base: string }) {
               router.navigate("/");
             }}
             style={styles.home}
-            hoverStyle={{ backgroundColor: "#2D2D33" }}
+            hoverStyle={{ backgroundColor: panel.elevatedHover }}
           >
             <Icon name={homeOn ? "home" : "home-outline"} size={24} color={colors.text} />
           </Hoverable>
@@ -176,7 +176,7 @@ function TopBar({ base }: { base: string }) {
       </View>
       <View style={styles.topRight}>
         <CircleButton name={settingsOn ? "settings" : "settings-outline"} label="Ayarlar" onPress={() => router.navigate("/settings" as never)} />
-        <Hoverable label="Profil" onPress={() => router.push("/menu")} style={styles.avatar} hoverStyle={{ backgroundColor: "#2D2D33" }}>
+        <Hoverable label="Profil" onPress={() => router.push("/menu")} style={styles.avatar} hoverStyle={{ backgroundColor: panel.elevatedHover }}>
           <Text style={styles.avatarLetter}>{(name.trim()[0] ?? "E").toUpperCase()}</Text>
         </Hoverable>
       </View>
@@ -203,12 +203,12 @@ function LyricsCard({ track, tint }: { track: NonNullable<ReturnType<typeof useP
       <Text style={styles.cardLabel}>Sözlər</Text>
       {lines.length ? (
         lines.map((text, i) => (
-          <Text key={i} style={[styles.lyric, i === current ? { color: "#fff" } : { color: "rgba(255,255,255,0.55)" }]} numberOfLines={2}>
+          <Text key={i} style={[styles.lyric, i === current ? { color: colors.white } : { color: whiteAlpha(0.55) }]} numberOfLines={2}>
             {text}
           </Text>
         ))
       ) : (
-        <Text style={[styles.lyric, { color: "rgba(255,255,255,0.55)" }]}>
+        <Text style={[styles.lyric, { color: whiteAlpha(0.55) }]}>
           {loading ? "Yüklənir…" : lyrics?.instrumental ? "Instrumental" : "Sözlər tapılmadı"}
         </Text>
       )}
@@ -229,7 +229,7 @@ function NextCard() {
           key={`${t.id}-${i}`}
           onPress={() => void usePlayer.getState().jumpTo(usePlayer.getState().index + 1 + i)}
           style={styles.nextRow}
-          hoverStyle={{ backgroundColor: "rgba(255,255,255,0.06)" }}
+          hoverStyle={{ backgroundColor: whiteAlpha(0.06) }}
         >
           <Artwork uri={t.artwork} size={40} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -289,10 +289,11 @@ function NowPlayingPanel() {
 
 // ---------------------------------------------------------------- player bar
 
-function Toggle({ name, on, onPress, label }: { name: IconName; on?: boolean; onPress: () => void; label: string }) {
+function Toggle({ name, on, onPress, label, badge }: { name: IconName; on?: boolean; onPress: () => void; label: string; badge?: string }) {
   return (
     <Hoverable onPress={onPress} label={label} style={styles.toggle}>
       <Icon name={name} size={20} color={on ? colors.accent : colors.secondary} />
+      {badge ? <Text style={styles.toggleBadge}>{badge}</Text> : null}
       <View style={[styles.dot, on && { backgroundColor: colors.accent }]} />
     </Hoverable>
   );
@@ -318,9 +319,9 @@ function Progress() {
           value={position}
           max={Math.max(duration, 1)}
           height={4}
-          color="#fff"
+          color={colors.white}
           hoverColor={colors.accent}
-          track="rgba(255,255,255,0.18)"
+          track={whiteAlpha(0.18)}
           onChange={setScrub}
           onCommit={(value) => {
             setScrub(null);
@@ -384,13 +385,14 @@ function PlayerBar({ base, showPanelToggle }: { base: string; showPanelToggle: b
             style={styles.play}
             hoverStyle={{ transform: [{ scale: 1.06 }] }}
           >
-            <Icon name={loading ? "ellipsis-horizontal" : playing ? "pause" : "play"} size={20} color="#000" />
+            <Icon name={loading ? "ellipsis-horizontal" : playing ? "pause" : "play"} size={20} color={colors.onAccent} />
           </Hoverable>
           <Hoverable onPress={() => void player.next()} label="Növbəti" style={styles.skip}>
             <Icon name="play-forward" size={20} color={colors.text} />
           </Hoverable>
           <Toggle
-            name={repeat === "one" ? "repeat-one" : "repeat"}
+            name="repeat"
+            badge={repeat === "one" ? "1" : undefined}
             on={repeat !== "off"}
             onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")}
             label="Təkrar"
@@ -453,16 +455,16 @@ export function DesktopShell({ children }: { children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: "#050506" },
+  shell: { flex: 1, backgroundColor: panel.window },
   body: { flex: 1, flexDirection: "row", minHeight: 0 },
   main: { flex: 1, minWidth: 0, borderRadius: 8, overflow: "hidden", backgroundColor: panel.bg },
-  mainBare: { flex: 1, minWidth: 0, backgroundColor: "#000" },
+  mainBare: { flex: 1, minWidth: 0, backgroundColor: colors.black },
   tint: { position: "absolute", left: 0, right: 0, top: 0, height: 320 },
 
   top: { height: TOP_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 12 },
   topLeft: { flexDirection: "row", gap: 8, alignItems: "center", zIndex: 2 },
   topRight: { flexDirection: "row", gap: 10, alignItems: "center", marginLeft: "auto", zIndex: 2 },
-  topCenter: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },
+  topCenter: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   centerRow: { flexDirection: "row", alignItems: "center", gap: 8, width: "42%", minWidth: 360, maxWidth: 560 },
   circle: { backgroundColor: panel.bg, alignItems: "center", justifyContent: "center" },
   home: { width: 48, height: 48, borderRadius: 24, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
@@ -478,36 +480,37 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "transparent",
   },
-  pillInput: { flex: 1, color: colors.text, fontSize: 15, fontWeight: "500", paddingVertical: 0, height: 40 },
+  pillInput: { flex: 1, color: colors.text, fontSize: fontSize.body, fontWeight: "500", paddingVertical: 0, height: 40 },
   avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  avatarLetter: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  avatarLetter: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "700" },
 
   right: { borderRadius: 8, backgroundColor: panel.bg, overflow: "hidden" },
   rightHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, height: 56, gap: 8 },
-  rightTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: "700" },
+  rightTitle: { flex: 1, color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
   rightEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
   rowBetween: { flexDirection: "row", alignItems: "center", gap: 12 },
-  bigTitle: { color: colors.text, fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
-  bigArtist: { color: colors.secondary, fontSize: 14, fontWeight: "500", marginTop: 4 },
+  bigTitle: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", letterSpacing: -0.4 },
+  bigArtist: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500", marginTop: 4 },
   card: { borderRadius: 8, padding: 16, gap: 8 },
-  cardLabel: { color: colors.text, fontSize: 15, fontWeight: "700", marginBottom: 4 },
-  lyric: { fontSize: 16, fontWeight: "700", lineHeight: 21, letterSpacing: -0.2 },
+  cardLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: "700", marginBottom: 4 },
+  lyric: { fontSize: fontSize.md, fontWeight: "700", lineHeight: 21, letterSpacing: -0.2 },
   nextRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 4, marginHorizontal: -4, borderRadius: 6 },
-  nextTitle: { color: colors.text, fontSize: 14, fontWeight: "600" },
-  nextArtist: { color: colors.secondary, fontSize: 13 },
+  nextTitle: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
+  nextArtist: { color: colors.secondary, fontSize: fontSize.small },
 
   bar: { height: BAR_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 16, zIndex: 5 },
   barLeft: { flex: 3, flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
   barCenter: { flex: 4, maxWidth: 720, minWidth: 320, alignItems: "stretch", gap: 2 },
   barRight: { flex: 3, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2 },
-  title: { color: colors.text, fontSize: 14, fontWeight: "600" },
-  artist: { color: colors.secondary, fontSize: 12, marginTop: 2 },
+  title: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
+  artist: { color: colors.secondary, fontSize: fontSize.caption, marginTop: 2 },
   controls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
   toggle: { alignItems: "center", gap: 3, paddingTop: 4, width: 28 },
+  toggleBadge: { position: "absolute", top: 8, right: 4, color: colors.accent, fontSize: fontSize.nano, fontWeight: "700" },
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: "transparent" },
   skip: { padding: 6 },
-  play: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+  play: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   progress: { flexDirection: "row", alignItems: "center", gap: 8 },
-  time: { color: colors.secondary, fontSize: 11, fontVariant: ["tabular-nums"], width: 36, textAlign: "center" },
+  time: { color: colors.secondary, fontSize: fontSize.micro, fontVariant: ["tabular-nums"], width: 36, textAlign: "center" },
   barIcon: { padding: 8 },
 });

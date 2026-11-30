@@ -1,10 +1,9 @@
 import { StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import type { Playlist } from "../store/playlists";
 import { playlistCovers } from "../store/playlists";
 import { AppIcon } from "./icons";
-import { radius } from "./theme";
+import { radius, whiteAlpha, colors, coverTints } from "./theme";
 
 const isVideoThumb = (uri: string) => /ytimg\.com/.test(uri);
 
@@ -28,30 +27,25 @@ export function PlaylistCover({ playlist, size }: { playlist: Playlist; size: nu
           ))}
         </View>
       ) : (
-        <LinearGradient colors={["#3F3F46", "#18181B"]} style={[StyleSheet.absoluteFill, styles.empty]}>
-          <AppIcon name="musical-notes" size={size * 0.38} color="rgba(255,255,255,0.6)" />
-        </LinearGradient>
+        <View style={[StyleSheet.absoluteFill, styles.empty, { backgroundColor: coverTints.empty }]}>
+          <AppIcon name="musical-notes" size={size * 0.38} color={whiteAlpha(0.6)} />
+        </View>
       )}
     </View>
   );
 }
 
-// "liked songs": a gradient with a heart, like spotify's
+// "liked songs": a flat tint with a heart
 export function LikedCover({ size }: { size: number }) {
   return (
-    <LinearGradient
-      colors={["#4F2FE0", "#8E7BFA", "#C4EFDC"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[styles.empty, { width: size, height: size, borderRadius: size > 100 ? radius.md : radius.sm }]}
-    >
-      <AppIcon name="heart" size={size * 0.4} color="#fff" />
-    </LinearGradient>
+    <View style={[styles.empty, { width: size, height: size, borderRadius: size > 100 ? radius.md : radius.sm, backgroundColor: coverTints.liked }]}>
+      <AppIcon name="heart" size={size * 0.4} color={colors.white} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { overflow: "hidden", backgroundColor: "#27272A" },
+  root: { overflow: "hidden", backgroundColor: colors.elevated },
   grid: { flexDirection: "row", flexWrap: "wrap" },
   empty: { alignItems: "center", justifyContent: "center", overflow: "hidden" },
 });

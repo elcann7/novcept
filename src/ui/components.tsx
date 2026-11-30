@@ -11,7 +11,7 @@ import {
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { AppIcon, type IconName } from "./icons";
-import { colors, panel, radius, space, type } from "./theme";
+import { colors, panel, radius, space, type, fontSize } from "./theme";
 import { useDesktop } from "./desktop/desktop";
 import type { CollectionCard, Track } from "../services/types";
 import { artistLine } from "../services/types";
@@ -307,16 +307,16 @@ const styles = StyleSheet.create({
   },
   drow: { flexDirection: "row", alignItems: "center", height: 56, marginHorizontal: 16, paddingHorizontal: 8, borderRadius: 6 },
   dtitle: { flex: 3, flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
-  dname: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  dname: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
   dalbum: { flex: 2, paddingRight: 12 },
   dtime: { width: 70, textAlign: "right", paddingRight: 8, fontVariant: ["tabular-nums"] },
-  rowIndex: { width: 24, textAlign: "center", color: colors.secondary, fontSize: 15, fontVariant: ["tabular-nums"] },
+  rowIndex: { width: 24, textAlign: "center", color: colors.secondary, fontSize: fontSize.body, fontVariant: ["tabular-nums"] },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { fontWeight: "500" },
   rowMeta: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   explicit: {
-    fontSize: 9,
-    fontWeight: "800",
+    fontSize: fontSize.nano,
+    fontWeight: "700",
     color: colors.bg,
     backgroundColor: colors.secondary,
     borderRadius: 3,
@@ -330,6 +330,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.elevated,
   },
-  chipText: { color: colors.text, fontSize: 14, fontWeight: "600" },
+  chipText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
   empty: { alignItems: "center", paddingVertical: space(16), paddingHorizontal: space(8) },
 });

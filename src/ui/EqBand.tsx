@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { PanResponder, StyleSheet, Text, View } from "react-native";
-import { colors } from "./theme";
+import { colors, whiteAlpha, fontSize } from "./theme";
 
 const HEIGHT = 132;
 const RANGE = 12;
@@ -64,9 +64,9 @@ export function EqBand({
 
 const styles = StyleSheet.create({
   root: { alignItems: "center", flex: 1 },
-  value: { color: colors.secondary, fontSize: 10.5, fontWeight: "700", marginBottom: 6, fontVariant: ["tabular-nums"] },
+  value: { color: colors.secondary, fontSize: fontSize.nano, fontWeight: "700", marginBottom: 6, fontVariant: ["tabular-nums"] },
   hit: { width: 28, height: HEIGHT, alignItems: "center" },
-  track: { position: "absolute", top: 0, bottom: 0, width: 4, borderRadius: 2, backgroundColor: "rgba(255,255,255,0.12)" },
+  track: { position: "absolute", top: 0, bottom: 0, width: 4, borderRadius: 2, backgroundColor: whiteAlpha(0.12) },
   fill: { position: "absolute", width: 4, borderRadius: 2, backgroundColor: colors.accent },
   knob: {
     position: "absolute",
@@ -75,5 +75,5 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: colors.text,
   },
-  freq: { color: colors.tertiary, fontSize: 10, marginTop: 6, fontWeight: "600" },
+  freq: { color: colors.tertiary, fontSize: fontSize.nano, marginTop: 6, fontWeight: "600" },
 });

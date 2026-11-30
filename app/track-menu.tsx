@@ -4,14 +4,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, Icon, type IconName } from "../src/ui/components";
 import { useTrackMenu } from "../src/ui/TrackMenu";
 import { CenterCard } from "../src/ui/desktop/Panels";
-import { colors, space, type } from "../src/ui/theme";
+import { colors, space, type, whiteAlpha } from "../src/ui/theme";
 import { artistLine } from "../src/services/types";
 import { useLibrary } from "../src/store/library";
 import { usePlayer } from "../src/store/player";
 
 function Action({ icon, label, onPress, tint }: { icon: IconName; label: string; onPress: () => void; tint?: string }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.action, pressed && { backgroundColor: "rgba(255,255,255,0.06)" }]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.action, pressed && { backgroundColor: whiteAlpha(0.06) }]}>
       <Icon name={icon} size={21} color={tint ?? colors.text} />
       <Text style={[type.body, styles.label, tint ? { color: tint } : null]}>{label}</Text>
     </Pressable>

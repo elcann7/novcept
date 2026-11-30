@@ -3,7 +3,7 @@ import { Animated, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, 
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../src/ui/components";
-import { colors, radius, space, type } from "../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, blackAlpha, fontSize } from "../src/ui/theme";
 import { useSettings } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
 
@@ -86,21 +86,21 @@ export default function MenuScreen() {
 }
 
 const styles = StyleSheet.create({
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.55)" },
-  panel: { position: "absolute", top: 0, bottom: 0, left: 0, backgroundColor: "#1C1C1F", paddingHorizontal: space(4) },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: blackAlpha(0.55) },
+  panel: { position: "absolute", top: 0, bottom: 0, left: 0, backgroundColor: colors.surface, paddingHorizontal: space(4) },
   profile: {
     flexDirection: "row",
     alignItems: "center",
     gap: space(3),
     padding: space(3),
     borderRadius: radius.lg,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: whiteAlpha(0.06),
     marginBottom: space(5),
   },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
-  avatarText: { color: colors.bg, fontSize: 24, fontWeight: "800" },
-  edit: { color: colors.secondary, fontSize: 14, marginTop: 2 },
-  nameInput: { color: colors.text, fontSize: 20, fontWeight: "700", paddingVertical: 0 },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
+  avatarText: { color: colors.text, fontSize: fontSize.xxl, fontWeight: "700" },
+  edit: { color: colors.secondary, fontSize: fontSize.subhead, marginTop: 2 },
+  nameInput: { color: colors.text, fontSize: fontSize.xl, fontWeight: "700", paddingVertical: 0 },
   item: { flexDirection: "row", alignItems: "center", gap: space(4), paddingVertical: space(4) },
-  itemText: { color: colors.text, fontSize: 17, fontWeight: "600" },
+  itemText: { color: colors.text, fontSize: fontSize.headline, fontWeight: "600" },
 });
