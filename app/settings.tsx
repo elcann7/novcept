@@ -7,7 +7,7 @@ import { Directory, Paths } from "expo-file-system";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio } from "../modules/echo-audio";
 import { Icon, IconButton } from "../src/ui/components";
-import { colors, radius, space, type, fontSize } from "../src/ui/theme";
+import { colors, radius, space, type, fontSize, screenBg } from "../src/ui/theme";
 import { useSettings, type LyricsSize } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
 import { useMixes } from "../src/store/mixes";
@@ -239,7 +239,7 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
   heading: { color: colors.text, fontSize: fontSize.headline, fontWeight: "600" },
   group: { marginTop: space(6), paddingHorizontal: space(4) },

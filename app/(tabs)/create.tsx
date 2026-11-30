@@ -7,7 +7,7 @@ import { Icon } from "../../src/ui/components";
 import { PlaylistCover } from "../../src/ui/PlaylistCover";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
-import { colors, radius, space, type, fontSize } from "../../src/ui/theme";
+import { colors, radius, space, type, fontSize, screenBg } from "../../src/ui/theme";
 import { usePlaylists } from "../../src/store/playlists";
 
 const SERVICE_NAME = { spotify: "Spotify", apple: "Apple Music", youtube: "YouTube" } as const;
@@ -156,7 +156,7 @@ export default function CreateScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), marginBottom: space(4) },
   card: { marginHorizontal: space(4), marginBottom: space(4), padding: space(4), borderRadius: radius.lg, backgroundColor: colors.surface },
   cardHead: { flexDirection: "row", alignItems: "center", gap: space(3) },

@@ -9,7 +9,7 @@ import { CollectionTile, EmptyState, Icon, IconButton, SectionHeader, TrackRow }
 import { BOTTOM_SPACE, openCollection } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, space, type, blackAlpha, fontSize } from "../../src/ui/theme";
+import { colors, space, type, blackAlpha, fontSize, screenBg } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 
 // a genre / mood from the search tab: its songs and playlists
@@ -79,7 +79,7 @@ export default function CategoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   hero: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: space(4), paddingBottom: space(4) },
   title: { ...type.largeTitle, fontSize: fontSize.hero, flex: 1 },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },

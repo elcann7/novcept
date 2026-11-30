@@ -19,7 +19,7 @@ import { Artwork, EmptyState, Icon, IconButton, TrackRow } from "../../../src/ui
 import { BOTTOM_SPACE, ShelfRow } from "../../../src/ui/Shelves";
 import { MiniPlayer } from "../../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../../src/ui/TrackMenu";
-import { colors, radius, space, type, blackAlpha, fontSize, bgAlpha } from "../../../src/ui/theme";
+import { colors, radius, space, type, blackAlpha, fontSize, bgAlpha, screenBg } from "../../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../../src/ui/desktop/Cards";
 import { usePlayer } from "../../../src/store/player";
@@ -187,7 +187,7 @@ export default function CollectionScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4), overflow: "hidden" },
   heroBlur: { ...StyleSheet.absoluteFill, transform: [{ scale: 1.6 }], opacity: 0.7 },
   heroArt: {

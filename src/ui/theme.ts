@@ -124,3 +124,7 @@ export const formatTime = (seconds: number) => {
   const whole = Math.floor(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
+
+/** a screen's own background: solid on the phone (a transparent one shows the system
+ *  background, light gray in light mode); on pc the shell paints the backdrop behind pages */
+export const screenBg = IS_PC ? "transparent" : colors.bg;

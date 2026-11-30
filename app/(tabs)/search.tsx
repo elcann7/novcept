@@ -22,7 +22,7 @@ import { BOTTOM_SPACE, openCollection, shelfCards } from "../../src/ui/Shelves";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { CATEGORIES } from "../../src/ui/categories";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type, whiteAlpha, fontSize } from "../../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, fontSize, screenBg } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 import { usePlaylists } from "../../src/store/playlists";
 import { readJson, writeJson } from "../../src/store/storage";
@@ -315,7 +315,7 @@ export default function SearchScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   fakeField: {
     flexDirection: "row",

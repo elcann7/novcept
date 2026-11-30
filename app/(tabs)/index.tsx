@@ -16,7 +16,7 @@ import { Artwork } from "../../src/ui/components";
 import { useDesktop } from "../../src/ui/desktop/desktop";
 import { DeskShelfMeasured, FilterChips, QuickGrid as DeskQuickGrid, type QuickItem } from "../../src/ui/desktop/Cards";
 import { usePlaylists } from "../../src/store/playlists";
-import { colors, space, type } from "../../src/ui/theme";
+import { colors, space, type, screenBg } from "../../src/ui/theme";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
 import { useForYou } from "../../src/store/forYou";
@@ -247,7 +247,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 520 },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: space(4), paddingBottom: space(3) },
   row: { paddingHorizontal: space(4), gap: space(3) },

@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import NativeSegmentedControl, { type SegmentedControlProps } from "@react-native-segmented-control/segmented-control";
 import { Artwork, IconButton } from "../src/ui/components";
-import { colors, radius, space, type, fontSize } from "../src/ui/theme";
+import { colors, radius, space, type, fontSize, screenBg } from "../src/ui/theme";
 import { useLibrary } from "../src/store/library";
 import { usePlaylists } from "../src/store/playlists";
 import { useListening, type Range } from "../src/store/plays";
@@ -111,7 +111,7 @@ export default function StatsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
   segmented: { marginBottom: space(4) },
   tiles: { flexDirection: "row", flexWrap: "wrap", gap: space(3) },

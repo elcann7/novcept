@@ -9,7 +9,7 @@ import { LikedCover } from "../../src/ui/PlaylistCover";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type, blackAlpha, fontSize, coverTints } from "../../src/ui/theme";
+import { colors, radius, space, type, blackAlpha, fontSize, coverTints, screenBg } from "../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useLibrary } from "../../src/store/library";
@@ -130,7 +130,7 @@ export default function ListScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   hero: { alignItems: "center", paddingBottom: space(4), paddingHorizontal: space(6) },
   badge: { width: 180, height: 180, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   title: { marginTop: space(5), textAlign: "center" },

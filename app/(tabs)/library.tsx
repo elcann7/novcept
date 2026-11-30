@@ -7,7 +7,7 @@ import { LikedCover, PlaylistCover } from "../../src/ui/PlaylistCover";
 import { MixCover } from "../../src/ui/HomeTiles";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
-import { colors, radius, space, type, fontSize, coverTints } from "../../src/ui/theme";
+import { colors, radius, space, type, fontSize, coverTints, screenBg } from "../../src/ui/theme";
 import { SIDEBAR_W, useDesktop } from "../../src/ui/desktop/desktop";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
@@ -169,7 +169,7 @@ export default function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   filters: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginTop: space(4) },
   filter: { height: 34, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, justifyContent: "center" },

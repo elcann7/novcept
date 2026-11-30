@@ -7,7 +7,7 @@ import { EmptyState, Icon, IconButton, TrackRow } from "../../src/ui/components"
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type, whiteAlpha, blackAlpha, fontSize } from "../../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, blackAlpha, fontSize, screenBg } from "../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useMixes } from "../../src/store/mixes";
@@ -104,7 +104,7 @@ export default function MixScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "transparent" },
+  root: { flex: 1, backgroundColor: screenBg },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 560 },
   hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4) },
   title: { marginTop: space(4) },
