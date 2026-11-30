@@ -66,6 +66,10 @@ function AddToPlaylistContent() {
         </Pressable>
       )}
       <FlatList
+        style={styles.list}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        contentContainerStyle={{ paddingBottom: space(2) }}
         data={playlists}
         keyExtractor={(playlist) => playlist.id}
         renderItem={({ item }) => {
@@ -79,7 +83,7 @@ function AddToPlaylistContent() {
               }}
               style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
             >
-              <PlaylistCover playlist={item} size={52} />
+              <PlaylistCover playlist={item} size={56} />
               <View style={{ flex: 1 }}>
                 <Text style={type.body} numberOfLines={1}>
                   {item.name}
@@ -98,7 +102,8 @@ function AddToPlaylistContent() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, paddingTop: space(6) },
-  title: { textAlign: "center", marginBottom: space(4) },
+  list: { flex: 1 },
+  title: { textAlign: "center", marginBottom: space(4), flexShrink: 0 },
   newButton: {
     alignSelf: "center",
     flexDirection: "row",
@@ -109,6 +114,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.text,
     marginBottom: space(4),
+    flexShrink: 0,
   },
   newText: { color: colors.bg, fontWeight: "700", fontSize: fontSize.body },
   createRow: { flexDirection: "row", gap: space(2), paddingHorizontal: space(5), marginBottom: space(4) },

@@ -3,6 +3,7 @@ import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Artwork, IconButton } from "./components";
+import { useSquareArt } from "../services/squareArt";
 import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
@@ -21,6 +22,7 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
   const progress = usePlayer((state) => (state.duration > 0 ? state.position / state.duration : 0));
   const liked = useLibrary((state) => (track ? state.liked.some((t) => t.id === track.id) : false));
   const shift = useRef(new Animated.Value(0)).current;
+  const cover = useSquareArt(track);
   const desktop = useDesktop();
 
   const pan = useRef(
@@ -50,12 +52,12 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
         {/* on the tab bar accessory the system draws the glass behind us */}
         {accessory ? null : (
           <>
-            <Image source={{ uri: track.artwork }} style={styles.tint} blurRadius={40} contentFit="cover" />
+            <Image source={{ uri: cover }} style={styles.tint} blurRadius={40} contentFit="cover" />
             <View style={styles.shade} />
           </>
         )}
         <Animated.View style={[styles.content, { transform: [{ translateX: shift }] }]}>
-          <Artwork uri={track.artwork} size={40} />
+          <Artwork uri={cover} size={40} />
           <View style={styles.text}>
             <Text style={styles.title} numberOfLines={1}>
               {track.title}

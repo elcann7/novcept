@@ -80,6 +80,7 @@ function EditProfileContent() {
   return (
     <ScrollView
       style={{ flex: 1 }}
+      contentInsetAdjustmentBehavior="never"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingHorizontal: space(5), paddingTop: space(6), paddingBottom: insets.bottom + space(6) }}
     >

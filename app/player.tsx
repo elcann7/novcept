@@ -18,7 +18,9 @@ import { useSheetDragLock } from "../src/ui/dragLock";
 import { LyricsView } from "../src/ui/player/LyricsView";
 import { openTrackMenu } from "../src/ui/TrackMenu";
 import { colors, formatTime, space, whiteAlpha, blackAlpha, fontSize } from "../src/ui/theme";
+import type { Track } from "../src/services/types";
 import { artistLine } from "../src/services/types";
+import { useSquareArt } from "../src/services/squareArt";
 import { usePlayer, NORMAL_EFFECTS } from "../src/store/player";
 import { useLibrary } from "../src/store/library";
 import { useDesktop } from "../src/ui/desktop/desktop";
@@ -111,7 +113,7 @@ function QueueView() {
           onLongPress={() => openTrackMenu(item)}
           style={({ pressed }) => [styles.queueRow, pressed && { opacity: 0.6 }]}
         >
-          <Artwork uri={item.artwork} size={44} />
+          <QueueArt track={item} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.queueSong} numberOfLines={1}>
               {item.title}
@@ -143,13 +145,14 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
   const saved = useLibrary((s) => Boolean(s.downloads[track.id]));
   const busy = useLibrary((s) => Boolean(s.downloading[track.id]));
   const [mode, setMode] = useState<"lyrics" | "queue">("lyrics");
+  const cover = useSquareArt(track);
   const art = Math.max(200, Math.min(width * 0.32, height - 330, 460));
   const effectsOn =
     effects.rate !== NORMAL_EFFECTS.rate || effects.reverb > 0 || effects.eqOn || (!effects.linked && effects.semitones !== 0);
 
   return (
     <View style={styles.root}>
-      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo={blackAlpha(0.85)} />
+      <AmbientBackground uri={cover} dim={0.32} fadeTo={blackAlpha(0.85)} />
       <View style={styles.dTop}>
         <IconButton name="chevron-down" size={26} onPress={() => router.back()} label="Close" />
         <View style={{ flex: 1 }} />
@@ -158,7 +161,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
       <View style={styles.dBody}>
         <View style={styles.dLeft}>
           <View style={{ width: art }}>
-            <Artwork uri={track.artwork} size={art} style={{ borderRadius: 14 }} />
+            <Artwork uri={cover} size={art} style={{ borderRadius: 14 }} />
             <View style={styles.titleRow}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.title} numberOfLines={1}>
@@ -252,13 +255,14 @@ function PlayerContent() {
   if (!track) return null;
   if (desktop) return <DesktopPlayer track={track} />;
 
+  const cover = useSquareArt(track);
   const art = Math.min(width - space(14), 380);
   const effectsOn =
     effects.rate !== NORMAL_EFFECTS.rate || effects.reverb > 0 || (!effects.linked && effects.semitones !== 0);
 
   return (
     <View style={styles.root}>
-      <AmbientBackground uri={track.artwork} dim={0.32} fadeTo={blackAlpha(0.85)} />
+      <AmbientBackground uri={cover} dim={0.32} fadeTo={blackAlpha(0.85)} />
 
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
         <IconButton name="chevron-down" size={28} onPress={() => router.back()} label="Close" />
@@ -269,12 +273,12 @@ function PlayerContent() {
       {mode === "art" ? (
         <View style={styles.artArea}>
           <Animated.View style={[styles.artShadow, { transform: [{ scale }] }]}>
-            <Artwork uri={track.artwork} size={art} style={{ borderRadius: 14 }} />
+            <Artwork uri={cover} size={art} style={{ borderRadius: 14 }} />
           </Animated.View>
         </View>
       ) : (
         <View style={styles.compactHead}>
-          <Artwork uri={track.artwork} size={54} />
+          <Artwork uri={cover} size={54} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.compactTitle} numberOfLines={1}>
               {track.title}
@@ -450,4 +454,8 @@ export default function PlayerScreen() {
       <PlayerContent />
     </GestureHandlerRootView>
   );
+}
+
+function QueueArt({ track }: { track: Track }) {
+  return <Artwork uri={useSquareArt(track)} size={44} />;
 }

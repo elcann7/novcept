@@ -94,14 +94,32 @@ function request(track: Track) {
 }
 
 /** the best square cover of a track: the song version's art once found, else its own */
-export function useSquareArt(track: Track): string {
-  const resolved = useResolved((state) => state.map[track.id]);
-  useEffect(() => request(track), [track.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  return resolved || track.artwork;
+export function useSquareArt(track: Track): string;
+export function useSquareArt(track: Track | undefined): string | undefined;
+export function useSquareArt(track: Track | undefined): string | undefined {
+  const resolved = useResolved((state) => (track ? state.map[track.id] : undefined));
+  useEffect(() => {
+    if (track) request(track);
+  }, [track?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return resolved || track?.artwork;
 }
 
 /** tracks with the covers found so far (for queues started from a list) */
 export function withSquareArt(tracks: Track[]): Track[] {
   const map = useResolved.getState().map;
   return tracks.map((track) => (map[track.id] ? { ...track, artwork: map[track.id] } : track));
+}
+
+/** non-hook read of the best square cover so far (starts the lookup too) */
+export function squareArtOf(track: Track): string {
+  request(track);
+  return useResolved.getState().map[track.id] || track.artwork;
+}
+
+/** calls back when a cover for this track id gets resolved; returns the unsubscribe */
+export function onSquareArt(id: string, callback: (uri: string) => void): () => void {
+  return useResolved.subscribe((state, prev) => {
+    const uri = state.map[id];
+    if (uri && uri !== prev.map[id]) callback(uri);
+  });
 }

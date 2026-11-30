@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native"
 import { router } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { Artwork, IconButton } from "./components";
+import { useSquareArt } from "../services/squareArt";
 import { space, whiteAlpha, blackAlpha, fontSize, colors } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
@@ -15,6 +16,7 @@ export function AccessoryPlayer() {
   const track = usePlayer((state) => state.queue[state.index]);
   const playing = usePlayer((state) => state.playing);
   const loading = usePlayer((state) => state.loading);
+  const cover = useSquareArt(track);
   if (!track) return null;
 
   const ink = dark ? colors.white : colors.black;
@@ -22,7 +24,7 @@ export function AccessoryPlayer() {
 
   return (
     <Pressable onPress={() => router.push("/player")} style={[styles.root, inline && styles.inline]}>
-      <Artwork uri={track.artwork} size={inline ? 26 : 34} round={inline} />
+      <Artwork uri={cover} size={inline ? 26 : 34} round={inline} />
       <View style={styles.text}>
         <Text style={[styles.title, { color: ink }]} numberOfLines={1}>
           {track.title}

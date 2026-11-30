@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
-import { panel, whiteAlpha, blackAlpha } from "../theme";
+import { colors, panel, whiteAlpha, blackAlpha } from "../theme";
 import { useDesktop } from "./desktop";
 
 // on the phone these screens are native sheets; on the pc they become a side panel
@@ -9,7 +9,7 @@ import { useDesktop } from "./desktop";
 
 export function SidePanel({ children, width = 430 }: { children: ReactNode; width?: number }) {
   const desktop = useDesktop();
-  if (!desktop) return <>{children}</>;
+  if (!desktop) return <View style={styles.sheet}>{children}</View>;
   return (
     <View style={styles.fill}>
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: blackAlpha(0.28) }]} onPress={() => router.back()} />
@@ -27,7 +27,7 @@ export function SidePanel({ children, width = 430 }: { children: ReactNode; widt
 
 export function CenterCard({ children, width = 520 }: { children: ReactNode; width?: number }) {
   const desktop = useDesktop();
-  if (!desktop) return <>{children}</>;
+  if (!desktop) return <View style={styles.sheet}>{children}</View>;
   return (
     <View style={[styles.fill, { alignItems: "center", justifyContent: "center" }]}>
       <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: blackAlpha(0.5) }]} onPress={() => router.back()} />
@@ -38,6 +38,8 @@ export function CenterCard({ children, width = 520 }: { children: ReactNode; wid
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  // native sheets are glass on ios 26: the content paints its own solid background
+  sheet: { flex: 1, backgroundColor: colors.surface },
   panel: {
     position: "absolute",
     top: 8,

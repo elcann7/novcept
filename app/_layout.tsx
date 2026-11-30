@@ -4,12 +4,11 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import "../src/store/wave";
 import { startPlayTracking } from "../src/services/playTracker";
-import { hasLiquidGlass } from "../src/ui/Glass";
 import { colors } from "../src/ui/theme";
 import { useDesktop } from "../src/ui/desktop/desktop";
 import { DesktopShell } from "../src/ui/desktop/Shell";
 
-// native form sheets: liquid glass on ios 26, a dark card before that
+// native form sheets: always a solid card (the glass let the blurred player show through the text)
 const sheet = (detents: number[]) => ({
   presentation: "formSheet" as const,
   sheetAllowedDetents: detents,
@@ -17,7 +16,7 @@ const sheet = (detents: number[]) => ({
   // dragging inside the sheet must never grow it or hand the touch to the sheet
   sheetExpandsWhenScrolledToEdge: false,
   sheetCornerRadius: 28,
-  contentStyle: { backgroundColor: hasLiquidGlass ? "transparent" : colors.surface },
+  contentStyle: { backgroundColor: colors.surface },
 });
 
 // pc: the same screens float over the page (side panel / centered card)

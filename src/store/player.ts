@@ -9,6 +9,7 @@ import { resolveStream } from "../services/stream";
 import { upNext } from "../services/youtube";
 import { useLibrary } from "./library";
 import { wantedBy } from "../services/taste";
+import { onSquareArt, squareArtOf } from "../services/squareArt";
 import { readJson, writeJson } from "./storage";
 import { useSettings } from "./settings";
 import { useRadioPolicy } from "./radioPolicy";
@@ -145,6 +146,28 @@ const unique = (tracks: Track[], exclude: Set<string>) => {
   });
 };
 
+// lock screen / control center: the square cover once it is found, the video frame until then
+let nowPlayingWatch: (() => void) | null = null;
+function pushNowPlaying(track: Track) {
+  void EchoAudio.setNowPlaying({
+    title: track.title,
+    artist: artistLine(track.artists),
+    album: track.album?.name,
+    artworkUrl: squareArtOf(track),
+  });
+  nowPlayingWatch?.();
+  nowPlayingWatch = onSquareArt(track.id, (uri) => {
+    nowPlayingWatch?.();
+    nowPlayingWatch = null;
+    void EchoAudio.setNowPlaying({
+      title: track.title,
+      artist: artistLine(track.artists),
+      album: track.album?.name,
+      artworkUrl: uri,
+    });
+  });
+}
+
 export const usePlayer = create<PlayerState>((set, get) => {
   const persistQueue = () => {
     const { queue, index, radio } = get();
@@ -159,12 +182,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     crossfadingFrom = -1;
     trustedDuration = 0;
     set({ loading: true, error: null, position: startAt, duration: track.durationMs / 1000 });
-    void EchoAudio.setNowPlaying({
-      title: track.title,
-      artist: artistLine(track.artists),
-      album: track.album?.name,
-      artworkUrl: track.artwork,
-    });
+    pushNowPlaying(track);
     try {
       const source = await sourceFor(track);
       if (token !== loadToken) return;
@@ -277,12 +295,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       trustedDuration = lengthOf(next);
       set({ index: index + 1, duration: trustedDuration || duration || next.durationMs / 1000, position: 0, error: null });
       persistQueue();
-      void EchoAudio.setNowPlaying({
-        title: next.title,
-        artist: artistLine(next.artists),
-        album: next.album?.name,
-        artworkUrl: next.artwork,
-      });
+      pushNowPlaying(next);
       useLibrary.getState().played(next);
       void prefetchNext();
       void refillRadio();

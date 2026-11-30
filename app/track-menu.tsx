@@ -1,7 +1,8 @@
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Artwork, Icon, type IconName } from "../src/ui/components";
+import { Icon, type IconName } from "../src/ui/components";
+import { SquareArtwork } from "../src/ui/SquareArtwork";
 import { useTrackMenu } from "../src/ui/TrackMenu";
 import { CenterCard } from "../src/ui/desktop/Panels";
 import { colors, space, type, whiteAlpha } from "../src/ui/theme";
@@ -48,9 +49,9 @@ function TrackMenuContent() {
   };
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={{ paddingBottom: insets.bottom + space(4) }}>
+    <ScrollView style={styles.root} contentInsetAdjustmentBehavior="never" contentContainerStyle={{ paddingBottom: insets.bottom + space(4) }}>
       <View style={styles.header}>
-        <Artwork uri={track.artwork} size={54} />
+        <SquareArtwork track={track} size={54} />
         <View style={{ flex: 1 }}>
           <Text style={type.headline} numberOfLines={1}>
             {track.title}
