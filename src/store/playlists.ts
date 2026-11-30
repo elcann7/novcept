@@ -12,6 +12,8 @@ export interface Playlist {
   updatedAt: number;
   /** where it was imported from, if anywhere */
   source?: "spotify" | "apple" | "youtube";
+  /** shown on the profile */
+  pinned?: boolean;
 }
 
 interface PlaylistsState {
@@ -19,6 +21,7 @@ interface PlaylistsState {
   byId: (id: string) => Playlist | undefined;
   create: (name: string, tracks?: Track[], source?: Playlist["source"]) => Playlist;
   rename: (id: string, name: string) => void;
+  togglePin: (id: string) => void;
   remove: (id: string) => void;
   addTracks: (id: string, tracks: Track[]) => number;
   removeTrack: (id: string, index: number) => void;
@@ -51,6 +54,7 @@ export const usePlaylists = create<PlaylistsState>((set, get) => {
       return playlist;
     },
     rename: (id, name) => update(id, (playlist) => ({ ...playlist, name: name.trim() || playlist.name })),
+    togglePin: (id) => update(id, (playlist) => ({ ...playlist, pinned: !playlist.pinned })),
     remove: (id) => save(get().playlists.filter((playlist) => playlist.id !== id)),
     addTracks: (id, tracks) => {
       let added = 0;

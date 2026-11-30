@@ -129,6 +129,12 @@ export default function PlaylistScreen() {
                     setRenaming(true);
                   }}
                 />
+                <Chip
+                  icon={playlist.pinned ? "pin" : "pin-outline"}
+                  label={playlist.pinned ? "Sancmanı çıxart" : "Sanc"}
+                  active={playlist.pinned}
+                  onPress={() => usePlaylists.getState().togglePin(playlist.id)}
+                />
                 <View style={{ flex: 1 }} />
                 <IconButton name="trash-outline" size={22} color={colors.secondary} onPress={remove} label="Delete" />
               </DeskActions>
@@ -197,6 +203,12 @@ export default function PlaylistScreen() {
                   setDraft(playlist.name);
                   setRenaming(true);
                 }}
+              />
+              <Chip
+                icon={playlist.pinned ? "pin" : "pin-outline"}
+                label={playlist.pinned ? "Sancmanı çıxart" : "Sanc"}
+                active={playlist.pinned}
+                onPress={() => usePlaylists.getState().togglePin(playlist.id)}
               />
             </ScrollView>
           </View>

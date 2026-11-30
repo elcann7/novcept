@@ -17,6 +17,10 @@ export interface Settings {
   crossfade: number;
   /** shown on the profile button and in the menu */
   displayName: string;
+  /** shown as @handle on the profile (without the @) */
+  handle: string;
+  /** a photo the user picked, copied into the app's document folder (null = the initial) */
+  avatarUri: string | null;
   waveNovelty: WaveNovelty;
 }
 
@@ -27,6 +31,8 @@ const DEFAULTS: Settings = {
   keepEffects: true,
   crossfade: 6,
   displayName: "Elcan",
+  handle: "elcan",
+  avatarUri: null,
   waveNovelty: "balanced",
 };
 

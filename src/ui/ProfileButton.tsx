@@ -1,23 +1,12 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable } from "react-native";
 import { router } from "expo-router";
-import { colors } from "./theme";
-import { useSettings } from "../store/settings";
+import { Avatar } from "./Avatar";
 
-// spotify's round profile button at the top left of every tab: opens the side menu
+// spotify's round profile button at the top left of every tab: opens the side menu (profile first)
 export function ProfileButton({ size = 34 }: { size?: number }) {
-  const name = useSettings((state) => state.displayName);
   return (
-    <Pressable
-      accessibilityLabel="Profile"
-      onPress={() => router.push("/menu")}
-      style={({ pressed }) => [styles.root, { width: size, height: size, borderRadius: size / 2 }, pressed && { opacity: 0.7 }]}
-    >
-      <Text style={[styles.letter, { fontSize: size * 0.44 }]}>{(name.trim()[0] ?? "E").toUpperCase()}</Text>
+    <Pressable accessibilityLabel="Profile" onPress={() => router.push("/menu")} style={({ pressed }) => pressed && { opacity: 0.7 }}>
+      <Avatar size={size} />
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
-  letter: { color: colors.text, fontWeight: "700" },
-});

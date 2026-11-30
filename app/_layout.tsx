@@ -44,7 +44,9 @@ export default function RootLayout() {
       <Stack.Screen name="mix/[id]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="onboarding" options={{ animation: "fade", gestureEnabled: false }} />
       <Stack.Screen name="settings"options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="stats" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="stats" options={{ animation: "none" }} />
+      <Stack.Screen name="profile" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="edit-profile" options={desktop ? floating : sheet([0.7, 1])} />
       <Stack.Screen name="list/[kind]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="playlist/[id]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="category/[id]" options={{ animation: "slide_from_right" }} />

@@ -20,7 +20,7 @@ export function useDesktop() {
 }
 
 /** routes drawn on top of the page below them; the shell keeps showing the page's own state */
-export const OVERLAY_ROUTES = new Set(["/effects", "/track-menu", "/add-to-playlist", "/menu"]);
+export const OVERLAY_ROUTES = new Set(["/effects", "/track-menu", "/add-to-playlist", "/menu", "/edit-profile"]);
 
 /** set by the shell: the full-screen player is open (no panels / bar under it) */
 export const desktopFlags = { onPlayerPage: false };

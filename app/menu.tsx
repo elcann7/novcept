@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../src/ui/components";
+import { Avatar } from "../src/ui/Avatar";
 import { colors, radius, space, type, whiteAlpha, blackAlpha, fontSize } from "../src/ui/theme";
 import { useSettings } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
@@ -24,8 +25,6 @@ export default function MenuScreen() {
   const slide = useRef(new Animated.Value(-panel)).current;
   const name = useSettings((state) => state.displayName);
   const recent = useLibrary((state) => state.recent.length);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(name);
 
   useEffect(() => {
     Animated.spring(slide, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 18 }).start();
@@ -43,36 +42,20 @@ export default function MenuScreen() {
       <Animated.View
         style={[styles.panel, { width: panel, paddingTop: insets.top + space(4), transform: [{ translateX: slide }] }]}
       >
-        <View style={styles.profile}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{(name.trim()[0] ?? "E").toUpperCase()}</Text>
-          </View>
+        <Pressable
+          onPress={() => close(() => router.push("/profile"))}
+          style={({ pressed }) => [styles.profile, pressed && { opacity: 0.7 }]}
+        >
+          <Avatar size={56} />
           <View style={{ flex: 1 }}>
-            {editing ? (
-              <TextInput
-                autoFocus
-                value={draft}
-                onChangeText={setDraft}
-                onSubmitEditing={() => {
-                  useSettings.getState().set({ displayName: draft.trim() || name });
-                  setEditing(false);
-                }}
-                onBlur={() => setEditing(false)}
-                style={styles.nameInput}
-                returnKeyType="done"
-              />
-            ) : (
-              <Text style={type.title} numberOfLines={1}>
-                {name}
-              </Text>
-            )}
-            <Pressable onPress={() => setEditing(true)}>
-              <Text style={styles.edit}>Adı dəyiş</Text>
-            </Pressable>
+            <Text style={type.title} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.edit}>Profilə bax</Text>
           </View>
-        </View>
+          <Icon name="chevron-forward" size={18} color={colors.tertiary} />
+        </Pressable>
 
-        <Item icon="stats-chart" label="Dinləmə statistikası" onPress={() => close(() => router.push("/stats"))} />
         <Item
           icon="time-outline"
           label={`Son dinlənilənlər${recent ? ` · ${recent}` : ""}`}
@@ -97,10 +80,7 @@ const styles = StyleSheet.create({
     backgroundColor: whiteAlpha(0.06),
     marginBottom: space(5),
   },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
-  avatarText: { color: colors.text, fontSize: fontSize.xxl, fontWeight: "700" },
   edit: { color: colors.secondary, fontSize: fontSize.subhead, marginTop: 2 },
-  nameInput: { color: colors.text, fontSize: fontSize.xl, fontWeight: "700", paddingVertical: 0 },
   item: { flexDirection: "row", alignItems: "center", gap: space(4), paddingVertical: space(4) },
   itemText: { color: colors.text, fontSize: fontSize.headline, fontWeight: "600" },
 });
