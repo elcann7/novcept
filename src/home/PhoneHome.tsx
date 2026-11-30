@@ -118,7 +118,7 @@ export function PhoneHome() {
     mixes.slice(0, 3).forEach((mix) =>
       items.push({
         key: mix.id,
-        title: `${mix.subtitle.split(",")[0]!.replace(" və digərləri", "")} miksi`,
+        title: mix.title,
         art: (size) => <Artwork uri={mix.covers[0]} size={size} style={{ borderRadius: 0 }} />,
         onPress: () => router.push(`/mix/${mix.id}`),
       }),

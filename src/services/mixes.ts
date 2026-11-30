@@ -64,7 +64,7 @@ export async function buildMixes(seeds: { name: string; seed: Track }[], taste?:
       const others = artistsOf(tracks, name);
       return {
         id: `mix-${i + 1}`,
-        title: `Mix ${i + 1}`,
+        title: `${name} miksi`,
         subtitle: [name, ...others].filter(Boolean).join(", ") + (others.length ? " və digərləri" : ""),
         covers: [...new Set(tracks.map((track) => track.artwork).filter(Boolean))].slice(0, 4),
         tracks,

@@ -5,8 +5,8 @@ import { useLibrary } from "./library";
 import { usePicks } from "./picks";
 import { readJson, writeJson } from "./storage";
 
-// v2: mixes come only from real listens (v1 had starter mixes for empty histories)
-const KEY = "mixes.v2";
+// v3: titles are "<artist> miksi" (v2 had "Mix N"); mixes come only from real listens
+const KEY = "mixes.v3";
 const today = () => new Date().toISOString().slice(0, 10);
 
 interface MixesState {

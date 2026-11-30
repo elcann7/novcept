@@ -24,7 +24,10 @@ export const MixCard = memo(function MixCard({ mix, size = CARD, onPress }: { mi
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [{ width: size, opacity: pressed ? 0.75 : 1 }]}>
       <MixCover mix={mix} size={size} />
-      <Text style={styles.cardSub} numberOfLines={2}>
+      <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
+        {mix.title}
+      </Text>
+      <Text style={[styles.cardSub, { marginTop: 2 }]} numberOfLines={2}>
         {mix.subtitle}
       </Text>
     </Pressable>
