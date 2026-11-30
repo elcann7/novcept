@@ -12,7 +12,9 @@ import { AmbientBackground } from "../src/ui/AmbientBackground";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, IconButton } from "../src/ui/components";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Slider } from "../src/ui/Slider";
+import { useSheetDragLock } from "../src/ui/dragLock";
 import { LyricsView } from "../src/ui/player/LyricsView";
 import { openTrackMenu } from "../src/ui/TrackMenu";
 import { colors, formatTime, space, whiteAlpha, blackAlpha, fontSize } from "../src/ui/theme";
@@ -223,7 +225,9 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
   );
 }
 
-export default function PlayerScreen() {
+function PlayerContent() {
+  // no swipe-to-dismiss while the timeline is being scrubbed
+  useSheetDragLock();
   const desktop = useDesktop();
   const track = usePlayer((s) => s.queue[s.index]);
   const playing = usePlayer((s) => s.playing);
@@ -438,3 +442,12 @@ const styles = StyleSheet.create({
   queueSong: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
   queueArtist: { color: whiteAlpha(0.6), fontSize: fontSize.small },
 });
+
+export default function PlayerScreen() {
+  // a native modal is its own touch root: the scrubber's gesture needs a handler root inside it
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <PlayerContent />
+    </GestureHandlerRootView>
+  );
+}

@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio, EQ_BANDS, ReverbPreset } from "../modules/echo-audio";
 import { EQ_PRESETS, NORMAL_EFFECTS, usePlayer } from "../src/store/player";
 import { Icon } from "../src/ui/components";
 import { SidePanel } from "../src/ui/desktop/Panels";
+import { useSheetDragLock } from "../src/ui/dragLock";
 import { EqBand } from "../src/ui/EqBand";
 import { Ruler } from "../src/ui/Ruler";
 import { colors, radius, space, type, whiteAlpha, fontSize } from "../src/ui/theme";
@@ -59,6 +61,8 @@ function EffectsContent() {
   const effects = usePlayer((state) => state.effects);
   const set = usePlayer((state) => state.setEffects);
   const insets = useSafeAreaInsets();
+  // no sheet swipe / scroll while a slider is under the finger
+  const dragging = useSheetDragLock();
   const { reverb: hasReverb, pitch: hasPitch, equalizer: hasEq } = EchoAudio.capabilities;
   const nativeOnly = "Expo Go-da yoxdur: Echo-nun öz mühərrikindədir, IPA versiyasında açılır";
 
@@ -66,6 +70,10 @@ function EffectsContent() {
     <ScrollView
       style={styles.root}
       contentInsetAdjustmentBehavior="never"
+      scrollEnabled={!dragging}
+      bounces={false}
+      alwaysBounceVertical={false}
+      overScrollMode="never"
       contentContainerStyle={{ gap: space(3), paddingHorizontal: space(4), paddingBottom: insets.bottom + space(6) }}
     >
       <View style={styles.top}>
@@ -193,9 +201,12 @@ function EffectsContent() {
 
 export default function EffectsScreen() {
   return (
-    <SidePanel>
-      <EffectsContent />
-    </SidePanel>
+    // a native sheet is its own touch root: gestures need a handler root inside it
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SidePanel>
+        <EffectsContent />
+      </SidePanel>
+    </GestureHandlerRootView>
   );
 }
 

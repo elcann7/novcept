@@ -1,7 +1,7 @@
 import { DarkTheme, Stack, ThemeProvider } from "expo-router";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { View } from "react-native";
 import "../src/store/wave";
 import { startPlayTracking } from "../src/services/playTracker";
 import { hasLiquidGlass } from "../src/ui/Glass";
@@ -14,6 +14,8 @@ const sheet = (detents: number[]) => ({
   presentation: "formSheet" as const,
   sheetAllowedDetents: detents,
   sheetGrabberVisible: true,
+  // dragging inside the sheet must never grow it or hand the touch to the sheet
+  sheetExpandsWhenScrolledToEdge: false,
   sheetCornerRadius: 28,
   contentStyle: { backgroundColor: hasLiquidGlass ? "transparent" : colors.surface },
 });
@@ -67,7 +69,7 @@ export default function RootLayout() {
     </Stack>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style="light" />
       {desktop ? (
         // navigation's default theme paints scenes light grey; make it see-through so the shell's backdrop shows
@@ -77,6 +79,6 @@ export default function RootLayout() {
       ) : (
         stack
       )}
-    </View>
+    </GestureHandlerRootView>
   );
 }
