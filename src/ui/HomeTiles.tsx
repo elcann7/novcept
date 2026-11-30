@@ -1,9 +1,10 @@
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import type { Mix } from "../services/mixes";
 import type { Track } from "../services/types";
 import { Artwork } from "./components";
+import { AppIcon } from "./icons";
 import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
 import { usePlayer } from "../store/player";
 import { MIX_GRID, MIX_GRID_SMALL, coverSources, isVideoThumb } from "../halftone/core";
@@ -44,17 +45,25 @@ export const MixCover = memo(function MixCover({ mix, size }: { mix: Mix; size: 
   const small = size <= 72;
   const cells = useHalftone(small ? `${mix.id}.s` : mix.id, sources, small ? MIX_GRID_SMALL : MIX_GRID);
   const uri = sources[0];
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [uri]);
+  // never a blank square: dots when computed, else the plain picture, else a note icon
   return (
     <View style={[styles.cover, { width: size, height: size }]}>
       {cells ? (
         <Dots cells={cells} width={size} height={size} />
-      ) : uri ? (
+      ) : uri && !broken ? (
         <Image
           source={{ uri }}
           style={[StyleSheet.absoluteFill, isVideoThumb(uri) && { transform: [{ scale: 1.34 }] }]}
           contentFit="cover"
+          onError={() => setBroken(true)}
         />
-      ) : null}
+      ) : (
+        <View style={styles.fallback}>
+          <AppIcon name="musical-notes" size={size * 0.3} color={colors.tertiary} />
+        </View>
+      )}
     </View>
   );
 });
@@ -88,6 +97,7 @@ const styles = StyleSheet.create({
   },
   quickTitle: { flex: 1, color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
+  fallback: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.elevated },
   cover: { borderRadius: radius.md, overflow: "hidden", backgroundColor: colors.bg },
   mixTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600", marginTop: space(2) },
   mixSubtitle: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2, lineHeight: 17 },
