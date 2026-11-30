@@ -11,6 +11,7 @@ import { useLibrary } from "./library";
 import { wantedBy } from "../services/taste";
 import { readJson, writeJson } from "./storage";
 import { useSettings } from "./settings";
+import { useRadioPolicy } from "./radioPolicy";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -211,7 +212,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const more = await upNext(seed.id);
       const recent = useLibrary.getState().recent.slice(0, 25).map((track) => track.id);
       const wanted = wantedBy(useLibrary.getState());
-      const fresh = unique(more, new Set([...get().queue.map((track) => track.id), ...recent])).filter(wanted);
+      const fresh = useRadioPolicy.getState().policy(
+        unique(more, new Set([...get().queue.map((track) => track.id), ...recent])).filter(wanted),
+      );
       if (fresh.length) {
         set({ queue: [...get().queue, ...fresh.slice(0, 25)] });
         persistQueue();

@@ -348,39 +348,21 @@ export async function chartArtists(country: string): Promise<CollectionCard[]> {
   return found;
 }
 
-/**
- * new albums & singles for everyone. getExplore()'s own "New albums & singles" is picked
- * by the visitor's ip (the gl / timezone of the request are ignored), so on a phone in
- * Baku it is all local: this asks the catalog for this year's releases instead.
- */
-export async function newAlbums(): Promise<CollectionCard[]> {
+/** the newest album or single on an artist's page, with its year (0 if the page does not say) */
+export async function latestRelease(id: string): Promise<{ card: CollectionCard; year: number } | null> {
   const yt = await youtube();
-  const year = new Date().getFullYear();
-  const queries = [`new albums ${year}`, `${year} new album pop`, `${year} new album hip hop`, `${year} new album rock`, `${year} new album latin`];
-  const lists = await Promise.all(
-    queries.map((query) =>
-      yt.music
-        .search(query, { type: "album" })
-        .then((result: Node) => (result?.albums?.contents ?? []) as Node[])
-        .catch(() => [] as Node[]),
-    ),
-  );
-  const seen = new Set<string>();
-  const artists = new Set<string>();
-  const out: CollectionCard[] = [];
-  // round-robin over the queries so one genre does not fill the shelf
-  for (let i = 0; i < 20; i++) {
-    for (const list of lists) {
-      const node = list[i];
-      if (!node || Number(node.year) < year) continue;
+  const page: Node = await yt.music.getArtist(id);
+  const artistName = text(page.header?.title);
+  let best: { card: CollectionCard; year: number } | null = null;
+  for (const section of (page.sections ?? []) as Node[]) {
+    for (const node of (section?.contents ?? []) as Node[]) {
+      if (kindOf(node) !== "album") continue;
       const card = toCard(node);
-      if (!card || card.kind !== "album" || seen.has(card.id) || !card.artwork) continue;
-      const by = card.subtitle.toLowerCase();
-      if (artists.has(by)) continue;
-      seen.add(card.id);
-      artists.add(by);
-      out.push(card);
+      if (!card || card.kind !== "album" || !card.artwork) continue;
+      const year = Number(node.year) || Number(/\b(19|20)\d{2}\b/.exec(text(node.subtitle))?.[0]) || 0;
+      // pages list newest first: on equal years the earlier one wins
+      if (!best || year > best.year) best = { card: { ...card, subtitle: artistName || card.subtitle }, year };
     }
   }
-  return out.slice(0, 20);
+  return best;
 }

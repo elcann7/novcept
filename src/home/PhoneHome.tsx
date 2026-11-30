@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { newAlbums, playlist, search } from "../services/youtube";
+import { playlist, search } from "../services/youtube";
+import { MIN_RELEASES, loadLovedReleases } from "../services/lovedReleases";
 import { withSquareArt } from "../services/squareArt";
 import type { CollectionCard, Track } from "../services/types";
 import { Artwork, SectionHeader } from "../ui/components";
@@ -17,6 +18,8 @@ import { useForYou } from "../store/forYou";
 import { usePicks } from "../store/picks";
 import { usePlaylists } from "../store/playlists";
 import { usePlayer } from "../store/player";
+import { topArtists, usePlaysVersion } from "../store/plays";
+import { WaveHero } from "./WaveHero";
 import { HomeHeader, type HomeFilter } from "./HomeHeader";
 import { QuickGrid, QuickGridSkeleton, quickCount, type QuickItem } from "./QuickGrid";
 import {
@@ -77,7 +80,7 @@ export function PhoneHome() {
   const onboarded = usePicks((state) => state.done);
 
   const chart = useCached("home.chart.v2", loadChart, 6 * HOUR);
-  const releases = useCached<CollectionCard[]>("home.new.v2", newAlbums, 12 * HOUR);
+  const releases = useCached<CollectionCard[]>("home.loved.v1", loadLovedReleases, 12 * HOUR);
   const popular = useCached<CollectionCard[]>("home.popular.v2", loadPopularPlaylists, 12 * HOUR);
 
   // nobody has told us anything yet: ask once (the profile menu can redo it later)
@@ -104,6 +107,26 @@ export function PhoneHome() {
   }, [refreshStale]);
 
   const seeds = useMemo(() => picks.flatMap((pick) => (pick.seed ? [pick.seed] : [])), [picks]);
+
+  // the Dalga card paints itself from the top taste artist's picture
+  const playsVersion = usePlaysVersion((state) => state.version);
+  const waveArt = useMemo(() => {
+    void playsVersion;
+    let top = "";
+    try {
+      top = topArtists("all", 1)[0]?.artwork ?? "";
+    } catch {
+      // no listening log yet
+    }
+    return top || picks[0]?.artwork || mixes[0]?.covers[0] || "";
+  }, [playsVersion, picks, mixes]);
+  const hasTaste = seeds.length > 0 || mixes.length > 0 || forYou.length > 0 || Object.keys(artistPlays).length > 0;
+
+  // a new set of favourite artists asks for new releases again
+  const lovedSignature = picks.map((pick) => pick.id).join("|");
+  useEffect(() => {
+    if (lovedSignature) void releases.refresh(true);
+  }, [lovedSignature]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the top grid, in priority order: what you played, liked songs, mixes, playlists;
   // right after onboarding the picked artists' top songs fill it
@@ -168,6 +191,8 @@ export function PhoneHome() {
           <QuickGridSkeleton />
         ) : null}
 
+        {filter === "all" && hasTaste && waveArt ? <WaveHero art={waveArt} /> : null}
+
         {filter !== "playlists" && mixes.length ? (
           filter === "mixes" ? (
             <View>
@@ -191,12 +216,8 @@ export function PhoneHome() {
           <TrackShelf title="Son dinlədiklərin" tracks={recent.slice(0, 15)} onPlay={(track) => playAll(recent.slice(0, 15), track)} />
         ) : null}
 
-        {showAll ? (
-          releases.data?.length ? (
-            <CollectionShelf title="Yeni çıxanlar" cards={releases.data} />
-          ) : releases.loading ? (
-            <ShelfSkeleton title="Yeni çıxanlar" />
-          ) : null
+        {showAll && (releases.data?.length ?? 0) >= MIN_RELEASES ? (
+          <CollectionShelf title="Sevdiyin ifaçılardan yeni" cards={releases.data!} />
         ) : null}
 
         {filter === "playlists" ? (

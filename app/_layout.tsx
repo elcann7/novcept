@@ -2,6 +2,7 @@ import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { View } from "react-native";
+import "../src/store/wave";
 import { startPlayTracking } from "../src/services/playTracker";
 import { hasLiquidGlass } from "../src/ui/Glass";
 import { colors } from "../src/ui/theme";
@@ -52,6 +53,7 @@ export default function RootLayout() {
       />
       <Stack.Screen name="track-menu" options={desktop ? floating : sheet([0.72, 1])} />
       <Stack.Screen name="add-to-playlist" options={desktop ? floating : sheet([0.7, 1])} />
+      <Stack.Screen name="wave-tune" options={desktop ? floating : sheet([0.4])} />
       <Stack.Screen name="effects" options={desktop ? floating : sheet([0.85, 1])} />
       <Stack.Screen
         name="player"

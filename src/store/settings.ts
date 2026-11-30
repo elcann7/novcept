@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { readJson, writeJson } from "./storage";
 
 export type LyricsSize = "small" | "medium" | "large";
+/** how much of Dalga is artists the user has not heard yet: ~10 %, ~40 %, ~70 % */
+export type WaveNovelty = "known" | "balanced" | "fresh";
 
 export interface Settings {
   /** keep playing songs in the same taste when a queue ends */
@@ -15,6 +17,7 @@ export interface Settings {
   crossfade: number;
   /** shown on the profile button and in the menu */
   displayName: string;
+  waveNovelty: WaveNovelty;
 }
 
 const DEFAULTS: Settings = {
@@ -24,6 +27,7 @@ const DEFAULTS: Settings = {
   keepEffects: true,
   crossfade: 6,
   displayName: "Elcan",
+  waveNovelty: "balanced",
 };
 
 const KEY = "settings.v1";
