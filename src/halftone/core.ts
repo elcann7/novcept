@@ -98,7 +98,14 @@ function deepen(r: number, g: number, b: number): [number, number, number] {
   return [c(r), c(g), c(b)];
 }
 
-/** the dots of a cell grid. radius follows brightness; near-black cells get no dot */
+/** keep very dark colors readable as dots on the dark ground */
+function lift(r: number, g: number, b: number): [number, number, number] {
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const add = Math.max(0, 70 - y) * 0.7;
+  return [r + add, g + add, b + add];
+}
+
+/** the dots of a cell grid. radius follows brightness; every cell gets one */
 export function dotsOf({ cols, rows, hex }: Cells): Dot[] {
   const dots: Dot[] = [];
   for (let i = 0; i < cols * rows; i++) {
@@ -106,9 +113,9 @@ export function dotsOf({ cols, rows, hex }: Cells): Dot[] {
     const g = parseInt(hex.slice(i * 6 + 2, i * 6 + 4), 16);
     const b = parseInt(hex.slice(i * 6 + 4, i * 6 + 6), 16);
     const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-    const size = Math.min(1, Math.pow(lum, 0.75) * 1.12);
-    if (size < 0.1) continue;
-    const [dr, dg, db] = deepen(r, g, b);
+    // dark cells keep a small dot (a print never goes blank), bright ones fill the cell
+    const size = Math.min(1, 0.2 + Math.pow(lum, 0.75) * 0.92);
+    const [dr, dg, db] = lift(...deepen(r, g, b));
     dots.push({
       x: (i % cols) + 0.5,
       y: Math.floor(i / cols) + 0.5,
@@ -166,8 +173,8 @@ export function waveDots(cells: Cells): WaveDot[] {
   return dotsOf(cells).map((dot) => {
     const u = dot.x / cells.cols;
     const v = dot.y / cells.rows;
-    const edge = Math.max(0, Math.min(1, (u - 0.08) / 0.55));
-    const fade = 0.2 + 0.8 * edge * edge * (3 - 2 * edge);
+    const edge = Math.max(0, Math.min(1, (u - 0.2) / 0.55));
+    const fade = 0.06 + 0.94 * edge * edge * (3 - 2 * edge);
     return { ...dot, r: dot.r * fade, phase: u * 5.2 + v * 3.1 };
   });
 }

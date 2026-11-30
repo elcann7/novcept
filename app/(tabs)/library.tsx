@@ -154,7 +154,7 @@ export default function LibraryScreen() {
                   {item.title}
                 </Text>
                 <View style={styles.subRow}>
-                  {item.pinned ? <Icon name="arrow-down-circle-outline" size={13} color={colors.secondary} /> : null}
+                  
                   <Text style={type.subhead} numberOfLines={1}>
                     {item.subtitle}
                   </Text>
