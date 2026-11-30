@@ -112,9 +112,9 @@ export function SectionHeader({ title, action }: { title: string; action?: React
 export function DownloadBadge({ id }: { id: string }) {
   const saved = useLibrary((state) => Boolean(state.downloads[id]));
   const busy = useLibrary((state) => Boolean(state.downloading[id]));
-  if (busy) return <ActivityIndicator size="small" color={colors.success} style={{ marginRight: 2 }} />;
+  if (busy) return <ActivityIndicator size="small" color={colors.secondary} style={{ marginRight: 2 }} />;
   if (!saved) return null;
-  return <AppIcon name="arrow-down-circle" size={15} color={colors.success} />;
+  return <AppIcon name="arrow-down-circle" size={15} color={colors.secondary} />;
 }
 
 export const TrackRow = memo(function TrackRow({

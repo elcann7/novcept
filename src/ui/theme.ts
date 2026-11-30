@@ -1,5 +1,6 @@
 // echo design tokens: one source of truth for color, type and spacing.
-// spotify-like dark structure, a single amber accent used only for functional states
+// monochrome chrome: dark neutrals and a white accent for functional states; all color comes from artwork
+// (tidal / apple music style). was: spotify-like dark structure with a single accent used only for functional states
 // (primary play/pause, active tab, liked heart, toggles on, progress fill, selected segment).
 import { Platform } from "react-native";
 
@@ -15,10 +16,9 @@ export const colors = {
   secondary: "#B3B3B3",
   /** never on `elevated` (4.27:1) */
   tertiary: "#8A8A8A",
-  accent: "#FFB547",
+  accent: "#FFFFFF",
   onAccent: "#121212",
-  accentSoft: "rgba(255,181,71,0.14)",
-  success: "#34D399",
+  accentSoft: "rgba(255,255,255,0.12)",
   danger: "#FF6B6B",
   overlay: "rgba(0,0,0,0.55)",
   scrim: "rgba(18,18,18,0.72)",
@@ -43,32 +43,12 @@ export const whiteAlpha = (a: number) => `rgba(255,255,255,${a})`;
 export const blackAlpha = (a: number) => `rgba(0,0,0,${a})`;
 export const bgAlpha = (a: number) => `rgba(18,18,18,${a})`;
 
-/** muted tints for the search category tiles; white text on every one is >= 4.5:1 (checked by script) */
-export const categoryTints = [
-  "#B3311A", // pop
-  "#8F4A0C", // hip-hop
-  "#76559A", // r&b
-  "#2B4A8C", // electronic
-  "#9A2A86", // rock
-  "#B8154D", // latin
-  "#1B7013", // k-pop
-  "#3E6E86", // slowed
-  "#1F7260", // chill
-  "#B13800", // workout
-  "#5E4AD6", // romantic
-  "#6A4A6A", // sad
-  "#C21227", // turk pop
-  "#0E6B55", // rus
-  "#0B62C4", // azeri
-  "#6B6B6B", // classic
-];
-
-/** flat cover fills for liked / downloads / recent (white icon on top, >= 6:1) */
+/** cover fills for liked / downloads / recent / empty: neutral, the only color on screen is artwork */
 export const coverTints = {
-  liked: "#4A3AA8",
-  downloads: "#1F6F5C",
-  recent: "#8A4A1F",
-  empty: "#3A3A3A",
+  liked: colors.elevated,
+  downloads: colors.elevated,
+  recent: colors.elevated,
+  empty: colors.elevated,
 };
 
 export const radius = {

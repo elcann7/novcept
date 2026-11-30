@@ -45,7 +45,7 @@ function DownloadAllButton({ data }: { data: Collection }) {
           {done}/{total}
         </Text>
       ) : (
-        <Icon name={all ? "checkmark-circle" : "arrow-down-circle-outline"} size={24} color={all ? colors.success : colors.text} />
+        <Icon name={all ? "arrow-down-circle" : "arrow-down-circle-outline"} size={24} color={all ? colors.secondary : colors.text} />
       )}
     </Pressable>
   );
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  progress: { color: colors.success, fontSize: fontSize.micro, fontWeight: "700" },
+  progress: { color: colors.secondary, fontSize: fontSize.micro, fontWeight: "700" },
   artistName: { position: "absolute", left: space(4), right: space(4), bottom: space(2) },
   artistTitle: { color: colors.text, fontSize: fontSize.hero, fontWeight: "700", letterSpacing: -1 },
   sub: { paddingHorizontal: space(4), marginTop: space(6), marginBottom: space(1) },

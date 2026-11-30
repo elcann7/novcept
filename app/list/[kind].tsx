@@ -9,7 +9,7 @@ import { LikedCover } from "../../src/ui/PlaylistCover";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type, blackAlpha, fontSize, coverTints, screenBg } from "../../src/ui/theme";
+import { colors, radius, space, type, blackAlpha, fontSize, screenBg } from "../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useLibrary } from "../../src/store/library";
@@ -18,9 +18,9 @@ import { usePlayer } from "../../src/store/player";
 type Kind = "liked" | "downloads" | "recent";
 
 const META: Record<Kind, { title: string; gradient: [string, string]; icon: IconName; empty: string }> = {
-  liked: { title: "Bəyənilən mahnılar", gradient: [coverTints.liked, colors.bg], icon: "heart", empty: "Pleyerdəki ürəyə toxun, mahnı burada görünəcək." },
-  downloads: { title: "Yükləmələr", gradient: [coverTints.downloads, colors.bg], icon: "arrow-down-circle", empty: "Mahnının menyusundan “Yüklə” seç: internetsiz də çalacaq." },
-  recent: { title: "Son dinlənilənlər", gradient: [coverTints.recent, colors.bg], icon: "time", empty: "Hələ heç nə dinləməmisən." },
+  liked: { title: "Bəyənilən mahnılar", gradient: [colors.elevated, colors.bg], icon: "heart", empty: "Pleyerdəki ürəyə toxun, mahnı burada görünəcək." },
+  downloads: { title: "Yükləmələr", gradient: [colors.elevated, colors.bg], icon: "arrow-down-circle", empty: "Mahnının menyusundan “Yüklə” seç: internetsiz də çalacaq." },
+  recent: { title: "Son dinlənilənlər", gradient: [colors.elevated, colors.bg], icon: "time", empty: "Hələ heç nə dinləməmisən." },
 };
 
 const formatBytes = (bytes: number) => (bytes > 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);

@@ -86,7 +86,7 @@ function AddToPlaylistContent() {
                 </Text>
                 <Text style={type.subhead}>{item.tracks.length} mahnı</Text>
               </View>
-              {has ? <Icon name="checkmark-circle" size={22} color={colors.success} /> : null}
+              {has ? <Icon name="checkmark-circle" size={22} color={colors.secondary} /> : null}
             </Pressable>
           );
         }}

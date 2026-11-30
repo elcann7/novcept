@@ -187,9 +187,9 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
             <Controls />
             <View style={styles.tools}>
               <IconButton
-                name={saved ? "checkmark-circle" : "arrow-down-circle-outline"}
+                name={saved ? "arrow-down-circle" : "arrow-down-circle-outline"}
                 size={22}
-                color={saved ? colors.success : busy ? colors.secondary : whiteAlpha(0.8)}
+                color={saved ? colors.secondary : busy ? colors.secondary : whiteAlpha(0.8)}
                 onPress={() => {
                   if (saved) useLibrary.getState().removeDownload(track.id);
                   else void useLibrary.getState().download(track);
@@ -339,9 +339,9 @@ export default function PlayerScreen() {
             label="Lyrics"
           />
           <IconButton
-            name={saved ? "checkmark-circle" : "arrow-down-circle-outline"}
+            name={saved ? "arrow-down-circle" : "arrow-down-circle-outline"}
             size={22}
-            color={saved ? colors.success : busy ? colors.secondary : whiteAlpha(0.8)}
+            color={saved ? colors.secondary : busy ? colors.secondary : whiteAlpha(0.8)}
             onPress={() => {
               if (saved) useLibrary.getState().removeDownload(track.id);
               else void useLibrary.getState().download(track);

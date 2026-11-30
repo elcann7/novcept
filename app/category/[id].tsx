@@ -1,6 +1,5 @@
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { search, searchSongs } from "../../src/services/youtube";
 import { categoryById } from "../../src/ui/categories";
@@ -40,14 +39,14 @@ export default function CategoryScreen() {
         keyExtractor={(track) => track.id}
         ListHeaderComponent={
           <View>
-            <LinearGradient colors={[category.color, colors.bg]} style={[styles.hero, { paddingTop: insets.top + space(16) }]}>
+            <View style={[styles.hero, { paddingTop: insets.top + space(16) }]}>
               <Text style={styles.title}>{category.title}</Text>
               {songs.length ? (
                 <Pressable onPress={() => play(0)} style={styles.play}>
                   <Icon name="play" size={26} color={colors.onAccent} />
                 </Pressable>
               ) : null}
-            </LinearGradient>
+            </View>
             {data.data?.playlists.length ? (
               <>
                 <SectionHeader title="Playlistlər" />
@@ -80,7 +79,7 @@ export default function CategoryScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: screenBg },
-  hero: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: space(4), paddingBottom: space(4) },
+  hero: { backgroundColor: colors.surface, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: space(4), paddingBottom: space(4) },
   title: { ...type.largeTitle, fontSize: fontSize.hero, flex: 1 },
   play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   back: { position: "absolute", left: space(2) },

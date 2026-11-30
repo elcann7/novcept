@@ -56,8 +56,8 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean
       value={value}
       onValueChange={onChange}
       trackColor={{ true: colors.accent, false: colors.elevated }}
-      thumbColor={colors.white}
-      {...({ activeThumbColor: colors.white } as object)}
+      thumbColor={value ? colors.bg : colors.secondary}
+      {...({ activeThumbColor: colors.bg } as object)}
       ios_backgroundColor={colors.elevated}
     />
   );

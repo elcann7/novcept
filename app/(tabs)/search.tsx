@@ -20,12 +20,28 @@ import { artistLine } from "../../src/services/types";
 import { Artwork, CollectionTile, EmptyState, Icon, IconButton, SectionHeader, TrackRow } from "../../src/ui/components";
 import { BOTTOM_SPACE, openCollection, shelfCards } from "../../src/ui/Shelves";
 import { ProfileButton } from "../../src/ui/ProfileButton";
-import { CATEGORIES } from "../../src/ui/categories";
+import { Image } from "expo-image";
+import { useCategoryArt } from "../../src/services/categoryArt";
+import { CATEGORIES, type Category } from "../../src/ui/categories";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
 import { colors, radius, space, type, whiteAlpha, fontSize, screenBg } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 import { usePlaylists } from "../../src/store/playlists";
 import { readJson, writeJson } from "../../src/store/storage";
+
+/** a neutral tile; a small tilted cover of the genre is its only color */
+function CategoryTile({ category, wide }: { category: Category; wide: boolean }) {
+  const art = useCategoryArt(category);
+  return (
+    <Pressable
+      onPress={() => router.push(`/category/${category.id}`)}
+      style={({ pressed }) => [styles.category, wide && { width: "23.6%" }, pressed && { opacity: 0.8 }]}
+    >
+      {art ? <Image source={{ uri: art }} style={styles.categoryArt} contentFit="cover" /> : null}
+      <Text style={styles.categoryTitle}>{category.title}</Text>
+    </Pressable>
+  );
+}
 
 const HISTORY_KEY = "search.history.v2";
 
@@ -123,13 +139,7 @@ export default function SearchScreen() {
         <Text style={[type.title, styles.browseTitle, desktop && { marginTop: 16, paddingHorizontal: 24 }]}>Hamısına bax</Text>
         <View style={[styles.grid, desktop && { paddingHorizontal: 24 }]}>
           {CATEGORIES.map((category) => (
-            <Pressable
-              key={category.id}
-              onPress={() => router.push(`/category/${category.id}`)}
-              style={({ pressed }) => [styles.category, { backgroundColor: category.color }, desktop && { width: "23.6%" }, pressed && { opacity: 0.8 }]}
-            >
-              <Text style={styles.categoryTitle}>{category.title}</Text>
-            </Pressable>
+            <CategoryTile key={category.id} category={category} wide={desktop} />
           ))}
         </View>
       </ScrollView>
@@ -264,7 +274,7 @@ export default function SearchScreen() {
                 <IconButton
                   name={added(track) ? "checkmark-circle" : "add-circle-outline"}
                   size={26}
-                  color={added(track) ? colors.success : colors.text}
+                  color={added(track) ? colors.secondary : colors.text}
                   onPress={() => playOrAdd(track)}
                   style={{ marginRight: space(3) }}
                   label="Add"
@@ -339,7 +349,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: "hidden",
     padding: space(3.5),
+    backgroundColor: colors.surface,
   },
+  categoryArt: { position: "absolute", right: -14, bottom: -12, width: 68, height: 68, borderRadius: radius.sm, transform: [{ rotate: "24deg" }], backgroundColor: colors.elevated },
   categoryTitle: { color: colors.white, fontSize: fontSize.md, fontWeight: "700", letterSpacing: -0.2, maxWidth: "85%" },
   addingTo: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
   searchRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },

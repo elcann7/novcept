@@ -113,9 +113,9 @@ export default function PlaylistScreen() {
                 <PlayCircle onPress={() => play(0)} />
                 <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true)} label="Qarışdır" />
                 <IconButton
-                  name={allSaved ? "checkmark-circle" : "arrow-down-circle-outline"}
+                  name={allSaved ? "arrow-down-circle" : "arrow-down-circle-outline"}
                   size={28}
-                  color={allSaved ? colors.success : busy ? colors.tertiary : colors.secondary}
+                  color={allSaved ? colors.secondary : busy ? colors.tertiary : colors.secondary}
                   onPress={() => void useLibrary.getState().downloadAll(tracks)}
                   label="Download all"
                 />
@@ -164,9 +164,9 @@ export default function PlaylistScreen() {
             </View>
             <View style={styles.actions}>
               <IconButton
-                name={allSaved ? "checkmark-circle" : "arrow-down-circle-outline"}
+                name={allSaved ? "arrow-down-circle" : "arrow-down-circle-outline"}
                 size={28}
-                color={allSaved ? colors.success : busy ? colors.secondary : colors.text}
+                color={allSaved ? colors.secondary : busy ? colors.secondary : colors.text}
                 onPress={() => void useLibrary.getState().downloadAll(tracks)}
                 label="Download all"
               />
