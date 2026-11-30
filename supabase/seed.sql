@@ -1,0 +1,2 @@
+-- nothing to seed: every row belongs to a real user (profiles come from the signup trigger).
+-- local dev: sign in with the email code and read it in the local inbox (http://127.0.0.1:54324).

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // local stack settings (supabase start). the hosted project's auth settings live in the dashboard,
+  // see supabase/README.md. nothing secret belongs in this file.
+  "project_id": "novcept",
+
+  "api": { "enabled": true, "port": 54321, "schemas": ["public", "graphql_public"], "extra_search_path": ["public", "extensions"], "max_rows": 1000 },
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    "migrations": { "enabled": true },
+    "seed": { "enabled": true, "sql_paths": ["./seed.sql"] }
+  },
+  "studio": { "enabled": true, "port": 54323 },
+  // local email inbox: the sign-in code appears here
+  "local_smtp": { "enabled": true, "port": 54324 },
+  "storage": { "enabled": true, "file_size_limit": "50MiB" },
+
+  "auth": {
+    "enabled": true,
+    "site_url": "novcept://",
+    "additional_redirect_urls": ["novcept://"],
+    "jwt_expiry": 3600,
+    "enable_refresh_token_rotation": true,
+    "refresh_token_reuse_interval": 10,
+    "enable_signup": true,
+    "enable_anonymous_sign_ins": false,
+    "email": {
+      "enabled": true,
+      // the 6-digit code is the sign-in: no password, no link to open
+      "enable_confirmations": true,
+      "max_frequency": "30s",
+      "otp_length": 6,
+      "otp_expiry": 600
+    },
+    "rate_limit": { "email_sent": 30, "token_verifications": 30 }
+  }
+}
