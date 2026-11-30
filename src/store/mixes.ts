@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { buildMixes, mixSeeds, type Mix } from "../services/mixes";
-import { wantedBy } from "../services/taste";
+import { wantedBy, withPicks } from "../services/taste";
 import { useLibrary } from "./library";
+import { usePicks } from "./picks";
 import { readJson, writeJson } from "./storage";
 
 // v2: mixes come only from real listens (v1 had starter mixes for empty histories)
@@ -38,7 +39,8 @@ export const useMixes = create<MixesState>((set, get) => ({
   refresh: async (force = false) => {
     if (get().loading) return;
     const taste = useLibrary.getState();
-    const { artistPlays, liked } = taste;
+    const { liked } = taste;
+    const artistPlays = withPicks(taste.artistPlays, usePicks.getState().picks);
     // a dislike leaves the mixes at once
     const wanted = wantedBy(taste);
     if (get().mixes.some((mix) => mix.tracks.some((track) => !wanted(track))))

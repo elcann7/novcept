@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { buildForYou, tasteSeeds } from "../services/forYou";
-import { wantedBy } from "../services/taste";
+import { wantedBy, withPicks } from "../services/taste";
 import type { Track } from "../services/types";
 import { useLibrary } from "./library";
+import { usePicks } from "./picks";
 import { readJson, writeJson } from "./storage";
 
 const KEY = "forYou.v1";
@@ -30,7 +31,8 @@ export const useForYou = create<ForYouState>((set, get) => ({
   refresh: async (force = false) => {
     if (get().loading) return;
     const taste = useLibrary.getState();
-    const { artistPlays, recent, liked } = taste;
+    const { recent, liked } = taste;
+    const artistPlays = withPicks(taste.artistPlays, usePicks.getState().picks);
     // a dislike takes its song out right away, no rebuild needed
     const wanted = wantedBy(taste);
     if (get().tracks.some((track) => !wanted(track))) set({ tracks: get().tracks.filter(wanted) });

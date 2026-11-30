@@ -310,3 +310,77 @@ export async function artist(id: string): Promise<Collection> {
     ),
   };
 }
+
+// ------------------------------------------------------------ discovery --
+
+/** artists only (search tab's "artist" filter): round photos for taste onboarding */
+export async function searchArtists(query: string): Promise<CollectionCard[]> {
+  const yt = await youtube();
+  const result: Node = await yt.music.search(query, { type: "artist" });
+  return compact<CollectionCard>((result?.artists?.contents ?? []).map(toCard))
+    .filter((card) => card.kind === "artist")
+    .map((card) => ({ ...card, artwork: card.artwork.replace(/=w\d+-h\d+.*$/, "=w200-h200-l90-rj") }));
+}
+
+/** the most listened artists of a country on youtube music's charts ("ZZ" = the world) */
+export async function chartArtists(country: string): Promise<CollectionCard[]> {
+  const yt = await youtube();
+  const res: Node = await yt.actions.execute("/browse", {
+    browseId: "FEmusic_charts",
+    client: "YTMUSIC",
+    formData: { selectedValues: [country] },
+  });
+  const found: CollectionCard[] = [];
+  const walk = (node: Node) => {
+    if (!node || typeof node !== "object") return;
+    const row = node.musicResponsiveListItemRenderer;
+    const id: string | undefined = row?.navigationEndpoint?.browseEndpoint?.browseId;
+    if (row && id?.startsWith("UC")) {
+      const name: string = row.flexColumns?.[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.[0]?.text ?? "";
+      const thumbs: Node[] = row.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails ?? [];
+      const url: string = thumbs[thumbs.length - 1]?.url ?? "";
+      if (name && url) found.push({ kind: "artist", id, title: name, subtitle: "", artwork: url.replace(/=w\d+-h\d+.*$/, "=w200-h200-l90-rj") });
+      return;
+    }
+    for (const key in node) walk(node[key]);
+  };
+  walk(res?.data);
+  return found;
+}
+
+/**
+ * new albums & singles for everyone. getExplore()'s own "New albums & singles" is picked
+ * by the visitor's ip (the gl / timezone of the request are ignored), so on a phone in
+ * Baku it is all local: this asks the catalog for this year's releases instead.
+ */
+export async function newAlbums(): Promise<CollectionCard[]> {
+  const yt = await youtube();
+  const year = new Date().getFullYear();
+  const queries = [`new albums ${year}`, `${year} new album pop`, `${year} new album hip hop`, `${year} new album rock`, `${year} new album latin`];
+  const lists = await Promise.all(
+    queries.map((query) =>
+      yt.music
+        .search(query, { type: "album" })
+        .then((result: Node) => (result?.albums?.contents ?? []) as Node[])
+        .catch(() => [] as Node[]),
+    ),
+  );
+  const seen = new Set<string>();
+  const artists = new Set<string>();
+  const out: CollectionCard[] = [];
+  // round-robin over the queries so one genre does not fill the shelf
+  for (let i = 0; i < 20; i++) {
+    for (const list of lists) {
+      const node = list[i];
+      if (!node || Number(node.year) < year) continue;
+      const card = toCard(node);
+      if (!card || card.kind !== "album" || seen.has(card.id) || !card.artwork) continue;
+      const by = card.subtitle.toLowerCase();
+      if (artists.has(by)) continue;
+      seen.add(card.id);
+      artists.add(by);
+      out.push(card);
+    }
+  }
+  return out.slice(0, 20);
+}

@@ -27,4 +27,18 @@ export const CATEGORIES: Category[] = [
   { id: "classic", title: "Klassik", query: "classical music", color: categoryTints[15] },
 ];
 
-export const categoryById = (id: string) => CATEGORIES.find((category) => category.id === id);
+/** moods on the home screen (youtube music's own mood filters); they open the same category page */
+export const MOODS: Category[] = [
+  { id: "mood-workout", title: "Məşq", query: "workout motivation songs", color: categoryTints[9] },
+  { id: "mood-energize", title: "Enerji", query: "energy boost upbeat hits", color: categoryTints[0] },
+  { id: "mood-relax", title: "Rahatla", query: "relaxing calm music", color: categoryTints[8] },
+  { id: "mood-feelgood", title: "Xoş əhval", query: "feel good songs", color: categoryTints[1] },
+  { id: "mood-commute", title: "Yolda", query: "road trip driving songs", color: categoryTints[3] },
+  { id: "mood-party", title: "Parti", query: "party dance hits", color: categoryTints[4] },
+  { id: "mood-romance", title: "Romantik", query: "romantic love songs", color: categoryTints[10] },
+  { id: "mood-sad", title: "Kədərli", query: "sad songs", color: categoryTints[11] },
+  { id: "mood-focus", title: "Fokus", query: "focus study music", color: categoryTints[7] },
+  { id: "mood-sleep", title: "Yuxu", query: "sleep music calm", color: categoryTints[15] },
+];
+
+export const categoryById = (id: string) => [...CATEGORIES, ...MOODS].find((category) => category.id === id);

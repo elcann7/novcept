@@ -20,7 +20,7 @@ export interface ArtistSignal {
 }
 
 const MIX_SIZE = 30;
-const MAX_MIXES = 4;
+const MAX_MIXES = 6;
 /** how much listening an artist needs before they get a mix */
 export const MIX_THRESHOLD = 3;
 

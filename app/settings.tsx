@@ -13,6 +13,7 @@ import { useLibrary } from "../src/store/library";
 import { useMixes } from "../src/store/mixes";
 import { useForYou } from "../src/store/forYou";
 import { writeJson } from "../src/store/storage";
+import { usePicks } from "../src/store/picks";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -90,6 +91,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const settings = useSettings();
   const downloads = useLibrary((s) => s.downloads);
+  const pickedCount = usePicks((s) => s.picks.length);
   const dislikedCount = useLibrary((s) => Object.keys(s.disliked).length);
   const downloadBytes = useMemo(() => Object.values(downloads).reduce((sum, d) => sum + d.bytes, 0), [downloads]);
   const native = EchoAudio.capabilities.reverb && Platform.OS === "ios";
@@ -160,6 +162,15 @@ export default function SettingsScreen() {
             title="Hərəkətli fon"
             detail="Mahnının rəngləri arxa fonda yavaş axır"
             right={<Toggle value={settings.ambientMotion} onChange={(ambientMotion) => settings.set({ ambientMotion })} />}
+            last
+          />
+        </Group>
+
+        <Group title="Zövq">
+          <Row
+            title="Zövqünü yenilə"
+            detail={pickedCount ? `${pickedCount} sənətçi seçilib` : undefined}
+            onPress={() => router.push("/onboarding")}
             last
           />
         </Group>

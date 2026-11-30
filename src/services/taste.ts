@@ -34,3 +34,25 @@ export function wantedBy(taste: TasteState): (track: Track) => boolean {
 
 /** a ranking penalty for songs that are one step from something disliked */
 export const avoidPenalty = (track: Track, taste: TasteState) => (taste.avoid[track.id] ?? 0) * 0.6;
+
+/**
+ * the listening counts plus the artists picked on onboarding: a pick counts as a few
+ * listens (enough for a mix), and real listens add on top, so history takes over
+ */
+export function withPicks<T extends { count: number; seed: Track; last: number }>(
+  plays: Record<string, T>,
+  picks: { name: string; seed?: Track; at: number }[],
+): Record<string, { count: number; seed: Track; last: number }> {
+  const merged: Record<string, { count: number; seed: Track; last: number }> = { ...plays };
+  for (const pick of picks) {
+    if (!pick.seed) continue;
+    const real = plays[pick.name];
+    merged[pick.name] = real
+      ? { count: real.count + PICK_WEIGHT, seed: real.seed, last: real.last }
+      : { count: PICK_WEIGHT, seed: pick.seed, last: pick.at };
+  }
+  return merged;
+}
+
+/** listens a picked artist is worth (the mix threshold is 3) */
+const PICK_WEIGHT = 3;

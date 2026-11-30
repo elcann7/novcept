@@ -39,7 +39,8 @@ export default function RootLayout() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="collection/[kind]/[id]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="mix/[id]" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="onboarding" options={{ animation: "fade", gestureEnabled: false }} />
+      <Stack.Screen name="settings"options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="stats" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="list/[kind]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="playlist/[id]" options={{ animation: "slide_from_right" }} />
