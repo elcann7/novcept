@@ -1,6 +1,8 @@
 import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { View } from "react-native";
+import { startPlayTracking } from "../src/services/playTracker";
 import { hasLiquidGlass } from "../src/ui/Glass";
 import { colors } from "../src/ui/theme";
 import { useDesktop } from "../src/ui/desktop/desktop";
@@ -24,6 +26,7 @@ const floating = {
 
 export default function RootLayout() {
   const desktop = useDesktop();
+  useEffect(() => startPlayTracking(), []);
   const stack = (
     <Stack
       screenOptions={{
