@@ -33,6 +33,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # the native build (skia, reanimated, worklets) is heavy: free disk and add swap
+      # so the runner is not killed mid-build
+      - name: Free disk space and add swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 6G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          free -m; df -h /
+
       - name: Install JS dependencies
         run: npm ci
 
@@ -52,7 +60,9 @@ jobs:
           NOVCEPT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           NOVCEPT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           NOVCEPT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g"
+        run: |
+          (while true; do sleep 45; echo "--- $(date +%T)"; free -m | sed -n 2,3p; df -h / | tail -1; done) &
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m" -Pkotlin.daemon.jvmargs=-Xmx1g
 
       - name: Name the APK
         run: |
