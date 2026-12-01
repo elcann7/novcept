@@ -23,7 +23,7 @@ interface LrclibRecord {
 }
 
 const BASE = "https://lrclib.net/api";
-const HEADERS = { "Lrclib-Client": "Echo (personal music player)" };
+const HEADERS = { "Lrclib-Client": "Novcept (personal music player)" };
 const cache = new Map<string, Promise<Lyrics | null>>();
 
 export function parseLrc(lrc: string): LyricLine[] {

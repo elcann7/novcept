@@ -1,3 +1,4 @@
+import { Logo } from "../src/ui/Logo";
 import { useMemo, type ComponentType, type ReactNode } from "react";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -257,10 +258,18 @@ export default function SettingsScreen() {
         </Group>
 
         <Group title="Haqqında">
-          <Row title="Versiya" right={<Text style={styles.value}>{Constants.expoConfig?.version ?? "1.0"}</Text>} />
+          <Row
+            title="Novcept"
+            right={
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space(2.5) }}>
+                <Text style={styles.value}>{Constants.expoConfig?.version ?? "1.0"}</Text>
+                <Logo size={20} color={colors.secondary} />
+              </View>
+            }
+          />
           <Row
             title="Səs mühərriki"
-            detail={native ? "Echo mühərriki: yankı və səs tonu açıqdır" : "Expo Go: yankı IPA versiyasında açılır"}
+            detail={native ? "Novcept mühərriki: yankı və səs tonu açıqdır" : "Expo Go: yankı IPA versiyasında açılır"}
           />
           <Row title="Mənbələr" detail="Musiqi: YouTube Music · Sözlər: LRCLIB" last />
         </Group>

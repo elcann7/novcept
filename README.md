@@ -1,4 +1,4 @@
-# Echo
+# Novcept
 
 Personal iOS music player (Expo SDK 58 + expo-router). Catalog from YouTube Music
 (youtubei.js), streams via a custom player request (VISIONOS client), lyrics from LRCLIB.
@@ -25,3 +25,11 @@ a now-playing panel on the right (>= 1200px, toggled from the player bar) and on
 the bottom. There is no bottom tab bar on PC; "Yarat" is the `+` in the library header.
 The phone layout and palette are unchanged (`IS_PC` in `src/ui/theme.ts` picks the palette at load).
 Build for the Electron wrapper (`../Echo-PC`): `npx expo export -p web`, then `npm run pack` there.
+
+## Identity
+The app is called Novcept (novcept.com); it used to be Echo. Android package is `com.novcept.app`,
+the URL schemes are `novcept` and `echo` (old links keep working). The iOS `bundleIdentifier`
+stays `com.elcann7.echo` on purpose: changing it installs a second app on the iPhone and the
+local library would not follow. Internal names (`EchoAudio`, `modules/echo-audio`, `echo-plays.db`,
+`echo.*` web storage keys) are kept too, renaming storage would wipe saved data.
+Brand files: `assets/brand/` (mark, wordmark, explorations).

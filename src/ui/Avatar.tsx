@@ -1,9 +1,10 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { colors } from "./theme";
+import { Icon } from "./components";
 import { useSettings } from "../store/settings";
 
-/** the user's photo, or their initial on `elevated` */
+/** the user's photo, or their initial (a person glyph while the name is empty) on `elevated` */
 export function Avatar({ size }: { size: number }) {
   const name = useSettings((state) => state.displayName);
   const uri = useSettings((state) => state.avatarUri);
@@ -11,8 +12,10 @@ export function Avatar({ size }: { size: number }) {
     <View style={[styles.root, { width: size, height: size, borderRadius: size / 2 }]}>
       {uri ? (
         <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      ) : name.trim() ? (
+        <Text style={[styles.letter, { fontSize: size * 0.42 }]}>{name.trim()[0]!.toUpperCase()}</Text>
       ) : (
-        <Text style={[styles.letter, { fontSize: size * 0.42 }]}>{(name.trim()[0] ?? "E").toUpperCase()}</Text>
+        <Icon name="person" size={size * 0.46} color={colors.tertiary} />
       )}
     </View>
   );

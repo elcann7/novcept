@@ -49,7 +49,7 @@ export default function MenuScreen() {
           <Avatar size={56} />
           <View style={{ flex: 1 }}>
             <Text style={type.title} numberOfLines={1}>
-              {name}
+              {name.trim() || "Profil"}
             </Text>
             <Text style={styles.edit}>Profilə bax</Text>
           </View>

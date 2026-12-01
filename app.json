@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Echo",
-    "slug": "echo",
+    "name": "Novcept",
+    "slug": "novcept",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -18,13 +18,13 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#121212",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.elcann7.echo"
+      "package": "com.novcept.app"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -45,8 +45,8 @@
         }
       ]
     ],
-    "scheme": "echo",
-    "backgroundColor": "#0B0B0D",
+    "scheme": ["novcept", "echo"],
+    "backgroundColor": "#121212",
     "experiments": {
       "typedRoutes": false
     }

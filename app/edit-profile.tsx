@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { Directory, File, Paths } from "expo-file-system";
@@ -8,6 +8,28 @@ import { Image } from "expo-image";
 import { CenterCard } from "../src/ui/desktop/Panels";
 import { colors, fontSize, radius, space, type, whiteAlpha } from "../src/ui/theme";
 import { useSettings } from "../src/store/settings";
+import { useAuth } from "../src/backend/auth";
+import { supabase } from "../src/backend/supabase";
+import { syncEngine } from "../src/backend/sync/runtime";
+import { Icon } from "../src/ui/components";
+
+const HANDLE_RE = /^[a-z0-9_.]{3,20}$/;
+const TAKEN = "Bu istifadəçi adı artıq tutulub";
+const INVALID = "3–20 simvol: kiçik hərf, rəqəm, _ və .";
+
+/** is the handle used by someone else? null = could not tell (offline, signed out, private profile): the cloud's answer on sync is final */
+async function handleTaken(handle: string, uid: string): Promise<boolean | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.from("profiles").select("id").eq("handle", handle).neq("id", uid).limit(1);
+    if (error) return null;
+    return (data?.length ?? 0) > 0;
+  } catch {
+    return null;
+  }
+}
+
+const clean = (text: string) => text.trim().replace(/^@+/, "").replace(/\s+/g, "").toLowerCase();
 
 /** copies the picked photo into the app's document folder (the picker's cache is cleaned by the system) */
 function keepPhoto(uri: string): string {
@@ -45,7 +67,11 @@ function EditProfileContent() {
   const insets = useSafeAreaInsets();
   const saved = useSettings.getState();
   const [name, setName] = useState(saved.displayName);
-  const [handle, setHandle] = useState(saved.handle);
+  const uid = useAuth((state) => state.userId);
+  // a handle the cloud refused earlier comes back here, so the message has a place to be
+  const rejected = syncEngine()?.handleRejected ?? null;
+  const [handle, setHandle] = useState(rejected ?? saved.handle);
+  const [taken, setTaken] = useState<string | null>(rejected);
   const [photo, setPhoto] = useState<string | null>(saved.avatarUri);
 
   const pick = async () => {
@@ -62,7 +88,32 @@ function EditProfileContent() {
     }
   };
 
-  const done = () => {
+  const value = clean(handle);
+  const invalid = value !== "" && !HANDLE_RE.test(value);
+  const changed = value !== "" && value !== saved.handle;
+  const problem = invalid ? INVALID : taken !== null && taken === value ? TAKEN : null;
+
+  // while typing: ask the cloud (only for a signed-in user and a valid, changed handle)
+  useEffect(() => {
+    if (!uid || !changed || invalid || taken === value) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      void handleTaken(value, uid).then((isTaken) => {
+        if (!stale && isTaken) setTaken(value);
+      });
+    }, 450);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [uid, value, changed, invalid, taken]);
+
+  const done = async () => {
+    if (invalid || problem) return;
+    if (uid && changed) {
+      const isTaken = await handleTaken(value, uid);
+      if (isTaken) return setTaken(value);
+    }
     const current = useSettings.getState();
     let avatarUri = photo;
     if (photo !== current.avatarUri) {
@@ -71,9 +122,10 @@ function EditProfileContent() {
     }
     current.set({
       displayName: name.trim() || current.displayName,
-      handle: handle.trim().replace(/^@+/, "").replace(/\s+/g, "").toLowerCase() || current.handle,
+      handle: value || current.handle,
       avatarUri,
     });
+    syncEngine()?.clearHandleRejected();
     router.back();
   };
 
@@ -86,7 +138,7 @@ function EditProfileContent() {
     >
       <View style={styles.top}>
         <Text style={type.title}>Profili redaktə et</Text>
-        <Pressable onPress={done} hitSlop={10}>
+        <Pressable onPress={() => void done()} hitSlop={10} style={invalid || problem ? { opacity: 0.35 } : null}>
           <Text style={styles.done}>Hazır</Text>
         </Pressable>
       </View>
@@ -96,7 +148,7 @@ function EditProfileContent() {
           {photo ? (
             <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
           ) : (
-            <Text style={styles.letter}>{(name.trim()[0] ?? "E").toUpperCase()}</Text>
+            name.trim() ? <Text style={styles.letter}>{name.trim()[0]!.toUpperCase()}</Text> : <Icon name="person" size={40} color={colors.tertiary} />
           )}
         </Pressable>
         <View style={styles.photoActions}>
@@ -121,20 +173,21 @@ function EditProfileContent() {
         placeholderTextColor={colors.tertiary}
       />
       <Text style={styles.label}>İstifadəçi adı</Text>
-      <View style={styles.input}>
+      <View style={[styles.input, problem ? styles.inputError : null]}>
         <Text style={styles.at}>@</Text>
         <TextInput
           value={handle}
           onChangeText={(text) => setHandle(text.replace(/[^\w.]/g, "").toLowerCase())}
           style={styles.handle}
-          maxLength={24}
+          maxLength={21}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"
-          onSubmitEditing={done}
+          onSubmitEditing={() => void done()}
           placeholderTextColor={colors.tertiary}
         />
       </View>
+      <Text style={styles.error}>{problem ?? " "}</Text>
     </ScrollView>
   );
 }
@@ -159,6 +212,8 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     marginBottom: space(3),
   },
+  inputError: { borderWidth: 1.5, borderColor: colors.danger },
+  error: { color: colors.danger, fontSize: fontSize.small, minHeight: 18, marginTop: -space(1) },
   at: { color: colors.secondary, fontSize: fontSize.md, marginRight: 2 },
-  handle: { flex: 1, color: colors.text, fontSize: fontSize.md, height: 48 },
+  handle: { flex: 1, color: colors.text, fontSize: fontSize.md, height: 48, ...({ outlineStyle: "none" } as object) },
 });

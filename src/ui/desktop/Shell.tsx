@@ -177,7 +177,11 @@ function TopBar({ base }: { base: string }) {
       <View style={styles.topRight}>
         <CircleButton name={settingsOn ? "settings" : "settings-outline"} label="Ayarlar" onPress={() => router.navigate("/settings" as never)} />
         <Hoverable label="Profil" onPress={() => router.push("/menu")} style={styles.avatar} hoverStyle={{ backgroundColor: panel.elevatedHover }}>
-          <Text style={styles.avatarLetter}>{(name.trim()[0] ?? "E").toUpperCase()}</Text>
+          {name.trim() ? (
+            <Text style={styles.avatarLetter}>{name.trim()[0]!.toUpperCase()}</Text>
+          ) : (
+            <Icon name="person" size={16} color={colors.tertiary} />
+          )}
         </Hoverable>
       </View>
     </View>

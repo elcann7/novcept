@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sendCode, validEmail } from "../../src/backend/auth";
 import { backendEnabled } from "../../src/backend/supabase";
+import { Logo } from "../../src/ui/Logo";
 import { colors, fontSize, radius, screenBg, space, type } from "../../src/ui/theme";
 
 // step 1 of the optional account: the email the code is sent to
@@ -44,6 +45,9 @@ export default function SignInScreen() {
       </View>
 
       <View style={styles.form}>
+        <View style={{ marginBottom: space(6) }}>
+          <Logo size={34} />
+        </View>
         <Text style={styles.label}>E-poçt</Text>
         <TextInput
           value={email}

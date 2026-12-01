@@ -153,7 +153,7 @@ export default function ProfileScreen() {
 
   const share = () => {
     const top = listening.artists.slice(0, 3).map((artist) => artist.artist);
-    void Share.share({ message: top.length ? `Echo-da dinlədiklərim: ${top.join(", ")}` : "Echo-da musiqi dinləyirəm" });
+    void Share.share({ message: top.length ? `Novcept-də dinlədiklərim: ${top.join(", ")}` : "Novcept-də musiqi dinləyirəm" });
   };
 
   return (
@@ -166,11 +166,13 @@ export default function ProfileScreen() {
         <View style={styles.header}>
           <Avatar size={96} />
           <Text style={[type.largeTitle, styles.name]} numberOfLines={1}>
-            {name}
+            {name.trim() || "Profil"}
           </Text>
-          <Text style={styles.handle} numberOfLines={1}>
-            @{handle}
-          </Text>
+          {handle ? (
+            <Text style={styles.handle} numberOfLines={1}>
+              @{handle}
+            </Text>
+          ) : null}
           <View style={styles.buttons}>
             <PillButton label="Profili redaktə et" onPress={() => router.push("/edit-profile")} />
             <PillButton label="Paylaş" onPress={share} />

@@ -88,8 +88,8 @@ export default function PlaylistScreen() {
                 title={playlist.name}
                 meta={
                   <Text style={styles.deskMeta}>
-                    <Text style={{ color: colors.text, fontWeight: "700" }}>{owner}</Text>
-                    {` · ${tracks.length} mahnı${total ? `, ${Math.round(total / 60)} dəq` : ""}${savedCount ? ` · ${savedCount} yüklənib` : ""}`}
+                    {owner.trim() ? <Text style={{ color: colors.text, fontWeight: "700" }}>{`${owner} · `}</Text> : null}
+                    {`${tracks.length} mahnı${total ? `, ${Math.round(total / 60)} dəq` : ""}${savedCount ? ` · ${savedCount} yüklənib` : ""}`}
                   </Text>
                 }
               />
@@ -162,7 +162,7 @@ export default function PlaylistScreen() {
               ) : (
                 <Text style={type.title}>{playlist.name}</Text>
               )}
-              <Text style={styles.owner}>{owner}</Text>
+              {owner.trim() ? <Text style={styles.owner}>{owner}</Text> : null}
               <Text style={type.subhead}>
                 {tracks.length} mahnı{total ? ` · ${Math.round(total / 60)} dəq` : ""}
                 {savedCount ? ` · ${savedCount} yüklənib` : ""}

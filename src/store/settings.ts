@@ -19,7 +19,7 @@ export interface Settings {
   displayName: string;
   /** shown as @handle on the profile (without the @) */
   handle: string;
-  /** a photo the user picked, copied into the app's document folder (null = the initial) */
+  /** a photo the user picked, copied into the app's document folder (null = a neutral person glyph) */
   avatarUri: string | null;
   waveNovelty: WaveNovelty;
 }
@@ -30,8 +30,8 @@ export const DEFAULTS: Settings = {
   ambientMotion: true,
   keepEffects: true,
   crossfade: 6,
-  displayName: "Elcan",
-  handle: "elcan",
+  displayName: "",
+  handle: "",
   avatarUri: null,
   waveNovelty: "balanced",
 };

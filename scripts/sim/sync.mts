@@ -311,6 +311,7 @@ section("1. a phone with data signs in offline, keeps working, then goes online"
   check(liveLikes(server).includes("after-bad"), "ops after a failing profile op still go through");
   check(A.profile.handle === "elcan.s", `handle conflict: the phone follows the cloud's handle (${A.profile.handle})`);
   check(A.engine.pending === 0, "the failed op was dropped, outbox empty");
+  check(A.engine.handleRejected === "taken.handle", "the refused handle is remembered for the edit screen");
   server.online = false;
   A.like(track("x1"));
   const f1 = await A.sync();

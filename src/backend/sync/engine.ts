@@ -41,6 +41,8 @@ interface State {
   failures: number;
   nextAttemptAt: number;
   lastError: string | null;
+  /** the handle the cloud refused (taken by someone else); the edit-profile screen shows it until it is changed */
+  handleRejected: string | null;
 }
 
 const KEY = "sync.state.v1";
@@ -69,6 +71,7 @@ const fresh = (userId: string | null): State => ({
   failures: 0,
   nextAttemptAt: 0,
   lastError: null,
+  handleRejected: null,
 });
 
 /** a failure: `retry` = try again later (network, server), otherwise this op can never succeed */
@@ -176,6 +179,14 @@ export class SyncEngine {
   }
   get lastError() {
     return this.state.lastError;
+  }
+  get handleRejected() {
+    return this.state.handleRejected;
+  }
+  clearHandleRejected() {
+    if (this.state.handleRejected === null) return;
+    this.state.handleRejected = null;
+    this.save();
   }
   /** ms until the next attempt is allowed */
   get retryIn() {
@@ -751,6 +762,7 @@ export class SyncEngine {
     if (!Object.keys(patch).length) return;
     try {
       await must(this.deps.client.from("profiles").update(patch).eq("id", uid));
+      if (patch.handle) this.state.handleRejected = null;
     } catch (error) {
       if (error instanceof SyncError && error.code === "23505") {
         // the handle is taken: the cloud keeps its own, and the phone follows
@@ -758,6 +770,7 @@ export class SyncEngine {
         if (remote) this.deps.local.applyProfile({ handle: remote.handle });
         if (patch.display_name) await must(this.deps.client.from("profiles").update({ display_name: patch.display_name }).eq("id", uid));
         this.state.lastError = "handle_taken";
+        this.state.handleRejected = patch.handle ?? null;
         return;
       }
       throw error;
