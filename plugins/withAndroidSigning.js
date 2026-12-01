@@ -32,7 +32,7 @@ module.exports = function withAndroidSigning(config) {
     // monotonically increasing versionCode so a newer build installs over an older one
     src = src.replace(
       /versionCode\s+\d+/,
-      'versionCode (System.getenv("NOVCEPT_VERSION_CODE") ?: "1").toInteger()'
+      'versionCode Integer.parseInt(System.getenv("NOVCEPT_VERSION_CODE") ?: "1")'
     );
     cfg.modResults.contents = src;
     return cfg;
