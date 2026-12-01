@@ -62,7 +62,8 @@ jobs:
           NOVCEPT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           (while true; do sleep 45; echo "--- $(date +%T)"; free -m | sed -n 2,3p; df -h / | tail -1; done) &
-          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m" -Pkotlin.daemon.jvmargs=-Xmx1g
+          # nice keeps the runner agent responsive while cmake/ninja saturate the cpus
+          nice -n 15 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m" -Pkotlin.daemon.jvmargs=-Xmx1g
 
       - name: Name the APK
         run: |
