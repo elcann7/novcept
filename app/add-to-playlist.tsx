@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../src/ui/components";
+import { Press } from "../src/ui/Press";
 import { PlaylistCover } from "../src/ui/PlaylistCover";
 import { useTrackMenu } from "../src/ui/TrackMenu";
 import { CenterCard } from "../src/ui/desktop/Panels";
-import { colors, radius, space, type, whiteAlpha, fontSize } from "../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha } from "../src/ui/theme";
 import { usePlaylists } from "../src/store/playlists";
 
 // choose a playlist for the song from the track menu (or make a new one)
@@ -50,21 +51,25 @@ function AddToPlaylistContent() {
             }}
             returnKeyType="done"
           />
-          <Pressable
+          <Press
+            scale="button"
+            haptic="success"
             onPress={() => {
               usePlaylists.getState().create(name, [track]);
               done();
             }}
+            baseColor={colors.text}
+            hoverColor="#E6E6E6"
             style={styles.save}
           >
             <Text style={styles.saveText}>Yarat</Text>
-          </Pressable>
+          </Press>
         </View>
       ) : (
-        <Pressable onPress={() => setCreating(true)} style={styles.newButton}>
+        <Press scale="button" haptic="select" onPress={() => setCreating(true)} baseColor={colors.text} hoverColor="#E6E6E6" style={styles.newButton}>
           <Icon name="add" size={20} color={colors.bg} />
           <Text style={styles.newText}>Yeni playlist</Text>
-        </Pressable>
+        </Press>
       )}
       <FlatList
         style={styles.list}
@@ -76,23 +81,26 @@ function AddToPlaylistContent() {
         renderItem={({ item }) => {
           const has = item.tracks.some((t) => t.id === track.id);
           return (
-            <Pressable
+            <Press
+              scale="row"
+              haptic="success"
               disabled={has}
               onPress={() => {
                 usePlaylists.getState().addTracks(item.id, [track]);
                 done();
               }}
-              style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
+              hoverColor={whiteAlpha(0.06)}
+              style={styles.row}
             >
               <PlaylistCover playlist={item} size={56} />
               <View style={{ flex: 1 }}>
-                <Text style={type.body} numberOfLines={1}>
+                <Text style={type.bodyStrong} numberOfLines={1}>
                   {item.name}
                 </Text>
                 <Text style={type.subhead}>{item.tracks.length} mahnı</Text>
               </View>
               {has ? <Icon name="checkmark-circle" size={22} color={colors.secondary} /> : null}
-            </Pressable>
+            </Press>
           );
         }}
         ListEmptyComponent={<Text style={[type.subhead, styles.empty]}>Hələ playlistin yoxdur</Text>}
@@ -117,19 +125,19 @@ const styles = StyleSheet.create({
     marginBottom: space(4),
     flexShrink: 0,
   },
-  newText: { color: colors.bg, fontWeight: "700", fontSize: fontSize.body },
+  newText: { ...type.bodyStrong, color: colors.bg, fontWeight: "700" },
   createRow: { flexDirection: "row", gap: space(2), paddingHorizontal: space(5), marginBottom: space(4) },
   input: {
     flex: 1,
     height: 44,
     borderRadius: radius.md,
     paddingHorizontal: space(3),
-    color: colors.text,
-    fontSize: fontSize.md,
+    ...type.body,
+    fontSize: 16,
     backgroundColor: whiteAlpha(0.1),
   },
   save: { height: 44, paddingHorizontal: space(4), borderRadius: radius.md, backgroundColor: colors.text, justifyContent: "center" },
-  saveText: { color: colors.bg, fontWeight: "700" },
+  saveText: { ...type.bodyStrong, color: colors.bg, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(5), paddingVertical: space(2) },
   empty: { textAlign: "center", marginTop: space(6) },
 });

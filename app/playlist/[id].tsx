@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { Alert, FlatList, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Alert, FlatList, Platform, ScrollView, Share, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../src/ui/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AmbientBackground } from "../../src/ui/AmbientBackground";
-import { EmptyState, Icon, IconButton, TrackRow } from "../../src/ui/components";
+import { BackButton, EmptyState, Icon, IconButton, PlayFab, TrackRow, heroTitleStyle } from "../../src/ui/components";
+import { Press } from "../../src/ui/Press";
+import { enterItem } from "../../src/ui/motion";
 import { PlaylistCover } from "../../src/ui/PlaylistCover";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, formatTime, radius, space, type, whiteAlpha, blackAlpha, fontSize, screenBg } from "../../src/ui/theme";
+import { colors, formatTime, radius, space, type, whiteAlpha, screenBg } from "../../src/ui/theme";
 import { artistLine } from "../../src/services/types";
 import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
@@ -20,10 +22,17 @@ import { useSettings } from "../../src/store/settings";
 
 function Chip({ icon, label, onPress, active }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; onPress: () => void; active?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={[styles.chip, active && { backgroundColor: colors.text }]}>
+    <Press
+      scale="button"
+      haptic="select"
+      onPress={onPress}
+      baseColor={active ? colors.text : whiteAlpha(0.1)}
+      hoverColor={active ? colors.text : whiteAlpha(0.16)}
+      style={styles.chip}
+    >
       <Icon name={icon} size={16} color={active ? colors.bg : colors.text} />
       <Text style={[styles.chipText, active && { color: colors.bg }]}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -118,7 +127,7 @@ export default function PlaylistScreen() {
                   size={28}
                   color={allSaved ? colors.secondary : busy ? colors.tertiary : colors.secondary}
                   onPress={() => void useLibrary.getState().downloadAll(tracks)}
-                  label="Download all"
+                  label="Hamısını yüklə" haptic="success"
                 />
                 <Chip icon="add" label="Əlavə et" onPress={() => router.push(`/add-songs/${playlist.id}`)} />
                 <Chip icon="swap-vertical" label={editing ? "Hazır" : "Redaktə"} active={editing} onPress={() => setEditing(!editing)} />
@@ -137,7 +146,7 @@ export default function PlaylistScreen() {
                   onPress={() => usePlaylists.getState().togglePin(playlist.id)}
                 />
                 <View style={{ flex: 1 }} />
-                <IconButton name="trash-outline" size={22} color={colors.secondary} onPress={remove} label="Delete" />
+                <IconButton name="trash-outline" size={22} color={colors.secondary} onPress={remove} label="Sil" />
               </DeskActions>
               {tracks.length && !editing ? <TrackTableHeader /> : null}
             </View>
@@ -161,7 +170,7 @@ export default function PlaylistScreen() {
                   returnKeyType="done"
                 />
               ) : (
-                <Text style={type.title}>{playlist.name}</Text>
+                <Text style={heroTitleStyle(playlist.name)} numberOfLines={2}>{playlist.name}</Text>
               )}
               {owner.trim() ? <Text style={styles.owner}>{owner}</Text> : null}
               <Text style={type.subhead}>
@@ -175,7 +184,7 @@ export default function PlaylistScreen() {
                 size={28}
                 color={allSaved ? colors.secondary : busy ? colors.secondary : colors.text}
                 onPress={() => void useLibrary.getState().downloadAll(tracks)}
-                label="Download all"
+                label="Hamısını yüklə" haptic="success"
               />
               <IconButton
                 name="share-outline"
@@ -185,14 +194,12 @@ export default function PlaylistScreen() {
                     message: `${playlist.name}\n${tracks.map((t) => `${t.title} — ${artistLine(t.artists)}`).join("\n")}`,
                   })
                 }
-                label="Share"
+                label="Paylaş"
               />
-              <IconButton name="trash-outline" size={24} onPress={remove} label="Delete" />
+              <IconButton name="trash-outline" size={24} onPress={remove} label="Sil" />
               <View style={{ flex: 1 }} />
               <IconButton name="shuffle" size={26} onPress={() => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true)} />
-              <Pressable onPress={() => play(0)} style={styles.play}>
-                <Icon name="play" size={26} color={colors.onAccent} />
-              </Pressable>
+              <PlayFab onPress={() => play(0)} />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               <Chip icon="add" label="Əlavə et" onPress={() => router.push(`/add-songs/${playlist.id}`)} />
@@ -239,15 +246,13 @@ export default function PlaylistScreen() {
               />
             </View>
           ) : (
-            <TrackRow track={item} index={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
+            <TrackRow track={item} index={index} enter={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />
           )
         }
         ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
       />
       {desktop ? null : (
-        <View style={[styles.back, { top: insets.top + space(1) }]}>
-          <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-        </View>
+        <BackButton top={insets.top + space(1)} />
       )}
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
@@ -261,16 +266,13 @@ const styles = StyleSheet.create({
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 560 },
   coverBox: { alignItems: "center" },
   info: { paddingHorizontal: space(4), marginTop: space(5), gap: 4 },
-  deskMeta: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500" },
-  owner: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "700" },
-  nameInput: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", paddingVertical: 0 },
+  deskMeta: { ...type.subhead, fontWeight: "500" },
+  owner: { ...type.subhead, color: colors.text, fontWeight: "700" },
+  nameInput: { ...type.title, paddingVertical: 0 },
   actions: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(3), marginTop: space(3) },
-  play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   chips: { gap: space(2), paddingHorizontal: space(4), paddingVertical: space(3) },
   chip: { flexDirection: "row", alignItems: "center", gap: space(1.5), height: 36, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: whiteAlpha(0.1) },
-  chipText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "700" },
+  chipText: { ...type.subhead, color: colors.text, fontWeight: "700" },
   editRow: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(3), paddingVertical: space(2) },
-  back: { position: "absolute", left: space(2) },
-  backButton: { backgroundColor: blackAlpha(0.35), borderRadius: 20, width: 38, height: 38 },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   FlatList,
-  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -12,12 +11,14 @@ import { AmbientBackground } from "../src/ui/AmbientBackground";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, IconButton } from "../src/ui/components";
+import { Press } from "../src/ui/Press";
+import { HeartButton, PlayPauseIcon } from "../src/ui/feedback";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Slider } from "../src/ui/Slider";
 import { useSheetDragLock } from "../src/ui/dragLock";
 import { LyricsView } from "../src/ui/player/LyricsView";
 import { openTrackMenu } from "../src/ui/TrackMenu";
-import { colors, formatTime, space, whiteAlpha, blackAlpha, fontSize } from "../src/ui/theme";
+import { colors, formatTime, space, whiteAlpha, blackAlpha, type } from "../src/ui/theme";
 import type { Track } from "../src/services/types";
 import { artistLine } from "../src/services/types";
 import { useSquareArt } from "../src/services/squareArt";
@@ -37,31 +38,34 @@ function Controls({ big }: { big?: boolean }) {
     <View style={styles.controls}>
       <IconButton
         name="shuffle"
-        size={22}
+        size={24}
         color={shuffle ? colors.accent : whiteAlpha(0.75)}
+        weight={shuffle ? "bold" : undefined}
+        haptic="select"
         onPress={() => player.setShuffle(!shuffle)}
-        label="Shuffle"
+        label="Qarışdır"
       />
-      <IconButton name="play-back" size={big ? 38 : 32} onPress={() => void player.previous()} label="Previous" />
-      <Pressable
+      <IconButton name="play-skip-back" size={32} haptic="select" onPress={() => void player.previous()} label="Əvvəlki" />
+      <Press
+        scale="button"
+        haptic="light"
         onPress={() => player.toggle()}
-        style={({ pressed }) => [styles.playButton, big && styles.playBig, pressed && { transform: [{ scale: 0.94 }] }]}
-        accessibilityLabel={playing ? "Pause" : "Play"}
+        baseColor={colors.text}
+        hoverColor="#E6E6E6"
+        style={[styles.playButton, big && styles.playBig]}
+        accessibilityLabel={playing ? "Dayandır" : "Çal"}
       >
-        <IconButton
-          name={loading ? "ellipsis-horizontal" : playing ? "pause" : "play"}
-          size={big ? 40 : 32}
-          color={colors.bg}
-          onPress={() => player.toggle()}
-        />
-      </Pressable>
-      <IconButton name="play-forward" size={big ? 38 : 32} onPress={() => void player.next()} label="Next" />
+        <PlayPauseIcon playing={playing} loading={loading} size={big ? 34 : 30} color={colors.bg} />
+      </Press>
+      <IconButton name="play-skip-forward" size={32} haptic="select" onPress={() => void player.next()} label="Növbəti" />
       <IconButton
-        name={repeat === "one" ? "repeat" : "repeat"}
-        size={22}
+        name="repeat"
+        size={24}
         color={repeat === "off" ? whiteAlpha(0.75) : colors.accent}
+        weight={repeat === "off" ? undefined : "bold"}
+        haptic="select"
         onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")}
-        label="Repeat"
+        label="Təkrar"
       />
       {repeat === "one" ? <Text style={styles.repeatOne}>1</Text> : null}
     </View>
@@ -76,6 +80,7 @@ function Timeline() {
   return (
     <View>
       <Slider
+        dragKnob
         value={position}
         max={Math.max(duration, 1)}
         onChange={setScrub}
@@ -108,10 +113,13 @@ function QueueView() {
         </View>
       }
       renderItem={({ item, index: i }) => (
-        <Pressable
+        <Press
+          scale="row"
+          haptic="select"
           onPress={() => void usePlayer.getState().jumpTo(index + 1 + i)}
           onLongPress={() => openTrackMenu(item)}
-          style={({ pressed }) => [styles.queueRow, pressed && { opacity: 0.6 }]}
+          hoverColor={whiteAlpha(0.06)}
+          style={styles.queueRow}
         >
           <QueueArt track={item} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -128,7 +136,7 @@ function QueueView() {
             color={whiteAlpha(0.5)}
             onPress={() => usePlayer.getState().removeFromQueue(index + 1 + i)}
           />
-        </Pressable>
+        </Press>
       )}
       contentContainerStyle={{ paddingBottom: space(10) }}
     />
@@ -167,7 +175,8 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                 <Text style={styles.title} numberOfLines={1}>
                   {track.title}
                 </Text>
-                <Pressable
+                <Press
+                  scale={1}
                   disabled={!track.artists[0]?.id}
                   onPress={() => {
                     router.back();
@@ -177,15 +186,9 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                   <Text style={styles.artist} numberOfLines={1}>
                     {artistLine(track.artists)}
                   </Text>
-                </Pressable>
+                </Press>
               </View>
-              <IconButton
-                name={liked ? "heart" : "heart-outline"}
-                size={24}
-                color={liked ? colors.accent : colors.text}
-                onPress={() => useLibrary.getState().toggleLike(track)}
-                label="Like"
-              />
+              <HeartButton liked={liked} size={24} onPress={() => useLibrary.getState().toggleLike(track)} />
             </View>
             {error ? <Text style={styles.error} numberOfLines={2}>{error}</Text> : null}
             <Timeline />
@@ -201,7 +204,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                 }}
                 label={saved ? "Downloaded" : "Download"}
               />
-              <Pressable onPress={() => router.push("/effects")} style={[styles.fxButton, effectsOn && styles.fxOn]}>
+              <Press scale="button" haptic="select" onPress={() => router.push("/effects")} baseColor={effectsOn ? colors.text : whiteAlpha(0.12)} hoverColor={effectsOn ? colors.text : whiteAlpha(0.18)} style={styles.fxButton}>
                 <IconButton
                   name="options-outline"
                   size={18}
@@ -211,7 +214,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                 <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
                   {effectsOn ? `x${effects.rate.toFixed(2)}${effects.reverb > 0 ? " · yankı" : ""}` : "Effektlər"}
                 </Text>
-              </Pressable>
+              </Press>
               <IconButton
                 name={mode === "queue" ? "chatbubble-ellipses-outline" : "list"}
                 size={22}
@@ -249,13 +252,13 @@ function PlayerContent() {
     Animated.spring(scale, { toValue: playing ? 1 : 0.86, useNativeDriver: true, speed: 12, bounciness: 6 }).start();
   }, [playing, scale]);
 
+  const cover = useSquareArt(track);
   useEffect(() => {
     if (!track) router.back();
   }, [track]);
   if (!track) return null;
   if (desktop) return <DesktopPlayer track={track} />;
 
-  const cover = useSquareArt(track);
   const art = Math.min(width - space(14), 380);
   const effectsOn =
     effects.rate !== NORMAL_EFFECTS.rate || effects.reverb > 0 || (!effects.linked && effects.semitones !== 0);
@@ -287,11 +290,7 @@ function PlayerContent() {
               {artistLine(track.artists)}
             </Text>
           </View>
-          <IconButton
-            name={liked ? "heart" : "heart-outline"}
-            color={liked ? colors.accent : colors.text}
-            onPress={() => useLibrary.getState().toggleLike(track)}
-          />
+          <HeartButton liked={liked} onPress={() => useLibrary.getState().toggleLike(track)} />
         </View>
       )}
 
@@ -312,7 +311,8 @@ function PlayerContent() {
               <Text style={styles.title} numberOfLines={1}>
                 {track.title}
               </Text>
-              <Pressable
+              <Press
+                scale={1}
                 disabled={!track.artists[0]?.id}
                 onPress={() => {
                   router.back();
@@ -322,15 +322,9 @@ function PlayerContent() {
                 <Text style={styles.artist} numberOfLines={1}>
                   {artistLine(track.artists)}
                 </Text>
-              </Pressable>
+              </Press>
             </View>
-            <IconButton
-              name={liked ? "heart" : "heart-outline"}
-              size={26}
-              color={liked ? colors.accent : colors.text}
-              onPress={() => useLibrary.getState().toggleLike(track)}
-              label="Like"
-            />
+            <HeartButton liked={liked} size={26} onPress={() => useLibrary.getState().toggleLike(track)} />
           </View>
         ) : null}
 
@@ -356,7 +350,7 @@ function PlayerContent() {
             }}
             label={saved ? "Downloaded" : "Download"}
           />
-          <Pressable onPress={() => router.push("/effects")} style={[styles.fxButton, effectsOn && styles.fxOn]}>
+          <Press scale="button" haptic="select" onPress={() => router.push("/effects")} baseColor={effectsOn ? colors.text : whiteAlpha(0.12)} hoverColor={effectsOn ? colors.text : whiteAlpha(0.18)} style={styles.fxButton}>
             <IconButton
               name="options-outline"
               size={18}
@@ -366,7 +360,7 @@ function PlayerContent() {
             <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
               {effectsOn ? (effects.reverb > 0 ? `x${effects.rate.toFixed(2)} · yankı` : `x${effects.rate.toFixed(2)}`) : "Effektlər"}
             </Text>
-          </Pressable>
+          </Press>
           <IconButton
             name="list"
             size={22}
@@ -402,15 +396,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: space(6),
     paddingVertical: space(3),
   },
-  compactTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
-  compactArtist: { color: whiteAlpha(0.65), fontSize: fontSize.subhead },
+  compactTitle: { ...type.headline, fontWeight: "700" },
+  compactArtist: { ...type.subhead, color: whiteAlpha(0.65) },
   bottom: { paddingHorizontal: space(7) },
   titleRow: { flexDirection: "row", alignItems: "center", marginBottom: space(3) },
-  title: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", letterSpacing: -0.3 },
-  artist: { color: whiteAlpha(0.65), fontSize: fontSize.lg, marginTop: 2 },
-  error: { color: colors.danger, fontSize: fontSize.caption, marginBottom: space(1) },
+  title: { ...type.title },
+  artist: { ...type.body, fontSize: 18, color: whiteAlpha(0.65), marginTop: 2 },
+  error: { ...type.caption, color: colors.danger, marginBottom: space(1) },
   times: { flexDirection: "row", justifyContent: "space-between", marginTop: -2 },
-  time: { color: whiteAlpha(0.55), fontSize: fontSize.caption, fontVariant: ["tabular-nums"] },
+  time: { ...type.caption, color: whiteAlpha(0.55), fontVariant: ["tabular-nums"] },
   controls: {
     flexDirection: "row",
     alignItems: "center",
@@ -418,7 +412,7 @@ const styles = StyleSheet.create({
     marginTop: space(3),
     marginBottom: space(4),
   },
-  repeatOne: { position: "absolute", right: 4, top: 6, color: colors.accent, fontSize: fontSize.nano, fontWeight: "700" },
+  repeatOne: { ...type.micro, position: "absolute", right: 8, top: 8, color: colors.accent, fontWeight: "700", letterSpacing: 0 },
   playButton: {
     width: 64,
     height: 64,
@@ -432,19 +426,19 @@ const styles = StyleSheet.create({
   fxButton: {
     flexDirection: "row",
     alignItems: "center",
+    height: 40,
     paddingRight: space(3.5),
     paddingLeft: space(1),
     borderRadius: 999,
     backgroundColor: whiteAlpha(0.12),
   },
-  fxOn: { backgroundColor: colors.text },
-  fxLabel: { color: whiteAlpha(0.9), fontSize: fontSize.small, fontWeight: "700" },
+    fxLabel: { ...type.subhead, fontSize: 13, color: whiteAlpha(0.9), fontWeight: "700" },
   queueHead: { paddingHorizontal: space(6), paddingTop: space(2), paddingBottom: space(2) },
-  queueTitle: { color: colors.text, fontSize: fontSize.lg, fontWeight: "700" },
-  queueHint: { color: whiteAlpha(0.55), fontSize: fontSize.small, marginTop: 2 },
+  queueTitle: { ...type.title },
+  queueHint: { ...type.subhead, fontSize: 13, color: whiteAlpha(0.55), marginTop: 2 },
   queueRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(6), paddingVertical: space(2) },
-  queueSong: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
-  queueArtist: { color: whiteAlpha(0.6), fontSize: fontSize.small },
+  queueSong: { ...type.bodyStrong },
+  queueArtist: { ...type.subhead, fontSize: 13, color: whiteAlpha(0.6) },
 });
 
 export default function PlayerScreen() {

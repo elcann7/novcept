@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Press } from "../src/ui/Press";
 import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,7 +29,7 @@ function Content() {
       {LEVELS.map((level) => {
         const on = level === value;
         return (
-          <Pressable
+          <Press scale="row"
             key={level}
             accessibilityRole="radio"
             accessibilityState={{ selected: on }}
@@ -36,14 +37,16 @@ function Content() {
               useSettings.getState().set({ waveNovelty: level });
               router.back();
             }}
-            style={({ pressed }) => [styles.row, pressed && { backgroundColor: whiteAlpha(0.06) }]}
+            haptic="select"
+            hoverColor={whiteAlpha(0.06)}
+            style={styles.row}
           >
             <View style={{ flex: 1 }}>
               <Text style={type.headline}>{NOVELTY_LABEL[level].title}</Text>
               <Text style={[type.subhead, styles.note]}>{NOVELTY_LABEL[level].note}</Text>
             </View>
             {on ? <Icon name="checkmark" size={22} /> : null}
-          </Pressable>
+          </Press>
         );
       })}
     </View>

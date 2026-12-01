@@ -1,14 +1,15 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon, IconButton } from "../../src/ui/components";
+import { Chip, Icon, IconButton } from "../../src/ui/components";
+import { Press } from "../../src/ui/Press";
 import { LikedCover, PlaylistCover } from "../../src/ui/PlaylistCover";
 import { MixCover } from "../../src/ui/HomeTiles";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
-import { colors, radius, space, type, fontSize, coverTints, screenBg } from "../../src/ui/theme";
+import { colors, radius, space, type, coverTints, screenBg, whiteAlpha } from "../../src/ui/theme";
 import { SIDEBAR_W, useDesktop } from "../../src/ui/desktop/desktop";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
@@ -98,9 +99,9 @@ export default function LibraryScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
       <View style={styles.header}>
-        <ProfileButton />
+        <ProfileButton size={36} />
         <Text style={[type.largeTitle, { flex: 1 }]}>Kitabxana</Text>
-        <IconButton name="add" size={28} onPress={() => router.push("/create")} label="Create" />
+        <IconButton name="add" size={26} onPress={() => router.push("/create")} label="Yarat" haptic="select" />
       </View>
       <View style={styles.filters}>
         {(
@@ -110,9 +111,7 @@ export default function LibraryScreen() {
             ["mixes", "Mikslər"],
           ] as const
         ).map(([id, label]) => (
-          <Pressable key={id} onPress={() => setFilter(id)} style={[styles.filter, filter === id && styles.filterOn]}>
-            <Text style={[styles.filterText, filter === id && { color: colors.onAccent }]}>{label}</Text>
-          </Pressable>
+          <Chip key={id} label={label} active={filter === id} onPress={() => setFilter(id)} />
         ))}
       </View>
       <View style={styles.sortRow}>
@@ -126,7 +125,8 @@ export default function LibraryScreen() {
             writeJson(VIEW_KEY, !grid);
             setGrid(!grid);
           }}
-          label="View"
+          label="Görünüş"
+          haptic="select"
         />
       </View>
       <FlatList
@@ -136,9 +136,10 @@ export default function LibraryScreen() {
         keyExtractor={(entry) => entry.key}
         columnWrapperStyle={grid ? { gap: space(3), paddingHorizontal: pad } : undefined}
         contentContainerStyle={{ paddingBottom: BOTTOM_SPACE, gap: grid ? space(4) : 0 }}
-        renderItem={({ item }) =>
-          grid ? (
-            <Pressable onPress={item.open} style={({ pressed }) => [{ width: tile, opacity: pressed ? 0.7 : 1 }]}>
+        renderItem={({ item }) => (
+          <View>
+          {grid ? (
+            <Press scale="tile" haptic="select" onPress={item.open} style={{ width: tile }}>
               {item.cover(tile)}
               <Text style={styles.gridTitle} numberOfLines={1}>
                 {item.title}
@@ -146,24 +147,24 @@ export default function LibraryScreen() {
               <Text style={styles.gridSubtitle} numberOfLines={1}>
                 {item.subtitle}
               </Text>
-            </Pressable>
+            </Press>
           ) : (
-            <Pressable onPress={item.open} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface }]}>
+            <Press scale="row" haptic="select" onPress={item.open} hoverColor={whiteAlpha(0.06)} style={styles.row}>
               {item.cover(64)}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[type.body, { fontWeight: "600" }]} numberOfLines={1}>
                   {item.title}
                 </Text>
                 <View style={styles.subRow}>
-                  
                   <Text style={type.subhead} numberOfLines={1}>
                     {item.subtitle}
                   </Text>
                 </View>
               </View>
-            </Pressable>
-          )
-        }
+            </Press>
+          )}
+          </View>
+        )}
       />
     </View>
   );
@@ -173,14 +174,11 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: screenBg },
   header: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   filters: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginTop: space(4) },
-  filter: { height: 34, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, justifyContent: "center" },
-  filterOn: { backgroundColor: colors.accent },
-  filterText: { color: colors.text, fontWeight: "600", fontSize: fontSize.subhead },
   sortRow: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2) },
-  sortText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
-  row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
+  sortText: { ...type.subhead, color: colors.text, fontWeight: "600" },
+  row: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md },
   subRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   square: { borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
-  gridTitle: { color: colors.text, fontSize: fontSize.small, fontWeight: "600", marginTop: space(2) },
-  gridSubtitle: { color: colors.secondary, fontSize: fontSize.caption },
+  gridTitle: { ...type.bodyStrong, fontSize: 13, marginTop: space(2) },
+  gridSubtitle: { ...type.caption, color: colors.secondary, fontWeight: "400" },
 });

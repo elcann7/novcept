@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Press } from "../src/ui/Press";
 import { Text, TextInput } from "../src/ui/Text";
 import { router } from "expo-router";
 import { Directory, File, Paths } from "expo-file-system";
@@ -139,27 +140,27 @@ function EditProfileContent() {
     >
       <View style={styles.top}>
         <Text style={type.title}>Profili redaktə et</Text>
-        <Pressable onPress={() => void done()} hitSlop={10} style={invalid || problem ? { opacity: 0.35 } : null}>
+        <Press scale="button" onPress={() => void done()} hitSlop={10} style={invalid || problem ? { opacity: 0.35 } : null}>
           <Text style={styles.done}>Hazır</Text>
-        </Pressable>
+        </Press>
       </View>
 
       <View style={styles.photoBlock}>
-        <Pressable onPress={pick} accessibilityLabel="Şəkli dəyiş" style={styles.photo}>
+        <Press scale="button" onPress={pick} accessibilityLabel="Şəkli dəyiş" style={styles.photo}>
           {photo ? (
             <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
           ) : (
             name.trim() ? <Text style={styles.letter}>{name.trim()[0]!.toUpperCase()}</Text> : <Icon name="person" size={40} color={colors.tertiary} />
           )}
-        </Pressable>
+        </Press>
         <View style={styles.photoActions}>
-          <Pressable onPress={pick} hitSlop={8}>
+          <Press scale="button" onPress={pick} hitSlop={8}>
             <Text style={styles.link}>{photo ? "Şəkli dəyiş" : "Şəkil seç"}</Text>
-          </Pressable>
+          </Press>
           {photo ? (
-            <Pressable onPress={() => setPhoto(null)} hitSlop={8}>
+            <Press scale="button" onPress={() => setPhoto(null)} hitSlop={8}>
               <Text style={[styles.link, { color: colors.secondary }]}>Şəkli sil</Text>
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       </View>

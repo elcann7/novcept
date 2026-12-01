@@ -3,11 +3,11 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from "react-native";
+import Animated from "react-native-reanimated";
 import { Text, TextInput } from "../../src/ui/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,22 +23,31 @@ import { Image } from "expo-image";
 import { useCategoryArt } from "../../src/services/categoryArt";
 import { CATEGORIES, type Category } from "../../src/ui/categories";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type, whiteAlpha, fontSize, screenBg } from "../../src/ui/theme";
+import { Press } from "../../src/ui/Press";
+import { RowsSkeleton } from "../../src/ui/Skeleton";
+import { enterItem } from "../../src/ui/motion";
+import { colors, panel, radius, space, type, whiteAlpha, screenBg } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 import { usePlaylists } from "../../src/store/playlists";
 import { readJson, writeJson } from "../../src/store/storage";
 
 /** a neutral tile; a small tilted cover of the genre is its only color */
-function CategoryTile({ category, wide }: { category: Category; wide: boolean }) {
+function CategoryTile({ category, wide, order }: { category: Category; wide: boolean; order: number }) {
   const art = useCategoryArt(category);
   return (
-    <Pressable
+    <Animated.View entering={enterItem(order)} style={[styles.categoryCell, wide && { width: "23.6%" }]}>
+    <Press
+      scale="tile"
+      haptic="select"
       onPress={() => router.push(`/category/${category.id}`)}
-      style={({ pressed }) => [styles.category, wide && { width: "23.6%" }, pressed && { opacity: 0.8 }]}
+      baseColor={colors.surface}
+      hoverColor={colors.elevated}
+      style={styles.category}
     >
       {art ? <Image source={{ uri: art }} style={styles.categoryArt} contentFit="cover" /> : null}
       <Text style={styles.categoryTitle}>{category.title}</Text>
-    </Pressable>
+    </Press>
+    </Animated.View>
   );
 }
 
@@ -123,22 +132,25 @@ export default function SearchScreen() {
         {desktop ? null : (
           <>
             <View style={styles.header}>
-              <ProfileButton />
+              <ProfileButton size={36} />
               <Text style={type.largeTitle}>Axtar</Text>
             </View>
-            <Pressable
+            <Press
+              scale="row"
               onPress={() => setFocused(true)}
+              baseColor={whiteAlpha(0.1)}
+              hoverColor={whiteAlpha(0.14)}
               style={styles.fakeField}
             >
               <Icon name="search" size={22} color={colors.secondary} />
               <Text style={styles.fakeText}>Nə dinləmək istəyirsən?</Text>
-            </Pressable>
+            </Press>
           </>
         )}
         <Text style={[type.title, styles.browseTitle, desktop && { marginTop: 16, paddingHorizontal: 24 }]}>Hamısına bax</Text>
         <View style={[styles.grid, desktop && { paddingHorizontal: 24 }]}>
-          {CATEGORIES.map((category) => (
-            <CategoryTile key={category.id} category={category} wide={desktop} />
+          {CATEGORIES.map((category, i) => (
+            <CategoryTile key={category.id} category={category} wide={desktop} order={i} />
           ))}
         </View>
       </ScrollView>
@@ -173,14 +185,14 @@ export default function SearchScreen() {
             style={styles.input}
           />
           {query ? (
-            <Pressable hitSlop={10} onPress={() => setQuery("")}>
+            <Press scale="button" hitSlop={10} onPress={() => setQuery("")} accessibilityLabel="Təmizlə">
               <Icon name="close-circle" size={18} color={colors.tertiary} />
-            </Pressable>
+            </Press>
           ) : null}
         </View>
-        <Pressable onPress={cancel} hitSlop={8}>
+        <Press scale="button" onPress={cancel} hitSlop={8}>
           <Text style={styles.cancel}>Ləğv et</Text>
-        </Pressable>
+        </Press>
       </View>}
 
       {!submitted && desktop && query.trim() ? (
@@ -193,8 +205,10 @@ export default function SearchScreen() {
           ListHeaderComponent={history.length ? <Text style={[type.title, styles.recentTitle]}>Son axtarışlar</Text> : undefined}
           ListEmptyComponent={<EmptyState icon="musical-notes-outline" title="Nə dinləmək istəyirsən?" body="Mahnı, sənətçi və ya albom adı yaz." />}
           renderItem={({ item }) => (
-            <Pressable
+            <Press
+              scale="row"
               onPress={() => (item.track ? playOrAdd(item.track) : (setQuery(item.query), fetchResults(item.query)))}
+              hoverColor={whiteAlpha(0.06)}
               style={styles.historyRow}
             >
               {item.track ? (
@@ -215,7 +229,7 @@ export default function SearchScreen() {
                 ) : null}
               </View>
               {item.track ? (
-                <IconButton name="add-circle-outline" size={24} color={colors.secondary} onPress={() => usePlayer.getState().addToQueue(item.track!)} label="Add to queue" />
+                <IconButton name="add-circle-outline" size={24} color={colors.secondary} onPress={() => usePlayer.getState().addToQueue(item.track!)} label="Növbəyə əlavə et" haptic="success" />
               ) : null}
               <IconButton
                 name="close"
@@ -226,21 +240,25 @@ export default function SearchScreen() {
                   setHistory(next);
                   writeJson(HISTORY_KEY, next);
                 }}
-                label="Remove"
+                label="Sil"
               />
-            </Pressable>
+            </Press>
           )}
         />
       ) : loading && !results ? (
-        <ActivityIndicator style={{ marginTop: space(16) }} color={colors.secondary} />
+        <View style={{ marginTop: space(4) }}>
+          <RowsSkeleton count={8} />
+        </View>
       ) : results ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}>
           {results.top && !target ? (
             <>
               <SectionHeader title="Ən uyğun nəticə" />
-              <Pressable
+              <Press
+                scale="tile"
+                haptic="select"
                 onPress={() => (results.top!.type === "track" ? playOrAdd(results.top!.track) : openCollection(results.top!.collection))}
-                style={({ pressed }) => [styles.top, pressed && { opacity: 0.8 }]}
+                style={styles.top}
               >
                 <Artwork
                   uri={results.top.type === "track" ? results.top.track.artwork : results.top.collection.artwork}
@@ -259,7 +277,7 @@ export default function SearchScreen() {
                         : results.top.collection.subtitle}
                   </Text>
                 </View>
-              </Pressable>
+              </Press>
             </>
           ) : null}
 
@@ -276,11 +294,12 @@ export default function SearchScreen() {
                   color={added(track) ? colors.secondary : colors.text}
                   onPress={() => playOrAdd(track)}
                   style={{ marginRight: space(3) }}
-                  label="Add"
+                  haptic="success"
+                  label="Əlavə et"
                 />
               </View>
             ) : (
-              <TrackRow key={track.id} track={track} onPress={() => playOrAdd(track)} onMore={() => openTrackMenu(track)} />
+              <TrackRow key={track.id} track={track} enter={results.songs.indexOf(track)} onPress={() => playOrAdd(track)} onMore={() => openTrackMenu(track)} />
             ),
           )}
 
@@ -339,11 +358,12 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: whiteAlpha(0.16),
   },
-  fakeText: { color: colors.secondary, fontSize: fontSize.md, fontWeight: "600" },
-  browseTitle: { paddingHorizontal: space(4), marginTop: space(7), marginBottom: space(3) },
+  fakeText: { ...type.body, color: colors.secondary, fontSize: 16, fontWeight: "600" },
+  browseTitle: { paddingHorizontal: space(4), marginTop: space(8), marginBottom: space(3) },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
+  categoryCell: { width: "47.8%" },
   category: {
-    width: "47.8%",
+    width: "100%",
     height: 96,
     borderRadius: radius.md,
     overflow: "hidden",
@@ -351,8 +371,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   categoryArt: { position: "absolute", right: -14, bottom: -12, width: 68, height: 68, borderRadius: radius.sm, transform: [{ rotate: "24deg" }], backgroundColor: colors.elevated },
-  categoryTitle: { color: colors.white, fontSize: fontSize.md, fontWeight: "700", letterSpacing: -0.2, maxWidth: "85%" },
-  addingTo: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
+  categoryTitle: { ...type.headline, fontWeight: "700", maxWidth: "85%" },
+  addingTo: { ...type.subhead, fontSize: 13, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
   searchRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   field: {
     flex: 1,
@@ -364,10 +384,10 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.elevated,
   },
-  input: { flex: 1, color: colors.text, fontSize: fontSize.md, paddingVertical: 0 },
-  cancel: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
-  recentTitle: { paddingHorizontal: space(4), marginTop: space(5), marginBottom: space(2) },
-  historyRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
+  input: { ...type.body, flex: 1, fontSize: 16, paddingVertical: 0 },
+  cancel: { ...type.bodyStrong },
+  recentTitle: { paddingHorizontal: space(4), marginTop: space(5), marginBottom: space(3) },
+  historyRow: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md },
   queryIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
   top: { flexDirection: "row", alignItems: "center", gap: space(4), marginHorizontal: space(4), padding: space(4), borderRadius: radius.lg, backgroundColor: colors.surface },
   addRow: { flexDirection: "row", alignItems: "center" },

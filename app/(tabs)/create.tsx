@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { detectService, importPlaylist } from "../../src/services/importer";
 import { Icon } from "../../src/ui/components";
+import { Press } from "../../src/ui/Press";
 import { PlaylistCover } from "../../src/ui/PlaylistCover";
 import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
-import { colors, radius, space, type, fontSize, screenBg } from "../../src/ui/theme";
+import { colors, radius, space, type, screenBg, whiteAlpha } from "../../src/ui/theme";
 import { usePlaylists } from "../../src/store/playlists";
 
 const SERVICE_NAME = { spotify: "Spotify", apple: "Apple Music", youtube: "YouTube" } as const;
@@ -60,7 +61,7 @@ export default function CreateScreen() {
       contentContainerStyle={{ paddingTop: insets.top + space(2), paddingBottom: BOTTOM_SPACE }}
     >
       <View style={styles.header}>
-        <ProfileButton />
+        <ProfileButton size={36} />
         <Text style={type.largeTitle}>Yarat</Text>
       </View>
 
@@ -84,9 +85,9 @@ export default function CreateScreen() {
             returnKeyType="done"
             onSubmitEditing={create}
           />
-          <Pressable onPress={create} style={styles.button}>
+          <Press scale="button" haptic="success" onPress={create} baseColor={colors.text} hoverColor="#E6E6E6" style={styles.button}>
             <Text style={styles.buttonText}>Yarat</Text>
-          </Pressable>
+          </Press>
         </View>
       </View>
 
@@ -111,10 +112,14 @@ export default function CreateScreen() {
           returnKeyType="go"
           onSubmitEditing={() => void run()}
         />
-        <Pressable
+        <Press
+          scale="button"
+          haptic="success"
           disabled={!service || Boolean(progress)}
           onPress={() => void run()}
-          style={[styles.wide, (!service || progress) && { opacity: 0.45 }]}
+          baseColor={colors.text}
+          hoverColor="#E6E6E6"
+          style={styles.wide}
         >
           {progress ? (
             <>
@@ -126,7 +131,7 @@ export default function CreateScreen() {
           ) : (
             <Text style={styles.buttonText}>{service ? `${SERVICE_NAME[service]} playlistini gətir` : "Gətir"}</Text>
           )}
-        </Pressable>
+        </Press>
         {message ? <Text style={styles.message}>{message}</Text> : null}
       </View>
 
@@ -134,21 +139,24 @@ export default function CreateScreen() {
         <>
           <Text style={[type.title, styles.section]}>Sənin playlistlərin</Text>
           {playlists.map((playlist) => (
-            <Pressable
+            <Press
               key={playlist.id}
+              scale="row"
+              haptic="select"
               onPress={() => router.push(`/playlist/${playlist.id}`)}
-              style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}
+              hoverColor={whiteAlpha(0.06)}
+              style={styles.row}
             >
               <PlaylistCover playlist={playlist} size={56} />
               <View style={{ flex: 1 }}>
-                <Text style={type.body} numberOfLines={1}>
+                <Text style={type.bodyStrong} numberOfLines={1}>
                   {playlist.name}
                 </Text>
                 <Text style={type.subhead}>
                   Playlist · {playlist.tracks.length} mahnı{playlist.source ? ` · ${SERVICE_NAME[playlist.source]}` : ""}
                 </Text>
               </View>
-            </Pressable>
+            </Press>
           ))}
         </>
       ) : null}
@@ -163,11 +171,11 @@ const styles = StyleSheet.create({
   cardHead: { flexDirection: "row", alignItems: "center", gap: space(3) },
   icon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   inputRow: { flexDirection: "row", gap: space(2), marginTop: space(3) },
-  input: { flex: 1, minHeight: 44, borderRadius: radius.md, paddingHorizontal: space(3), color: colors.text, fontSize: fontSize.body, backgroundColor: colors.elevated },
+  input: { flex: 1, minHeight: 44, borderRadius: radius.md, paddingHorizontal: space(3), ...type.body, backgroundColor: colors.elevated },
   button: { height: 44, paddingHorizontal: space(5), borderRadius: radius.md, backgroundColor: colors.text, justifyContent: "center" },
   wide: { flexDirection: "row", gap: space(2), height: 46, marginTop: space(3), borderRadius: radius.pill, backgroundColor: colors.text, alignItems: "center", justifyContent: "center" },
-  buttonText: { color: colors.bg, fontWeight: "700", fontSize: fontSize.body },
-  message: { color: colors.secondary, fontSize: fontSize.small, marginTop: space(3), textAlign: "center" },
-  section: { paddingHorizontal: space(4), marginTop: space(4), marginBottom: space(2) },
-  row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) },
+  buttonText: { ...type.bodyStrong, color: colors.bg, fontWeight: "700" },
+  message: { ...type.subhead, fontSize: 13, marginTop: space(3), textAlign: "center" },
+  section: { paddingHorizontal: space(4), marginTop: space(4), marginBottom: space(3) },
+  row: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md },
 });

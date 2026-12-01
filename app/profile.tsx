@@ -1,15 +1,19 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ScrollView, Share, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import NativeSegmentedControl, { type SegmentedControlProps } from "@react-native-segmented-control/segmented-control";
 import { Artwork, IconButton } from "../src/ui/components";
+import { Press } from "../src/ui/Press";
+import { enterItem } from "../src/ui/motion";
+import { TextLink } from "../src/ui/feedback";
 import { Avatar } from "../src/ui/Avatar";
 import { PlaylistCover } from "../src/ui/PlaylistCover";
 import { SquareArtwork } from "../src/ui/SquareArtwork";
 import { openTrackMenu } from "../src/ui/TrackMenu";
-import { colors, fontSize, radius, screenBg, space, type, whiteAlpha } from "../src/ui/theme";
+import { colors, panel, radius, screenBg, space, type, whiteAlpha } from "../src/ui/theme";
 import { useDesktop } from "../src/ui/desktop/desktop";
 import { useArtistPhoto } from "../src/services/artistPhoto";
 import { searchSongs } from "../src/services/youtube";
@@ -53,26 +57,26 @@ const trackOf = (row: { trackId: string; title: string; artist: string; artwork:
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={styles.section}>
+    <Animated.View entering={enterItem(1)} style={styles.section}>
       <View style={styles.sectionHead}>
         <Text style={type.title}>{title}</Text>
       </View>
       {children}
-    </View>
+    </Animated.View>
   );
 }
 
 function PillButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.pill, pressed && { opacity: 0.6 }]}>
+    <Press scale="button" haptic="select" onPress={onPress} baseColor={colors.elevated} hoverColor={panel.elevatedHover} style={styles.pill}>
       <Text style={styles.pillText}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
 function TrackLine({ rank, track, onPlay }: { rank: number; track: Track; onPlay: () => void }) {
   return (
-    <Pressable onPress={onPlay} style={({ pressed }) => [styles.row, pressed && { backgroundColor: whiteAlpha(0.05) }]}>
+    <Press scale="row" onPress={onPlay} hoverColor={whiteAlpha(0.06)} style={styles.row}>
       <Text style={styles.rank}>{rank}</Text>
       <SquareArtwork track={track} size={48} />
       <View style={styles.rowText}>
@@ -83,15 +87,15 @@ function TrackLine({ rank, track, onPlay }: { rank: number; track: Track; onPlay
           {track.artists[0]?.name}
         </Text>
       </View>
-      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label="Daha çox" />
-    </Pressable>
+      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label="Daha çox" style={{ marginRight: -space(2) }} />
+    </Press>
   );
 }
 
 function ArtistLine({ rank, artist, onOpen }: { rank: number; artist: TopArtist; onOpen: () => void }) {
   const photo = useArtistPhoto(artist.artistId, artist.artwork);
   return (
-    <Pressable onPress={onOpen} style={({ pressed }) => [styles.row, pressed && { backgroundColor: whiteAlpha(0.05) }]}>
+    <Press scale="row" haptic="select" onPress={onOpen} hoverColor={whiteAlpha(0.06)} style={styles.row}>
       <Text style={styles.rank}>{rank}</Text>
       <Artwork uri={photo} size={48} round />
       <View style={styles.rowText}>
@@ -102,15 +106,13 @@ function ArtistLine({ rank, artist, onOpen }: { rank: number; artist: TopArtist;
           {artist.plays} dinləmə
         </Text>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
 function Expander({ open, onPress }: { open: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={styles.more}>
-      <Text style={styles.moreText}>{open ? "Daha az göstər" : "Hamısını göstər"}</Text>
-    </Pressable>
+    <TextLink label={open ? "Daha az göstər" : "Hamısını göstər"} onPress={onPress} style={styles.more} />
   );
 }
 
@@ -222,7 +224,7 @@ export default function ProfileScreen() {
           <Section title="Son dinlənənlər">
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
               {recent.map((track, i) => (
-                <Pressable key={track.id} onPress={() => play(recent, i)} style={styles.cover}>
+                <Press key={track.id} scale="tile" haptic="select" onPress={() => play(recent, i)} style={styles.cover}>
                   <SquareArtwork track={track} size={120} />
                   <Text style={styles.coverTitle} numberOfLines={1}>
                     {track.title}
@@ -230,7 +232,7 @@ export default function ProfileScreen() {
                   <Text style={styles.coverArtist} numberOfLines={1}>
                     {track.artists[0]?.name}
                   </Text>
-                </Pressable>
+                </Press>
               ))}
             </ScrollView>
           </Section>
@@ -240,7 +242,7 @@ export default function ProfileScreen() {
           <Section title="Sancılmış playlistlər">
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
               {pinned.map((playlist) => (
-                <Pressable key={playlist.id} onPress={() => router.push(`/playlist/${playlist.id}`)} style={styles.cover}>
+                <Press key={playlist.id} scale="tile" haptic="select" onPress={() => router.push(`/playlist/${playlist.id}`)} style={styles.cover}>
                   <PlaylistCover playlist={playlist} size={120} />
                   <Text style={styles.coverTitle} numberOfLines={1}>
                     {playlist.name}
@@ -248,7 +250,7 @@ export default function ProfileScreen() {
                   <Text style={styles.coverArtist} numberOfLines={1}>
                     {playlist.tracks.length} mahnı
                   </Text>
-                </Pressable>
+                </Press>
               ))}
             </ScrollView>
           </Section>
@@ -263,24 +265,23 @@ const styles = StyleSheet.create({
   top: { paddingHorizontal: space(2), paddingBottom: space(1), alignItems: "flex-start" },
   header: { alignItems: "center", paddingHorizontal: MARGIN, paddingTop: space(2) },
   name: { marginTop: space(4), maxWidth: "100%" },
-  handle: { color: colors.secondary, fontSize: fontSize.body, marginTop: 2 },
+  handle: { ...type.body, color: colors.secondary, marginTop: space(1) },
   buttons: { flexDirection: "row", gap: space(2), marginTop: space(5) },
   pill: { height: 36, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
-  pillText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
+  pillText: { ...type.subhead, color: colors.text, fontWeight: "600" },
   segmentedBox: { paddingHorizontal: MARGIN, marginTop: space(7) },
   total: { paddingHorizontal: MARGIN, marginTop: space(7) },
   totalNumber: { ...type.display },
-  totalLabel: { color: colors.secondary, fontSize: fontSize.subhead, marginTop: 2 },
-  section: { marginTop: space(9) },
-  sectionHead: { paddingHorizontal: MARGIN, marginBottom: space(2) },
-  row: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: MARGIN, paddingVertical: space(2) },
-  rank: { width: 20, color: colors.secondary, fontSize: fontSize.body, fontWeight: "600", textAlign: "center", fontVariant: ["tabular-nums"] },
+  totalLabel: { ...type.subhead, marginTop: space(1) },
+  section: { marginTop: space(8) },
+  sectionHead: { paddingHorizontal: MARGIN, marginBottom: space(3) },
+  row: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md },
+  rank: { ...type.bodyStrong, width: 20, color: colors.secondary, textAlign: "center", fontVariant: ["tabular-nums"] },
   rowText: { flex: 1 },
-  rowTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
+  rowTitle: { ...type.bodyStrong },
   more: { paddingHorizontal: MARGIN, paddingTop: space(3), alignSelf: "flex-start" },
-  moreText: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "600" },
   shelf: { paddingHorizontal: MARGIN, gap: space(3), paddingTop: space(1) },
   cover: { width: 120 },
-  coverTitle: { color: colors.text, fontSize: fontSize.small, fontWeight: "600", marginTop: space(2) },
-  coverArtist: { color: colors.secondary, fontSize: fontSize.caption, marginTop: 1 },
+  coverTitle: { ...type.bodyStrong, fontSize: 13, marginTop: space(2) },
+  coverArtist: { ...type.caption, color: colors.secondary, fontWeight: "400", marginTop: 1 },
 });

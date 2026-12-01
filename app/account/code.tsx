@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { Animated, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Animated, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { Press } from "../../src/ui/Press";
 import { Text, TextInput } from "../../src/ui/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -114,12 +115,12 @@ export default function CodeScreen() {
       </Text>
 
       <View style={[styles.foot, { paddingBottom: insets.bottom + space(4) }]}>
-        <Pressable onPress={resend} disabled={wait > 0 || busy} hitSlop={10} accessibilityRole="button">
+        <Press scale="button" onPress={resend} disabled={wait > 0 || busy} hitSlop={10} >
           <Text style={[styles.link, wait > 0 && { color: colors.tertiary }]}>{wait > 0 ? `Yenidən göndər (${wait})` : "Yenidən göndər"}</Text>
-        </Pressable>
-        <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
+        </Press>
+        <Press scale="button" onPress={() => router.back()} hitSlop={10} >
           <Text style={styles.link}>E-poçtu dəyiş</Text>
-        </Pressable>
+        </Press>
       </View>
     </KeyboardAvoidingView>
   );

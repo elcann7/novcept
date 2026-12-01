@@ -1,23 +1,26 @@
 import { useRef } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../src/ui/Text";
 import { Tabs, usePathname } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
-import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
-import { Icon, type IconName } from "../../src/ui/components";
+import { type IconName } from "../../src/ui/components";
+import { AppIcon } from "../../src/ui/icons";
+import { Press } from "../../src/ui/Press";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { AccessoryPlayer } from "../../src/ui/AccessoryPlayer";
-import { colors, space, fontSize, bgAlpha } from "../../src/ui/theme";
+import { colors, space, type, bgAlpha } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 import { useDesktop } from "../../src/ui/desktop/desktop";
 
-const TABS: { name: string; label: string; icon: IconName; active: IconName }[] = [
-  { name: "index", label: "Əsas", icon: "home-outline", active: "home" },
-  { name: "search", label: "Axtar", icon: "search-outline", active: "search" },
-  { name: "library", label: "Kitabxana", icon: "library-outline", active: "library" },
-  { name: "create", label: "Yarat", icon: "add", active: "add" },
+// one glyph per tab: regular when idle, filled (or bold where the shape has no fill) when active
+const TABS: { name: string; label: string; icon: IconName; active: "fill" | "bold" }[] = [
+  { name: "index", label: "Əsas", icon: "home", active: "fill" },
+  { name: "search", label: "Axtar", icon: "search-outline", active: "bold" },
+  { name: "library", label: "Kitabxana", icon: "library", active: "fill" },
+  { name: "create", label: "Yarat", icon: "add", active: "bold" },
 ];
 
 // ios: the system tab bar (liquid glass on ios 26), search on its own glass button
@@ -56,26 +59,30 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.wrap}>
+      {/* content fades out under the player instead of being cut by an edge */}
+      <LinearGradient colors={[bgAlpha(0), colors.bg]} pointerEvents="none" style={styles.fade} />
       <MiniPlayer />
-      <BlurView intensity={60} tint="dark" style={[styles.bar, { paddingBottom: Math.max(insets.bottom, space(2)) }]}>
+      <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, space(2)) }]}>
         {state.routes.map((route, index) => {
           const tab = TABS.find((item) => item.name === route.name);
           if (!tab) return null;
           const focused = state.index === index;
           return (
-            <Pressable
+            <Press
               key={route.key}
+              scale="button"
+              haptic={focused ? undefined : "select"}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
               onPress={() => !focused && navigateToTab(route.key)}
               style={styles.tab}
             >
-              <Icon name={focused ? tab.active : tab.icon} size={25} color={focused ? colors.text : colors.secondary} />
-              <Text style={[styles.label, { color: focused ? colors.text : colors.secondary }]}>{tab.label}</Text>
-            </Pressable>
+              <AppIcon name={tab.icon} size={24} weight={focused ? tab.active : "regular"} color={focused ? colors.text : colors.secondary} />
+              <Text style={[type.micro, { color: focused ? colors.text : colors.secondary }]}>{tab.label}</Text>
+            </Press>
           );
         })}
-      </BlurView>
+      </View>
     </View>
   );
 }
@@ -120,11 +127,13 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  fade: { position: "absolute", left: 0, right: 0, top: -space(8), bottom: 0 },
   bar: {
     flexDirection: "row",
     paddingTop: space(2),
-    backgroundColor: bgAlpha(0.78),
+    backgroundColor: colors.bg,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
   },
-  tab: { flex: 1, alignItems: "center", gap: 3 },
-  label: { fontSize: fontSize.nano, fontWeight: "600" },
+  tab: { flex: 1, alignItems: "center", gap: space(1), minHeight: 44 },
 });

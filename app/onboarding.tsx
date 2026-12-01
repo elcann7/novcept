@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Press } from "../src/ui/Press";
 import { Text, TextInput } from "../src/ui/Text";
 import { router } from "expo-router";
 import { Image } from "expo-image";
@@ -34,7 +35,7 @@ function ArtistCell({ card, size, selected, onPress }: { card: CollectionCard; s
   const ring = 3;
   const inner = size - ring * 2;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} style={[styles.cell, { width: size + space(4) }]}>
+    <Press scale="button" haptic="select" onPress={onPress} accessibilityState={{ selected }} style={[styles.cell, { width: size + space(4) }]}>
       <View style={[styles.ring, { width: size, height: size, borderRadius: size / 2 }, selected && { borderColor: colors.accent }]}>
         <Image
           source={{ uri: card.artwork }}
@@ -50,7 +51,7 @@ function ArtistCell({ card, size, selected, onPress }: { card: CollectionCard; s
       <Text style={[styles.name, selected && { color: colors.text }]} numberOfLines={2}>
         {card.title}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -157,9 +158,9 @@ export default function OnboardingScreen() {
           <Text style={styles.title}>Kimləri dinləyirsən?</Text>
           <Text style={styles.hint}>Ən azı {MIN_PICKS} sənətçi seç</Text>
         </View>
-        <Pressable onPress={skip} hitSlop={12} accessibilityRole="button">
+        <Press scale="button" onPress={skip} hitSlop={12} >
           <Text style={styles.skip}>Keç</Text>
-        </Pressable>
+        </Press>
       </View>
       <View style={styles.search}>
         <Icon name="search-outline" size={18} color={colors.secondary} />
@@ -174,9 +175,9 @@ export default function OnboardingScreen() {
           returnKeyType="search"
         />
         {query ? (
-          <Pressable onPress={() => setQuery("")} hitSlop={10}>
+          <Press scale="button" onPress={() => setQuery("")} hitSlop={10}>
             <Icon name="close-circle" size={18} color={colors.secondary} />
-          </Pressable>
+          </Press>
         ) : null}
       </View>
       <FlatList
@@ -204,14 +205,17 @@ export default function OnboardingScreen() {
         }
       />
       <View style={[styles.bar, { paddingBottom: insets.bottom + space(3) }]}>
-        <Pressable
+        <Press scale="button"
           onPress={finish}
           disabled={!ready}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.cta, !ready && { opacity: 0.35 }, pressed && { opacity: 0.8 }]}
+          
+          baseColor={colors.accent}
+          hoverColor="#E6E6E6"
+          haptic="success"
+          style={styles.cta}
         >
           <Text style={styles.ctaText}>Hazırdır</Text>
-        </Pressable>
+        </Press>
       </View>
     </View>
   );

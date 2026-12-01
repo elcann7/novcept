@@ -1,16 +1,16 @@
 import { useMemo } from "react";
-import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet, View } from "react-native";
 import { Text } from "../../src/ui/Text";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import type { Track } from "../../src/services/types";
-import { EmptyState, Icon, IconButton, TrackRow, type IconName } from "../../src/ui/components";
+import { BackButton, EmptyState, Icon, IconButton, PlayFab, TrackRow, type IconName } from "../../src/ui/components";
 import { LikedCover } from "../../src/ui/PlaylistCover";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, radius, space, type, blackAlpha, fontSize, screenBg } from "../../src/ui/theme";
+import { colors, radius, space, type, screenBg } from "../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useLibrary } from "../../src/store/library";
@@ -68,7 +68,7 @@ export default function ListScreen() {
                 kind="Playlist"
                 title={meta.title}
                 meta={
-                  <Text style={{ color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500" }}>
+                  <Text style={[type.subhead, { fontWeight: "500" }]}>
                     {tracks.length} mahnı{kind === "downloads" && bytes ? ` · ${formatBytes(bytes)}` : ""}
                   </Text>
                 }
@@ -106,22 +106,18 @@ export default function ListScreen() {
                   color={usePlayer.getState().shuffle ? colors.accent : colors.text}
                   onPress={() => play(Math.floor(Math.random() * tracks.length), true)}
                 />
-                <Pressable onPress={() => play(0)} style={styles.play}>
-                  <Icon name="play" size={26} color={colors.onAccent} />
-                </Pressable>
+                <PlayFab onPress={() => play(0)} />
               </View>
             ) : null}
           </View>
           )
         }
         ListEmptyComponent={<EmptyState icon={meta.icon} title="Burada hələ heç nə yoxdur" body={meta.empty} />}
-        renderItem={({ item, index }) => <TrackRow track={item} index={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />}
+        renderItem={({ item, index }) => <TrackRow track={item} index={index} enter={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />}
         ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
       />
       {desktop ? null : (
-        <View style={[styles.back, { top: insets.top + space(1) }]}>
-          <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-        </View>
+        <BackButton top={insets.top + space(1)} />
       )}
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
@@ -136,8 +132,5 @@ const styles = StyleSheet.create({
   badge: { width: 180, height: 180, borderRadius: radius.md, alignItems: "center", justifyContent: "center" },
   title: { marginTop: space(5), textAlign: "center" },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space(4), paddingHorizontal: space(4), paddingBottom: space(2) },
-  play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
-  back: { position: "absolute", left: space(2) },
-  backButton: { backgroundColor: blackAlpha(0.35), borderRadius: 20, width: 38, height: 38 },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

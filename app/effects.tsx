@@ -1,17 +1,18 @@
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { ScrollView, StyleSheet, Switch, View } from "react-native";
 import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio, EQ_BANDS, ReverbPreset } from "../modules/echo-audio";
 import { EQ_PRESETS, NORMAL_EFFECTS, usePlayer } from "../src/store/player";
-import { Icon } from "../src/ui/components";
+import { Chip, Icon } from "../src/ui/components";
+import { Press, haptic } from "../src/ui/Press";
 import { SidePanel } from "../src/ui/desktop/Panels";
 import { useSheetDragLock } from "../src/ui/dragLock";
 import { EffectSlider } from "../src/ui/EffectSlider";
 import { EqCurve } from "../src/ui/EqCurve";
-import { colors, radius, space, type, whiteAlpha, fontSize } from "../src/ui/theme";
+import { colors, space, type, whiteAlpha } from "../src/ui/theme";
 
 const ROOMS: { label: string; preset: number }[] = [
   { label: "Otaq", preset: ReverbPreset.mediumRoom },
@@ -30,7 +31,10 @@ function Toggle({ value, onChange, disabled }: { value: boolean; onChange: (valu
     <Switch
       value={value}
       disabled={disabled}
-      onValueChange={onChange}
+      onValueChange={(next) => {
+        haptic("select");
+        onChange(next);
+      }}
       trackColor={{ true: colors.accent, false: whiteAlpha(0.14) }}
       thumbColor={value ? colors.bg : colors.secondary}
       {...({ activeThumbColor: colors.bg } as object)}
@@ -48,20 +52,12 @@ function Row({ title, hint, value, changed, onValuePress, right }: { title: stri
         {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       </View>
       {value !== undefined ? (
-        <Pressable onPress={onValuePress} disabled={!onValuePress} hitSlop={10}>
+        <Press scale="button" onPress={onValuePress} disabled={!onValuePress} hitSlop={10}>
           <Text style={[styles.value, changed && { color: colors.text }]}>{value}</Text>
-        </Pressable>
+        </Press>
       ) : null}
       {right}
     </View>
-  );
-}
-
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={[styles.chip, on && styles.chipOn]}>
-      <Text style={[styles.chipText, on && { color: colors.onAccent }]}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -90,9 +86,9 @@ function EffectsContent() {
     >
       <View style={styles.top}>
         <Text style={type.title}>Effektlər</Text>
-        <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Text style={styles.done}>Hazır</Text>
-        </Pressable>
+        <Press scale="button" haptic="select" onPress={() => router.back()} hitSlop={10}>
+          {({ hovered }) => <Text style={[styles.done, hovered && { textDecorationLine: "underline" }]}>Hazır</Text>}
+        </Press>
       </View>
 
       <Section first>
@@ -135,7 +131,7 @@ function EffectsContent() {
             <EffectSlider label="Yankı miqdarı" value={effects.reverb} min={0} max={100} step={1} onChange={(reverb) => set({ reverb: Math.max(1, reverb) })} />
             <View style={styles.chips}>
               {ROOMS.map((room) => (
-                <Chip key={room.preset} label={room.label} on={effects.reverbPreset === room.preset} onPress={() => set({ reverbPreset: room.preset })} />
+                <Chip key={room.preset} label={room.label} active={effects.reverbPreset === room.preset} onPress={() => set({ reverbPreset: room.preset })} />
               ))}
             </View>
           </>
@@ -151,17 +147,17 @@ function EffectsContent() {
         <View style={!(hasEq && effects.eqOn) && { opacity: 0.4 }} pointerEvents={hasEq && effects.eqOn ? "auto" : "none"}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets} style={styles.presetBleed}>
             {EQ_PRESETS.map((preset) => (
-              <Chip key={preset.id} label={preset.label} on={sameGains(effects.eq, preset.gains)} onPress={() => set({ eq: preset.gains })} />
+              <Chip key={preset.id} label={preset.label} active={sameGains(effects.eq, preset.gains)} onPress={() => set({ eq: preset.gains })} />
             ))}
           </ScrollView>
         </View>
         <EqCurve bands={EQ_BANDS} gains={effects.eq} disabled={!(hasEq && effects.eqOn)} onChange={(eq) => set({ eq })} />
       </Section>
 
-      <Pressable onPress={() => set(NORMAL_EFFECTS)} style={styles.reset}>
+      <Press scale="button" haptic="medium" onPress={() => set(NORMAL_EFFECTS)} hoverColor={whiteAlpha(0.06)} style={styles.reset}>
         <Icon name="refresh" size={16} color={colors.secondary} />
         <Text style={styles.resetText}>Hamısını sıfırla</Text>
-      </Pressable>
+      </Press>
     </ScrollView>
   );
 }
@@ -180,19 +176,16 @@ export default function EffectsScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(1), paddingTop: space(6), paddingBottom: space(1) },
-  done: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
+  done: { ...type.headline, fontWeight: "700" },
   section: { paddingVertical: space(3.5), paddingHorizontal: space(1), gap: space(2) },
   divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
   row: { flexDirection: "row", alignItems: "center", gap: space(3) },
-  title: { color: colors.text, fontSize: fontSize.md, fontWeight: "600" },
-  hint: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2, lineHeight: 18 },
-  value: { color: colors.secondary, fontSize: fontSize.md, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  title: { ...type.body, fontSize: 16, fontWeight: "600" },
+  hint: { ...type.subhead, fontSize: 13, marginTop: 2, lineHeight: 18 },
+  value: { ...type.body, fontSize: 16, color: colors.secondary, fontWeight: "600", fontVariant: ["tabular-nums"] },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space(2), paddingTop: space(1) },
   presets: { gap: space(2), paddingHorizontal: space(1) },
   presetBleed: { marginHorizontal: -space(5), paddingHorizontal: space(4), flexGrow: 0 },
-  chip: { height: 34, paddingHorizontal: space(3.5), borderRadius: radius.pill, backgroundColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
-  chipOn: { backgroundColor: colors.text },
-  chipText: { color: colors.text, fontSize: fontSize.small, fontWeight: "600" },
-  reset: { flexDirection: "row", alignSelf: "center", alignItems: "center", gap: space(1.5), padding: space(2) },
-  resetText: { color: colors.secondary, fontSize: fontSize.body, fontWeight: "600" },
+  reset: { flexDirection: "row", alignSelf: "center", alignItems: "center", gap: space(1.5), paddingHorizontal: space(4), height: 44, borderRadius: 22 },
+  resetText: { ...type.bodyStrong, color: colors.secondary },
 });

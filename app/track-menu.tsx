@@ -1,8 +1,9 @@
-import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { ScrollView, Share, StyleSheet, View } from "react-native";
 import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../src/ui/components";
+import { Press } from "../src/ui/Press";
 import { SquareArtwork } from "../src/ui/SquareArtwork";
 import { useTrackMenu } from "../src/ui/TrackMenu";
 import { CenterCard } from "../src/ui/desktop/Panels";
@@ -11,12 +12,12 @@ import { artistLine } from "../src/services/types";
 import { useLibrary } from "../src/store/library";
 import { usePlayer } from "../src/store/player";
 
-function Action({ icon, label, onPress, tint }: { icon: IconName; label: string; onPress: () => void; tint?: string }) {
+function Action({ icon, label, onPress, tint, haptic }: { icon: IconName; label: string; onPress: () => void; tint?: string; haptic?: "select" | "success" }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.action, pressed && { backgroundColor: whiteAlpha(0.06) }]}>
+    <Press scale={1} haptic={haptic ?? "select"} onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.action}>
       <Icon name={icon} size={21} color={tint ?? colors.text} />
       <Text style={[type.body, styles.label, tint ? { color: tint } : null]}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -66,6 +67,7 @@ function TrackMenuContent() {
         icon={liked ? "heart" : "heart-outline"}
         label={liked ? "Bəyənilənlərdən çıxar" : "Bəyən"}
         tint={liked ? colors.accent : undefined}
+        haptic={liked ? "select" : "success"}
         onPress={() => useLibrary.getState().toggleLike(track)}
       />
       <Action
@@ -73,7 +75,7 @@ function TrackMenuContent() {
         label={disliked ? "Bəyənmədim-i geri al" : "Bəyənmədim"}
         onPress={run(() => (disliked ? useLibrary.getState().undislike(track) : usePlayer.getState().dislike(track)))}
       />
-      <Action icon="add-circle-outline" label="Playlistə əlavə et" onPress={() => router.push("/add-to-playlist")} />
+      <Action icon="add-circle-outline" label="Playlistə əlavə et" haptic="success" onPress={() => router.push("/add-to-playlist")} />
       <Action
         icon={saved ? "trash-outline" : "arrow-down-circle-outline"}
         label={busy ? "Yüklənir…" : saved ? "Yükləməni sil" : "Yüklə"}
@@ -81,7 +83,7 @@ function TrackMenuContent() {
           saved ? useLibrary.getState().removeDownload(track.id) : void useLibrary.getState().download(track),
         )}
       />
-      <Action icon="play-forward" label="Növbəti çal" onPress={run(() => usePlayer.getState().playNext(track))} />
+      <Action icon="play-skip-forward" label="Növbəti çal" onPress={run(() => usePlayer.getState().playNext(track))} />
       <Action icon="list" label="Növbəyə əlavə et" onPress={run(() => usePlayer.getState().addToQueue(track))} />
       <Action icon="radio" label="Radioya keç" onPress={run(() => void usePlayer.getState().playTrack(track))} />
       <Action

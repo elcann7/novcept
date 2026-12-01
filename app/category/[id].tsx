@@ -1,15 +1,16 @@
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, StyleSheet, View } from "react-native";
 import { Text } from "../../src/ui/Text";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { search, searchSongs } from "../../src/services/youtube";
 import { categoryById } from "../../src/ui/categories";
 import { useAsync } from "../../src/ui/useAsync";
-import { CollectionTile, EmptyState, Icon, IconButton, SectionHeader, TrackRow } from "../../src/ui/components";
+import { BackButton, CollectionTile, EmptyState, PlayFab, SectionHeader, TrackRow } from "../../src/ui/components";
+import { RowsSkeleton } from "../../src/ui/Skeleton";
 import { BOTTOM_SPACE, openCollection } from "../../src/ui/Shelves";
 import { MiniPlayer } from "../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../src/ui/TrackMenu";
-import { colors, space, type, blackAlpha, fontSize, screenBg } from "../../src/ui/theme";
+import { colors, space, type, screenBg } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 
 // a genre / mood from the search tab: its songs and playlists
@@ -43,9 +44,7 @@ export default function CategoryScreen() {
             <View style={[styles.hero, { paddingTop: insets.top + space(16) }]}>
               <Text style={styles.title}>{category.title}</Text>
               {songs.length ? (
-                <Pressable onPress={() => play(0)} style={styles.play}>
-                  <Icon name="play" size={26} color={colors.onAccent} />
-                </Pressable>
+                <PlayFab onPress={() => play(0)} />
               ) : null}
             </View>
             {data.data?.playlists.length ? (
@@ -62,15 +61,13 @@ export default function CategoryScreen() {
               </>
             ) : null}
             {songs.length ? <SectionHeader title="Mahnılar" /> : null}
-            {data.loading ? <ActivityIndicator color={colors.secondary} style={{ marginTop: space(10) }} /> : null}
+            {data.loading ? <View style={{ marginTop: space(6) }}><RowsSkeleton count={8} /></View> : null}
           </View>
         }
-        renderItem={({ item, index }) => <TrackRow track={item} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />}
+        renderItem={({ item, index }) => <TrackRow track={item} enter={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />}
         ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
       />
-      <View style={[styles.back, { top: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-      </View>
+      <BackButton top={insets.top + space(1)} />
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
       </View>
@@ -81,9 +78,6 @@ export default function CategoryScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: screenBg },
   hero: { backgroundColor: colors.surface, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", paddingHorizontal: space(4), paddingBottom: space(4) },
-  title: { ...type.largeTitle, fontSize: fontSize.hero, flex: 1 },
-  play: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
-  back: { position: "absolute", left: space(2) },
-  backButton: { backgroundColor: blackAlpha(0.35), borderRadius: 20, width: 38, height: 38 },
+  title: { ...type.display, flex: 1 },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

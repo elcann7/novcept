@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from "react-native";
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { Press } from "../../src/ui/Press";
 import { Text, TextInput } from "../../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -40,9 +41,9 @@ export default function SignInScreen() {
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.top, { paddingTop: insets.top + space(3) }]}>
         <Text style={[styles.title, { flex: 1 }]}>Hesaba daxil ol</Text>
-        <Pressable onPress={close} hitSlop={12} accessibilityRole="button">
+        <Press scale="button" onPress={close} hitSlop={12} >
           <Text style={styles.close}>Bağla</Text>
-        </Pressable>
+        </Press>
       </View>
 
       <View style={styles.form}>
@@ -76,14 +77,17 @@ export default function SignInScreen() {
       </View>
 
       <View style={[styles.bar, { paddingBottom: insets.bottom + space(3) }]}>
-        <Pressable
+        <Press scale="button"
           onPress={submit}
           disabled={!ready}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.cta, !ready && { opacity: 0.35 }, pressed && { opacity: 0.8 }]}
+          
+          baseColor={colors.accent}
+          hoverColor="#E6E6E6"
+          haptic="success"
+          style={styles.cta}
         >
           <Text style={styles.ctaText}>{busy ? "Göndərilir" : "Kod göndər"}</Text>
-        </Pressable>
+        </Press>
       </View>
     </KeyboardAvoidingView>
   );

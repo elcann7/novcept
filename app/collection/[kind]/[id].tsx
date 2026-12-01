@@ -1,8 +1,6 @@
 import { useMemo } from "react";
 import {
-  ActivityIndicator,
   FlatList,
-  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -10,16 +8,17 @@ import {
 import { Text } from "../../../src/ui/Text";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { album, artist, playlist } from "../../../src/services/youtube";
 import type { Collection, CollectionKind } from "../../../src/services/types";
 import { useAsync } from "../../../src/ui/useAsync";
-import { Artwork, EmptyState, Icon, IconButton, TrackRow } from "../../../src/ui/components";
+import { Artwork, BackButton, EmptyState, Icon, IconButton, PillButton, RoundButton, TrackRow, heroTitleStyle } from "../../../src/ui/components";
+import { RowsSkeleton, Skeleton } from "../../../src/ui/Skeleton";
 import { BOTTOM_SPACE, ShelfRow } from "../../../src/ui/Shelves";
 import { MiniPlayer } from "../../../src/ui/MiniPlayer";
 import { openTrackMenu } from "../../../src/ui/TrackMenu";
-import { colors, radius, space, type, blackAlpha, fontSize, bgAlpha, screenBg } from "../../../src/ui/theme";
+import { colors, space, type, bgAlpha, screenBg } from "../../../src/ui/theme";
 import { useDesktop, usePageArtwork } from "../../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../../src/ui/desktop/Cards";
 import { usePlayer } from "../../../src/store/player";
@@ -35,11 +34,7 @@ function DownloadAllButton({ data }: { data: Collection }) {
   const busy = data.tracks.some((track) => downloading[track.id]);
   const all = total > 0 && done === total;
   return (
-    <Pressable
-      disabled={all || busy}
-      onPress={() => void useLibrary.getState().downloadAll(data.tracks)}
-      style={styles.round}
-    >
+    <RoundButton label="Yüklə" disabled={all || busy} onPress={() => void useLibrary.getState().downloadAll(data.tracks)}>
       {busy ? (
         <Text style={styles.progress}>
           {done}/{total}
@@ -47,7 +42,7 @@ function DownloadAllButton({ data }: { data: Collection }) {
       ) : (
         <Icon name={all ? "arrow-down-circle" : "arrow-down-circle-outline"} size={24} color={all ? colors.secondary : colors.text} />
       )}
-    </Pressable>
+    </RoundButton>
   );
 }
 
@@ -99,21 +94,15 @@ export default function CollectionScreen() {
             <Image source={{ uri: data.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
             <LinearGradient colors={["transparent", bgAlpha(0.4), colors.bg]} style={StyleSheet.absoluteFill} />
             <View style={styles.artistName}>
-              <Text style={styles.artistTitle} numberOfLines={2}>
+              <Text style={type.display} numberOfLines={2}>
                 {data.title}
               </Text>
               {data.subtitle ? <Text style={type.subhead}>{data.subtitle}</Text> : null}
             </View>
           </View>
           <View style={styles.buttons}>
-            <Pressable onPress={() => play(0)} style={[styles.pill, { backgroundColor: colors.accent }]}>
-              <Icon name="play" size={18} color={colors.onAccent} />
-              <Text style={[styles.pillText, { color: colors.onAccent }]}>Çal</Text>
-            </Pressable>
-            <Pressable onPress={() => play(0, true)} style={styles.pill}>
-              <Icon name="shuffle" size={18} />
-              <Text style={styles.pillText}>Qarışdır</Text>
-            </Pressable>
+            <PillButton primary icon="play" label="Çal" onPress={() => play(0)} />
+            <PillButton icon="shuffle" label="Qarışdır" onPress={() => play(0, true)} />
           </View>
           {data.tracks.length ? <Text style={[type.title, styles.sub]}>Populyar</Text> : null}
         </View>
@@ -123,7 +112,7 @@ export default function CollectionScreen() {
         <Image source={{ uri: data.artwork }} style={styles.heroBlur} blurRadius={60} contentFit="cover" />
         <LinearGradient colors={[bgAlpha(0.2), colors.bg]} style={StyleSheet.absoluteFill} />
         <Artwork uri={data.artwork} size={Math.min(240, width * 0.62)} style={styles.heroArt} />
-        <Text style={[type.title, styles.heroTitle]} numberOfLines={2}>
+        <Text style={[heroTitleStyle(data.title), styles.heroTitle]} numberOfLines={2}>
           {data.title}
         </Text>
         {data.subtitle ? (
@@ -133,14 +122,8 @@ export default function CollectionScreen() {
         ) : null}
         <View style={styles.buttons}>
           <DownloadAllButton data={data} />
-          <Pressable onPress={() => play(0)} style={[styles.pill, styles.pillWide, { backgroundColor: colors.accent }]}>
-            <Icon name="play" size={18} color={colors.onAccent} />
-            <Text style={[styles.pillText, { color: colors.onAccent }]}>Çal</Text>
-          </Pressable>
-          <Pressable onPress={() => play(0, true)} style={[styles.pill, styles.pillWide]}>
-            <Icon name="shuffle" size={18} />
-            <Text style={styles.pillText}>Qarışdır</Text>
-          </Pressable>
+          <PillButton primary icon="play" label="Çal" onPress={() => play(0)} style={styles.pillWide} />
+          <PillButton icon="shuffle" label="Qarışdır" onPress={() => play(0, true)} style={styles.pillWide} />
         </View>
       </View>
     );
@@ -149,7 +132,13 @@ export default function CollectionScreen() {
   return (
     <View style={styles.root}>
       {state.loading ? (
-        <ActivityIndicator style={{ marginTop: insets.top + space(30) }} color={colors.secondary} />
+        <View style={{ paddingTop: insets.top + space(14), alignItems: "center" }}>
+          <Skeleton width={Math.min(240, width * 0.62)} height={Math.min(240, width * 0.62)} radiusValue={8} />
+          <Skeleton width={180} height={28} style={{ marginTop: space(5), marginBottom: space(6) }} />
+          <View style={{ alignSelf: "stretch" }}>
+            <RowsSkeleton count={6} />
+          </View>
+        </View>
       ) : !data ? (
         <EmptyState icon="alert-circle-outline" title="Açılmadı" body={state.error ?? undefined} />
       ) : (
@@ -161,6 +150,7 @@ export default function CollectionScreen() {
             <TrackRow
               track={item}
               index={index}
+              enter={index}
               showArtwork={kind !== "album"}
               onPress={() => play(index)}
               onMore={() => openTrackMenu(item)}
@@ -175,9 +165,7 @@ export default function CollectionScreen() {
       )}
 
       {desktop ? null : (
-        <View style={[styles.back, { top: insets.top + space(1) }]}>
-          <IconButton name="chevron-back" size={24} onPress={() => router.back()} style={styles.backButton} label="Back" />
-        </View>
+        <BackButton top={insets.top + space(1)} />
       )}
       <View style={[styles.mini, { paddingBottom: insets.bottom }]}>
         <MiniPlayer />
@@ -198,32 +186,10 @@ const styles = StyleSheet.create({
   },
   heroTitle: { textAlign: "center", marginTop: space(4), marginBottom: space(1) },
   buttons: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space(3), marginTop: space(4), paddingHorizontal: space(4) },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: space(1.5),
-    height: 42,
-    paddingHorizontal: space(5),
-    borderRadius: radius.pill,
-    backgroundColor: colors.elevated,
-  },
   pillWide: { flex: 1, maxWidth: 150 },
-  pillText: { color: colors.text, fontSize: fontSize.body, fontWeight: "700" },
-  deskMeta: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500" },
-  round: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.elevated,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  progress: { color: colors.secondary, fontSize: fontSize.micro, fontWeight: "700" },
+  deskMeta: { ...type.subhead, fontWeight: "500" },
+  progress: { ...type.micro, color: colors.secondary, letterSpacing: 0 },
   artistName: { position: "absolute", left: space(4), right: space(4), bottom: space(2) },
-  artistTitle: { color: colors.text, fontSize: fontSize.hero, fontWeight: "700", letterSpacing: -1 },
   sub: { paddingHorizontal: space(4), marginTop: space(6), marginBottom: space(1) },
-  back: { position: "absolute", left: space(2) },
-  backButton: { backgroundColor: blackAlpha(0.35), borderRadius: 20, width: 38, height: 38 },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

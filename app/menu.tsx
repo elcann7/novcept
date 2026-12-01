@@ -4,17 +4,18 @@ import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../src/ui/components";
+import { Press } from "../src/ui/Press";
 import { Avatar } from "../src/ui/Avatar";
-import { colors, radius, space, type, whiteAlpha, blackAlpha, fontSize } from "../src/ui/theme";
+import { colors, radius, space, type, whiteAlpha, blackAlpha } from "../src/ui/theme";
 import { useSettings } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
 
 function Item({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.item, pressed && { opacity: 0.6 }]}>
+    <Press scale="row" haptic="select" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.item}>
       <Icon name={icon} size={24} />
       <Text style={styles.itemText}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -43,9 +44,13 @@ export default function MenuScreen() {
       <Animated.View
         style={[styles.panel, { width: panel, paddingTop: insets.top + space(4), transform: [{ translateX: slide }] }]}
       >
-        <Pressable
+        <Press
+          scale="row"
+          haptic="select"
           onPress={() => close(() => router.push("/profile"))}
-          style={({ pressed }) => [styles.profile, pressed && { opacity: 0.7 }]}
+          baseColor={whiteAlpha(0.06)}
+          hoverColor={whiteAlpha(0.1)}
+          style={styles.profile}
         >
           <Avatar size={56} />
           <View style={{ flex: 1 }}>
@@ -55,7 +60,7 @@ export default function MenuScreen() {
             <Text style={styles.edit}>Profilə bax</Text>
           </View>
           <Icon name="chevron-forward" size={18} color={colors.tertiary} />
-        </Pressable>
+        </Press>
 
         <Item
           icon="time-outline"
@@ -81,7 +86,7 @@ const styles = StyleSheet.create({
     backgroundColor: whiteAlpha(0.06),
     marginBottom: space(5),
   },
-  edit: { color: colors.secondary, fontSize: fontSize.subhead, marginTop: 2 },
-  item: { flexDirection: "row", alignItems: "center", gap: space(4), paddingVertical: space(4) },
-  itemText: { color: colors.text, fontSize: fontSize.headline, fontWeight: "600" },
+  edit: { ...type.subhead, marginTop: 2 },
+  item: { flexDirection: "row", alignItems: "center", gap: space(4), paddingHorizontal: space(3), height: 56, borderRadius: radius.md },
+  itemText: { ...type.headline },
 });

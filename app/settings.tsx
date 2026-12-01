@@ -1,6 +1,6 @@
 import { Logo } from "../src/ui/Logo";
 import { useMemo, type ComponentType, type ReactNode } from "react";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { Alert, Platform, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import Constants from "expo-constants";
@@ -9,7 +9,8 @@ import { Directory, Paths } from "expo-file-system";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio } from "../modules/echo-audio";
 import { Icon, IconButton } from "../src/ui/components";
-import { colors, radius, space, type, fontSize, screenBg } from "../src/ui/theme";
+import { Press, haptic } from "../src/ui/Press";
+import { colors, radius, space, type, screenBg, whiteAlpha } from "../src/ui/theme";
 import { useSettings, type LyricsSize } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
 import { useMixes } from "../src/store/mixes";
@@ -41,7 +42,14 @@ function Row({
   last?: boolean;
 }) {
   return (
-    <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.elevated }]}>
+    <Press
+      scale={1}
+      haptic="select"
+      onPress={onPress}
+      baseColor={colors.surface}
+      hoverColor={onPress ? whiteAlpha(0.06) : colors.surface}
+      style={styles.row}
+    >
       <View style={[styles.rowBody, !last && styles.divider]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.rowTitle}>{title}</Text>
@@ -49,7 +57,7 @@ function Row({
         </View>
         {right ?? (onPress ? <Icon name="chevron-forward" size={18} color={colors.tertiary} /> : null)}
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -57,7 +65,10 @@ function Toggle({ value, onChange }: { value: boolean; onChange: (value: boolean
   return (
     <Switch
       value={value}
-      onValueChange={onChange}
+      onValueChange={(next) => {
+        haptic("select");
+        onChange(next);
+      }}
       trackColor={{ true: colors.accent, false: colors.elevated }}
       thumbColor={value ? colors.bg : colors.secondary}
       {...({ activeThumbColor: colors.bg } as object)}
@@ -112,10 +123,9 @@ export default function SettingsScreen() {
   return (
     <View style={styles.root}>
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label="Back" />
-        <Text style={styles.heading}>Ayarlar</Text>
-        <View style={{ width: 38 }} />
+        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label="Geri" haptic="select" />
       </View>
+      <Text style={styles.heading}>Ayarlar</Text>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space(10) }}>
         {account.enabled && account.ready ? (
           <Group title="Hesab">
@@ -124,9 +134,9 @@ export default function SettingsScreen() {
                 title={account.email ?? ""}
                 last
                 right={
-                  <Pressable onPress={confirmSignOut} hitSlop={10}>
+                  <Press scale="button" onPress={confirmSignOut} hitSlop={10}>
                     <Text style={styles.signOut}>Çıxış</Text>
-                  </Pressable>
+                  </Press>
                 }
               />
             ) : (
@@ -203,7 +213,9 @@ export default function SettingsScreen() {
             detail={`${Object.keys(downloads).length} mahnı · ${formatBytes(downloadBytes)}`}
             right={
               Object.keys(downloads).length ? (
-                <Pressable
+                <Press
+                  scale="button"
+                  hitSlop={10}
                   onPress={() =>
                     confirm("Yükləmələri sil", "Telefondakı bütün yüklənmiş mahnılar silinəcək.", () =>
                       Object.keys(downloads).forEach((id) => useLibrary.getState().removeDownload(id)),
@@ -211,7 +223,7 @@ export default function SettingsScreen() {
                   }
                 >
                   <Text style={styles.danger}>Sil</Text>
-                </Pressable>
+                </Press>
               ) : undefined
             }
           />
@@ -225,7 +237,9 @@ export default function SettingsScreen() {
             detail={`${dislikedCount} mahnı`}
             right={
               dislikedCount ? (
-                <Pressable
+                <Press
+                  scale="button"
+                  hitSlop={10}
                   onPress={() =>
                     confirm("Bəyənmədiklərini sıfırla", "Bu mahnılar yenidən təkliflərdə çıxa bilər.", () => {
                       writeJson("library.disliked", {});
@@ -236,7 +250,7 @@ export default function SettingsScreen() {
                   }
                 >
                   <Text style={styles.danger}>Sıfırla</Text>
-                </Pressable>
+                </Press>
               ) : undefined
             }
           />
@@ -281,19 +295,19 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: screenBg },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(2), paddingBottom: space(2) },
-  heading: { color: colors.text, fontSize: fontSize.headline, fontWeight: "600" },
+  top: { flexDirection: "row", alignItems: "center", paddingHorizontal: space(2) },
+  heading: { ...type.largeTitle, paddingHorizontal: space(4), marginTop: space(1), marginBottom: space(2) },
   group: { marginTop: space(6), paddingHorizontal: space(4) },
-  groupTitle: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "400", textTransform: "uppercase", letterSpacing: 0.2, marginBottom: space(1.5), marginLeft: space(4) },
+  groupTitle: { ...type.micro, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: space(2), marginLeft: space(4) },
   card: { backgroundColor: colors.surface, borderRadius: radius.md + 2, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", paddingLeft: space(4) },
   rowBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), minHeight: 48, paddingVertical: space(3), paddingRight: space(4) },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  rowTitle: { color: colors.text, fontSize: fontSize.md, letterSpacing: -0.2 },
-  detail: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2 },
-  value: { color: colors.secondary, fontSize: fontSize.body },
-  danger: { color: colors.danger, fontSize: fontSize.body, fontWeight: "600" },
-  signOut: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
+  rowTitle: { ...type.body, fontSize: 16 },
+  detail: { ...type.subhead, fontSize: 13, marginTop: 2 },
+  value: { ...type.body, color: colors.secondary },
+  danger: { ...type.bodyStrong, color: colors.danger },
+  signOut: { ...type.bodyStrong },
   fadeRow: { marginLeft: space(4), paddingRight: space(4), paddingBottom: space(3.5), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   segmented: { height: 32 },
 });
