@@ -9,6 +9,7 @@ import {
   type ScrollViewInstance,
 } from "react-native";
 import { Text } from "../Text";
+import { useT } from "../../i18n";
 import { lyricsFor, activeLine, type Lyrics } from "../../services/lyrics";
 import type { Track } from "../../services/types";
 import { usePlayer } from "../../store/player";
@@ -74,6 +75,7 @@ function OffsetBar({
   value: number;
   onChange: (ms: number) => void;
 }) {
+  const t = useT();
   const step = (delta: number, label: string) => (
     <Pressable
       onPress={() => onChange(value + delta)}
@@ -93,8 +95,8 @@ function OffsetBar({
       >
         <Text style={[styles.offsetText, value !== 0 && { color: colors.bg }]}>
           {value === 0
-            ? "Sinxron"
-            : `${value > 0 ? "+" : ""}${(value / 1000).toFixed(1)} san`}
+            ? t("lyrics.synced")
+            : t("common.sec", { n: `${value > 0 ? "+" : ""}${(value / 1000).toFixed(1)}` })}
         </Text>
       </Pressable>
       {step(100, "+0.1")}
@@ -106,6 +108,7 @@ function OffsetBar({
 // apple music style: big bold lines, the sung one bright (word by word), the rest
 // dimmed; it follows the song and a tap on a line jumps there
 export function LyricsView({ track }: { track: Track }) {
+  const t = useT();
   const { lyrics, loading } = useLyrics(track);
   const position = usePlayer((state) => state.position);
   const [offset, setOffset] = useOffset(track.id);
@@ -143,8 +146,8 @@ export function LyricsView({ track }: { track: Track }) {
       <View style={styles.center}>
         <Text style={styles.missing}>
           {lyrics?.instrumental
-            ? "Instrumental ♪"
-            : "Bu mahnı üçün söz tapılmadı"}
+            ? `${t("common.instrumental")} ♪`
+            : t("lyrics.none")}
         </Text>
       </View>
     );
@@ -203,7 +206,7 @@ export function LyricsView({ track }: { track: Track }) {
           </Text>
         )}
         <Text style={styles.source}>
-          Sözlər: LRCLIB · vaxt düz deyilsə yuxarıdan sürüşdür
+          {t("lyrics.credit")}
         </Text>
       </ScrollView>
     </View>

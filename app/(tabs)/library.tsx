@@ -15,6 +15,8 @@ import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
 import { usePlaylists } from "../../src/store/playlists";
 import { readJson, writeJson } from "../../src/store/storage";
+import { mixSubtitle, mixTitle } from "../../src/services/mixes";
+import { useT } from "../../src/i18n";
 
 type Filter = "all" | "playlists" | "mixes";
 
@@ -40,6 +42,7 @@ function DownloadsCover({ size }: { size: number }) {
 // spotify's "your library": liked songs and downloads pinned on top, then your
 // playlists and mixes, as a list or a grid
 export default function LibraryScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>("all");
@@ -53,16 +56,16 @@ export default function LibraryScreen() {
     const pinned: Entry[] = [
       {
         key: "liked",
-        title: "Bəyənilən mahnılar",
-        subtitle: `Playlist · ${liked} mahnı`,
+        title: t("lib.likedSongs"),
+        subtitle: `${t("common.playlist")} · ${t("common.songs", { count: liked })}`,
         cover: (size) => <LikedCover size={size} />,
         open: () => router.push("/list/liked"),
         pinned: true,
       },
       {
         key: "downloads",
-        title: "Yükləmələr",
-        subtitle: `Telefonda · ${downloads} mahnı`,
+        title: t("lib.downloads"),
+        subtitle: `${t("lib.onDevice")} · ${t("common.songs", { count: downloads })}`,
         cover: (size) => <DownloadsCover size={size} />,
         open: () => router.push("/list/downloads"),
         pinned: true,
@@ -73,21 +76,21 @@ export default function LibraryScreen() {
       .map((playlist) => ({
         key: playlist.id,
         title: playlist.name,
-        subtitle: `Playlist · ${playlist.tracks.length} mahnı`,
+        subtitle: `${t("common.playlist")} · ${t("common.songs", { count: playlist.tracks.length })}`,
         cover: (size) => <PlaylistCover playlist={playlist} size={size} />,
         open: () => router.push(`/playlist/${playlist.id}`),
       }));
     const made: Entry[] = mixes.map((mix) => ({
       key: mix.id,
-      title: mix.title,
-      subtitle: `Miks · ${mix.subtitle}`,
+      title: mixTitle(mix, t),
+      subtitle: `${t("common.mix")} · ${mixSubtitle(mix, t)}`,
       cover: (size) => <MixCover mix={mix} size={size} />,
       open: () => router.push(`/mix/${mix.id}`),
     }));
     if (filter === "playlists") return [...pinned.slice(0, 1), ...own];
     if (filter === "mixes") return made;
     return [...pinned, ...own, ...made];
-  }, [filter, liked, downloads, playlists, mixes]);
+  }, [filter, liked, downloads, playlists, mixes, t]);
 
   // pc: as many ~200px tiles as fit beside the icon rail
   const desktop = useDesktop();
@@ -100,15 +103,15 @@ export default function LibraryScreen() {
     <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
       <View style={styles.header}>
         <ProfileButton size={36} />
-        <Text style={[type.largeTitle, { flex: 1 }]}>Kitabxana</Text>
-        <IconButton name="add" size={26} onPress={() => router.push("/create")} label="Yarat" haptic="select" />
+        <Text style={[type.largeTitle, { flex: 1 }]}>{t("tab.library")}</Text>
+        <IconButton name="add" size={26} onPress={() => router.push("/create")} label={t("tab.create")} haptic="select" />
       </View>
       <View style={styles.filters}>
         {(
           [
-            ["all", "Hamısı"],
-            ["playlists", "Playlistlər"],
-            ["mixes", "Mikslər"],
+            ["all", t("common.all")],
+            ["playlists", t("common.playlists")],
+            ["mixes", t("common.mixes")],
           ] as const
         ).map(([id, label]) => (
           <Chip key={id} label={label} active={filter === id} onPress={() => setFilter(id)} />
@@ -116,7 +119,7 @@ export default function LibraryScreen() {
       </View>
       <View style={styles.sortRow}>
         <Icon name="swap-vertical" size={16} color={colors.secondary} />
-        <Text style={styles.sortText}>Son dəyişənlər</Text>
+        <Text style={styles.sortText}>{t("lib.recents")}</Text>
         <View style={{ flex: 1 }} />
         <IconButton
           name={grid ? "list-outline" : "grid-outline"}
@@ -125,7 +128,7 @@ export default function LibraryScreen() {
             writeJson(VIEW_KEY, !grid);
             setGrid(!grid);
           }}
-          label="Görünüş"
+          label={t("lib.view")}
           haptic="select"
         />
       </View>

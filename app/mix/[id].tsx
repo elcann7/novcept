@@ -14,8 +14,11 @@ import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../..
 import { useMixes } from "../../src/store/mixes";
 import { usePlayer } from "../../src/store/player";
 import { useLibrary } from "../../src/store/library";
+import { mixSubtitle, mixTitle } from "../../src/services/mixes";
+import { useT } from "../../src/i18n";
 
 export default function MixScreen() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const mix = useMixes((state) => state.mixes.find((item) => item.id === id));
   const insets = useSafeAreaInsets();
@@ -26,7 +29,7 @@ export default function MixScreen() {
   if (!mix)
     return (
       <View style={styles.root}>
-        <EmptyState icon="disc-outline" title="Miks tapılmadı" />
+        <EmptyState icon="disc-outline" title={t("mix.notFound")} />
       </View>
     );
 
@@ -48,35 +51,35 @@ export default function MixScreen() {
             <View>
               <DeskPageHeader
                 cover={<MixCover mix={mix} size={220} />}
-                kind="Miks"
-                title={mix.title}
+                kind={t("common.mix")}
+                title={mixTitle(mix, t)}
                 meta={
                   <Text style={styles.deskMeta} numberOfLines={2}>
-                    {mix.subtitle} · {mix.tracks.length} mahnı
+                    {mixSubtitle(mix, t)} · {t("common.songs", { count: mix.tracks.length })}
                   </Text>
                 }
               />
               <DeskActions>
                 <PlayCircle onPress={() => play(0)} />
-                <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, mix.tracks.length)), true)} label="Qarışdır" />
-                <IconButton name="arrow-down-circle-outline" size={28} color={colors.secondary} onPress={() => void useLibrary.getState().downloadAll(mix.tracks)} label="Yüklə" />
+                <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, mix.tracks.length)), true)} label={t("common.shuffle")} />
+                <IconButton name="arrow-down-circle-outline" size={28} color={colors.secondary} onPress={() => void useLibrary.getState().downloadAll(mix.tracks)} label={t("common.download")} />
               </DeskActions>
               <TrackTableHeader />
             </View>
           ) : (
           <View style={[styles.hero, { paddingTop: insets.top + space(12) }]}>
             <MixCover mix={mix} size={Math.min(250, width * 0.64)} />
-            <Text style={[heroTitleStyle(mix.title), styles.title]} numberOfLines={2}>{mix.title}</Text>
+            <Text style={[heroTitleStyle(mixTitle(mix, t)), styles.title]} numberOfLines={2}>{mixTitle(mix, t)}</Text>
             <Text style={[type.subhead, styles.subtitle]} numberOfLines={2}>
-              {mix.subtitle}
+              {mixSubtitle(mix, t)}
             </Text>
-            <Text style={styles.meta}>Dinlədiklərinə görə · {mix.tracks.length} mahnı</Text>
+            <Text style={styles.meta}>{t("mix.basedOn")} · {t("common.songs", { count: mix.tracks.length })}</Text>
             <View style={styles.buttons}>
-              <RoundButton label="Yüklə" onPress={() => void useLibrary.getState().downloadAll(mix.tracks)}>
+              <RoundButton label={t("common.download")} onPress={() => void useLibrary.getState().downloadAll(mix.tracks)}>
                 <Icon name="arrow-down-circle-outline" size={24} />
               </RoundButton>
-              <PillButton primary icon="play" label="Çal" onPress={() => play(0)} style={styles.pillWide} />
-              <PillButton icon="shuffle" label="Qarışdır" onPress={() => play(Math.floor(Math.random() * mix.tracks.length), true)} style={styles.pillWide} />
+              <PillButton primary icon="play" label={t("common.play")} onPress={() => play(0)} style={styles.pillWide} />
+              <PillButton icon="shuffle" label={t("common.shuffle")} onPress={() => play(Math.floor(Math.random() * mix.tracks.length), true)} style={styles.pillWide} />
             </View>
           </View>
           )
@@ -100,11 +103,11 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: screenBg },
   ambient: { position: "absolute", left: 0, right: 0, top: 0, height: 560 },
   hero: { alignItems: "center", paddingHorizontal: space(6), paddingBottom: space(4) },
-  title: { marginTop: space(5), textAlign: "center" },
-  subtitle: { textAlign: "center", marginTop: space(2) },
+  title: { marginTop: space(5), alignSelf: "stretch", textAlign: "left" },
+  subtitle: { alignSelf: "stretch", textAlign: "left", marginTop: space(2) },
   deskMeta: { ...type.subhead, fontWeight: "500" },
-  meta: { ...type.caption, marginTop: space(2) },
-  buttons: { flexDirection: "row", alignItems: "center", gap: space(3), marginTop: space(5) },
+  meta: { ...type.caption, marginTop: space(2), alignSelf: "stretch" },
+  buttons: { flexDirection: "row", alignItems: "center", gap: space(3), alignSelf: "stretch", marginTop: space(5) },
   pillWide: { flex: 1, maxWidth: 140, paddingHorizontal: space(3) },
   mini: { position: "absolute", left: 0, right: 0, bottom: 0 },
 });

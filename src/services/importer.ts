@@ -3,6 +3,7 @@
 // to the same song on youtube music. youtube links are read directly.
 import type { Track } from "./types";
 import { playlist, searchSongs } from "./youtube";
+import { tr } from "../i18n";
 
 export interface ForeignTrack {
   title: string;
@@ -30,21 +31,21 @@ const BROWSER_UA =
 
 async function page(url: string): Promise<string> {
   const res = await fetch(url, { headers: { "user-agent": BROWSER_UA, "accept-language": "en" } });
-  if (!res.ok) throw new Error(`the page answered ${res.status}`);
+  if (!res.ok) throw new Error(tr("import.err.http", { status: res.status }));
   return res.text();
 }
 
 async function fromSpotify(url: URL): Promise<ImportSource> {
   const match = url.pathname.match(/\/(playlist|album|track)\/([A-Za-z0-9]+)/);
-  if (!match) throw new Error("this spotify link has no playlist in it");
+  if (!match) throw new Error(tr("import.err.noPlaylist"));
   const html = await page(`https://open.spotify.com/embed/${match[1]}/${match[2]}`);
   const data = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
-  if (!data) throw new Error("spotify didn't send the track list");
+  if (!data) throw new Error(tr("import.err.noTracks", { service: "Spotify" }));
   const entity = JSON.parse(data[1])?.props?.pageProps?.state?.data?.entity;
   const list: { title?: string; subtitle?: string; duration?: number }[] = entity?.trackList ?? [];
   return {
     service: "spotify",
-    name: entity?.name ?? "Spotify playlist",
+    name: entity?.name ?? tr("import.defaultName", { service: "Spotify" }),
     tracks: list
       .filter((item) => item.title)
       .map((item) => ({ title: item.title!, artist: item.subtitle ?? "", durationMs: item.duration ?? 0 })),
@@ -54,7 +55,7 @@ async function fromSpotify(url: URL): Promise<ImportSource> {
 async function fromApple(url: URL): Promise<ImportSource> {
   const html = await page(url.toString());
   const data = html.match(/<script[^>]*id="serialized-server-data"[^>]*>([\s\S]*?)<\/script>/);
-  if (!data) throw new Error("apple music didn't send the track list");
+  if (!data) throw new Error(tr("import.err.noTracks", { service: "Apple Music" }));
   const tracks: ForeignTrack[] = [];
   let name = "";
   const walk = (node: unknown) => {
@@ -75,14 +76,14 @@ async function fromApple(url: URL): Promise<ImportSource> {
   walk(JSON.parse(data[1]));
   if (!name) name = html.match(/<title>([^<]*)<\/title>/)?.[1]?.replace(/\s+on Apple Music.*$/i, "").trim() ?? "";
   name = name.replace(/^[‎‏\s]+/, "").replace(/\s*[-–]\s*(Playlist|Album|Single|EP).*$/i, "").trim();
-  return { service: "apple", name: name || "Apple Music playlist", tracks };
+  return { service: "apple", name: name || tr("import.defaultName", { service: "Apple Music" }), tracks };
 }
 
 async function fromYoutube(url: URL): Promise<ImportSource> {
   const id = url.searchParams.get("list");
-  if (!id) throw new Error("this youtube link has no playlist in it");
+  if (!id) throw new Error(tr("import.err.noPlaylist"));
   const list = await playlist(id.startsWith("VL") ? id : `VL${id}`);
-  return { service: "youtube", name: list.title || "YouTube playlist", tracks: [], ready: list.tracks };
+  return { service: "youtube", name: list.title || tr("import.defaultName", { service: "YouTube" }), tracks: [], ready: list.tracks };
 }
 
 export function detectService(link: string): ImportSource["service"] | null {
@@ -97,7 +98,7 @@ export async function readPlaylistLink(link: string): Promise<ImportSource> {
   try {
     url = new URL(link.trim());
   } catch {
-    throw new Error("bu link deyil");
+    throw new Error(tr("import.err.notLink"));
   }
   switch (detectService(link)) {
     case "spotify":
@@ -107,7 +108,7 @@ export async function readPlaylistLink(link: string): Promise<ImportSource> {
     case "youtube":
       return fromYoutube(url);
     default:
-      throw new Error("Spotify, Apple Music və ya YouTube linki lazımdır");
+      throw new Error(tr("import.err.needLink"));
   }
 }
 

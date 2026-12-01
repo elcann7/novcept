@@ -12,6 +12,7 @@ import { useCoverCells } from "../cover/useCover";
 import { WaveField } from "../cover/WaveField";
 import { usePlayer } from "../store/player";
 import { useWave, useWaveActive } from "../store/wave";
+import { useT } from "../i18n";
 
 const HEIGHT = 320;
 
@@ -34,6 +35,7 @@ function useReduceMotion() {
  * taste artist's picture, rippling slowly) fills the right half; the word sits in the poster face.
  */
 export function DeskWaveHero({ art, width }: { art: string; width: number }) {
+  const t = useT();
   const still = useReduceMotion();
   const sources = useMemo(() => (art ? [normalizeCover(art)] : []), [art]);
   const cells = useCoverCells("wave", sources, WAVE_GRID);
@@ -58,10 +60,10 @@ export function DeskWaveHero({ art, width }: { art: string; width: number }) {
         ) : null}
         <View style={styles.content} pointerEvents="box-none">
           <View>
-            <Text style={[type.micro, { color: colors.secondary, textTransform: "uppercase", letterSpacing: 1.4 }]}>Şəxsi radio</Text>
-            <Text style={styles.title}>Dalğa</Text>
+            <Text style={[type.micro, { color: colors.secondary, textTransform: "uppercase", letterSpacing: 1.4 }]}>{t("wave.personalRadio")}</Text>
+            <Text style={styles.title}>{t("wave.name")}</Text>
             <Text style={[type.body, { color: colors.secondary, fontSize: 16, marginTop: 2 }]} numberOfLines={1}>
-              Zövqünə görə, sonu yoxdur
+              {t("wave.tagline")}
             </Text>
           </View>
           <View style={styles.actions}>
@@ -70,7 +72,7 @@ export function DeskWaveHero({ art, width }: { art: string; width: number }) {
               disabled={loading}
               haptic="light"
               scale="button"
-              accessibilityLabel={showPause ? "Dayandır" : "Dalğanı çal"}
+              accessibilityLabel={showPause ? t("common.pause") : t("wave.play")}
             >
               {({ hovered }) =>
                 loading ? (
@@ -87,7 +89,7 @@ export function DeskWaveHero({ art, width }: { art: string; width: number }) {
             <Press
               onPress={() => router.push("/wave-tune")}
               scale="button"
-              accessibilityLabel="Dalğanı tənzimlə"
+              accessibilityLabel={t("wave.tune")}
               hoverColor={whiteAlpha(0.18)}
               baseColor={whiteAlpha(0.1)}
               style={styles.tune}
@@ -95,7 +97,7 @@ export function DeskWaveHero({ art, width }: { art: string; width: number }) {
               {({ hovered }) => (
                 <>
                   <AppIcon name="options-outline" size={20} color={colors.white} />
-                  <Text style={[type.bodyStrong, { color: hovered ? colors.white : colors.text }]}>Tənzimlə</Text>
+                  <Text style={[type.bodyStrong, { color: hovered ? colors.white : colors.text }]}>{t("wave.tuneShort")}</Text>
                 </>
               )}
             </Press>

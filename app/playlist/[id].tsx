@@ -19,6 +19,7 @@ import { usePlaylists } from "../../src/store/playlists";
 import { useLibrary } from "../../src/store/library";
 import { usePlayer } from "../../src/store/player";
 import { useSettings } from "../../src/store/settings";
+import { useT } from "../../src/i18n";
 
 function Chip({ icon, label, onPress, active }: { icon: Parameters<typeof Icon>[0]["name"]; label: string; onPress: () => void; active?: boolean }) {
   return (
@@ -38,6 +39,7 @@ function Chip({ icon, label, onPress, active }: { icon: Parameters<typeof Icon>[
 
 // one of your own playlists, spotify style
 export default function PlaylistScreen() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const playlist = usePlaylists((state) => state.playlists.find((item) => item.id === id));
   const owner = useSettings((state) => state.displayName);
@@ -53,7 +55,7 @@ export default function PlaylistScreen() {
   if (!playlist)
     return (
       <View style={styles.root}>
-        <EmptyState icon="musical-notes-outline" title="Playlist tapılmadı" />
+        <EmptyState icon="musical-notes-outline" title={t("playlist.notFound")} />
       </View>
     );
 
@@ -75,9 +77,9 @@ export default function PlaylistScreen() {
       router.back();
     };
     if (Platform.OS === "web") return go();
-    Alert.alert("Playlisti sil", `“${playlist.name}” silinsin?`, [
-      { text: "Ləğv et", style: "cancel" },
-      { text: "Sil", style: "destructive", onPress: go },
+    Alert.alert(t("playlist.delete"), t("playlist.deleteBody", { name: playlist.name }), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("common.delete"), style: "destructive", onPress: go },
     ]);
   };
 
@@ -94,12 +96,12 @@ export default function PlaylistScreen() {
             <View>
               <DeskPageHeader
                 cover={<PlaylistCover playlist={playlist} size={220} />}
-                kind="Playlist"
+                kind={t("common.playlist")}
                 title={playlist.name}
                 meta={
                   <Text style={styles.deskMeta}>
                     {owner.trim() ? <Text style={{ color: colors.text, fontWeight: "700" }}>{`${owner} · `}</Text> : null}
-                    {`${tracks.length} mahnı${total ? `, ${Math.round(total / 60)} dəq` : ""}${savedCount ? ` · ${savedCount} yüklənib` : ""}`}
+                    {`${t("common.songs", { count: tracks.length })}${total ? `, ${t("common.min", { n: Math.round(total / 60) })}` : ""}${savedCount ? ` · ${t("playlist.downloadedCount", { count: savedCount })}` : ""}`}
                   </Text>
                 }
               />
@@ -121,19 +123,19 @@ export default function PlaylistScreen() {
               ) : null}
               <DeskActions>
                 <PlayCircle onPress={() => play(0)} />
-                <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true)} label="Qarışdır" />
+                <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true)} label={t("common.shuffle")} />
                 <IconButton
                   name={allSaved ? "arrow-down-circle" : "arrow-down-circle-outline"}
                   size={28}
                   color={allSaved ? colors.secondary : busy ? colors.tertiary : colors.secondary}
                   onPress={() => void useLibrary.getState().downloadAll(tracks)}
-                  label="Hamısını yüklə" haptic="success"
+                  label={t("playlist.downloadAll")} haptic="success"
                 />
-                <Chip icon="add" label="Əlavə et" onPress={() => router.push(`/add-songs/${playlist.id}`)} />
-                <Chip icon="swap-vertical" label={editing ? "Hazır" : "Redaktə"} active={editing} onPress={() => setEditing(!editing)} />
+                <Chip icon="add" label={t("common.add")} onPress={() => router.push(`/add-songs/${playlist.id}`)} />
+                <Chip icon="swap-vertical" label={editing ? t("common.done") : t("playlist.edit")} active={editing} onPress={() => setEditing(!editing)} />
                 <Chip
                   icon="pencil"
-                  label="Adı dəyiş"
+                  label={t("playlist.rename")}
                   onPress={() => {
                     setDraft(playlist.name);
                     setRenaming(true);
@@ -141,12 +143,12 @@ export default function PlaylistScreen() {
                 />
                 <Chip
                   icon={playlist.pinned ? "pin" : "pin-outline"}
-                  label={playlist.pinned ? "Sancmanı çıxart" : "Sanc"}
+                  label={playlist.pinned ? t("playlist.unpin") : t("playlist.pin")}
                   active={playlist.pinned}
                   onPress={() => usePlaylists.getState().togglePin(playlist.id)}
                 />
                 <View style={{ flex: 1 }} />
-                <IconButton name="trash-outline" size={22} color={colors.secondary} onPress={remove} label="Sil" />
+                <IconButton name="trash-outline" size={22} color={colors.secondary} onPress={remove} label={t("common.delete")} />
               </DeskActions>
               {tracks.length && !editing ? <TrackTableHeader /> : null}
             </View>
@@ -174,8 +176,8 @@ export default function PlaylistScreen() {
               )}
               {owner.trim() ? <Text style={styles.owner}>{owner}</Text> : null}
               <Text style={type.subhead}>
-                {tracks.length} mahnı{total ? ` · ${Math.round(total / 60)} dəq` : ""}
-                {savedCount ? ` · ${savedCount} yüklənib` : ""}
+                {t("common.songs", { count: tracks.length })}{total ? ` · ${t("common.min", { n: Math.round(total / 60) })}` : ""}
+                {savedCount ? ` · ${t("playlist.downloadedCount", { count: savedCount })}` : ""}
               </Text>
             </View>
             <View style={styles.actions}>
@@ -184,7 +186,7 @@ export default function PlaylistScreen() {
                 size={28}
                 color={allSaved ? colors.secondary : busy ? colors.secondary : colors.text}
                 onPress={() => void useLibrary.getState().downloadAll(tracks)}
-                label="Hamısını yüklə" haptic="success"
+                label={t("playlist.downloadAll")} haptic="success"
               />
               <IconButton
                 name="share-outline"
@@ -194,19 +196,19 @@ export default function PlaylistScreen() {
                     message: `${playlist.name}\n${tracks.map((t) => `${t.title} — ${artistLine(t.artists)}`).join("\n")}`,
                   })
                 }
-                label="Paylaş"
+                label={t("common.share")}
               />
-              <IconButton name="trash-outline" size={24} onPress={remove} label="Sil" />
+              <IconButton name="trash-outline" size={24} onPress={remove} label={t("common.delete")} />
               <View style={{ flex: 1 }} />
               <IconButton name="shuffle" size={26} onPress={() => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true)} />
               <PlayFab onPress={() => play(0)} />
             </View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-              <Chip icon="add" label="Əlavə et" onPress={() => router.push(`/add-songs/${playlist.id}`)} />
-              <Chip icon="swap-vertical" label={editing ? "Hazır" : "Redaktə"} active={editing} onPress={() => setEditing(!editing)} />
+              <Chip icon="add" label={t("common.add")} onPress={() => router.push(`/add-songs/${playlist.id}`)} />
+              <Chip icon="swap-vertical" label={editing ? t("common.done") : t("playlist.edit")} active={editing} onPress={() => setEditing(!editing)} />
               <Chip
                 icon="pencil"
-                label="Adı dəyiş"
+                label={t("playlist.rename")}
                 onPress={() => {
                   setDraft(playlist.name);
                   setRenaming(true);
@@ -214,7 +216,7 @@ export default function PlaylistScreen() {
               />
               <Chip
                 icon={playlist.pinned ? "pin" : "pin-outline"}
-                label={playlist.pinned ? "Sancmanı çıxart" : "Sanc"}
+                label={playlist.pinned ? t("playlist.unpin") : t("playlist.pin")}
                 active={playlist.pinned}
                 onPress={() => usePlaylists.getState().togglePin(playlist.id)}
               />
@@ -223,7 +225,7 @@ export default function PlaylistScreen() {
           )
         }
         ListEmptyComponent={
-          <EmptyState icon="add-circle-outline" title="Playlist boşdur" body="“Əlavə et” ilə axtar, ya da hər mahnının menyusundan “Playlistə əlavə et”." />
+          <EmptyState icon="add-circle-outline" title={t("playlist.emptyTitle")} body={t("playlist.emptyBody")} />
         }
         renderItem={({ item, index }) =>
           editing ? (

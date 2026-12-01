@@ -11,6 +11,7 @@ import { colors, space, type, whiteAlpha } from "../src/ui/theme";
 import { artistLine } from "../src/services/types";
 import { useLibrary } from "../src/store/library";
 import { usePlayer } from "../src/store/player";
+import { useT } from "../src/i18n";
 
 function Action({ icon, label, onPress, tint, haptic }: { icon: IconName; label: string; onPress: () => void; tint?: string; haptic?: "select" | "success" }) {
   return (
@@ -36,6 +37,7 @@ export default function TrackMenuScreen() {
 }
 
 function TrackMenuContent() {
+  const t = useT();
   const track = useTrackMenu((state) => state.track);
   const insets = useSafeAreaInsets();
   const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
@@ -65,30 +67,30 @@ function TrackMenuContent() {
       </View>
       <Action
         icon={liked ? "heart" : "heart-outline"}
-        label={liked ? "Bəyənilənlərdən çıxar" : "Bəyən"}
+        label={liked ? t("trackMenu.unlike") : t("common.like")}
         tint={liked ? colors.accent : undefined}
         haptic={liked ? "select" : "success"}
         onPress={() => useLibrary.getState().toggleLike(track)}
       />
       <Action
         icon={disliked ? "arrow-undo-outline" : "thumbs-down-outline"}
-        label={disliked ? "Bəyənmədim-i geri al" : "Bəyənmədim"}
+        label={disliked ? t("trackMenu.undislike") : t("trackMenu.dislike")}
         onPress={run(() => (disliked ? useLibrary.getState().undislike(track) : usePlayer.getState().dislike(track)))}
       />
-      <Action icon="add-circle-outline" label="Playlistə əlavə et" haptic="success" onPress={() => router.push("/add-to-playlist")} />
+      <Action icon="add-circle-outline" label={t("trackMenu.addToPlaylist")} haptic="success" onPress={() => router.push("/add-to-playlist")} />
       <Action
         icon={saved ? "trash-outline" : "arrow-down-circle-outline"}
-        label={busy ? "Yüklənir…" : saved ? "Yükləməni sil" : "Yüklə"}
+        label={busy ? t("trackMenu.downloading") : saved ? t("trackMenu.removeDownload") : t("common.download")}
         onPress={run(() =>
           saved ? useLibrary.getState().removeDownload(track.id) : void useLibrary.getState().download(track),
         )}
       />
-      <Action icon="play-skip-forward" label="Növbəti çal" onPress={run(() => usePlayer.getState().playNext(track))} />
-      <Action icon="list" label="Növbəyə əlavə et" onPress={run(() => usePlayer.getState().addToQueue(track))} />
-      <Action icon="radio" label="Radioya keç" onPress={run(() => void usePlayer.getState().playTrack(track))} />
+      <Action icon="play-skip-forward" label={t("trackMenu.playNext")} onPress={run(() => usePlayer.getState().playNext(track))} />
+      <Action icon="list" label={t("trackMenu.addToQueue")} onPress={run(() => usePlayer.getState().addToQueue(track))} />
+      <Action icon="radio" label={t("trackMenu.startRadio")} onPress={run(() => void usePlayer.getState().playTrack(track))} />
       <Action
         icon="share-outline"
-        label="Paylaş"
+        label={t("common.share")}
         onPress={() =>
           void Share.share({
             message: `${track.title} — ${artistLine(track.artists)}\nhttps://music.youtube.com/watch?v=${track.id}`,
@@ -96,10 +98,10 @@ function TrackMenuContent() {
         }
       />
       {track.artists[0]?.id ? (
-        <Action icon="person-outline" label="Sənətçiyə keç" onPress={() => goTo(`/collection/artist/${track.artists[0].id}`)} />
+        <Action icon="person-outline" label={t("trackMenu.goArtist")} onPress={() => goTo(`/collection/artist/${track.artists[0].id}`)} />
       ) : null}
       {track.album?.id ? (
-        <Action icon="disc-outline" label="Alboma keç" onPress={() => goTo(`/collection/album/${track.album!.id}`)} />
+        <Action icon="disc-outline" label={t("trackMenu.goAlbum")} onPress={() => goTo(`/collection/album/${track.album!.id}`)} />
       ) : null}
     </ScrollView>
   );

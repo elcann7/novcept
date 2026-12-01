@@ -10,6 +10,7 @@ import { useTrackMenu } from "../src/ui/TrackMenu";
 import { CenterCard } from "../src/ui/desktop/Panels";
 import { colors, radius, space, type, whiteAlpha } from "../src/ui/theme";
 import { usePlaylists } from "../src/store/playlists";
+import { useT } from "../src/i18n";
 
 // choose a playlist for the song from the track menu (or make a new one)
 export default function AddToPlaylistScreen() {
@@ -21,6 +22,7 @@ export default function AddToPlaylistScreen() {
 }
 
 function AddToPlaylistContent() {
+  const t = useT();
   const track = useTrackMenu((state) => state.track);
   const playlists = usePlaylists((state) => state.playlists);
   const insets = useSafeAreaInsets();
@@ -35,14 +37,14 @@ function AddToPlaylistContent() {
 
   return (
     <View style={[styles.root, { paddingBottom: insets.bottom }]}>
-      <Text style={[type.title, styles.title]}>Playlistə əlavə et</Text>
+      <Text style={[type.title, styles.title]}>{t("addToPlaylist.title")}</Text>
       {creating ? (
         <View style={styles.createRow}>
           <TextInput
             autoFocus
             value={name}
             onChangeText={setName}
-            placeholder="Playlistin adı"
+            placeholder={t("create.namePlaceholder")}
             placeholderTextColor={colors.secondary}
             style={styles.input}
             onSubmitEditing={() => {
@@ -62,13 +64,13 @@ function AddToPlaylistContent() {
             hoverColor="#E6E6E6"
             style={styles.save}
           >
-            <Text style={styles.saveText}>Yarat</Text>
+            <Text style={styles.saveText}>{t("common.create")}</Text>
           </Press>
         </View>
       ) : (
         <Press scale="button" haptic="select" onPress={() => setCreating(true)} baseColor={colors.text} hoverColor="#E6E6E6" style={styles.newButton}>
           <Icon name="add" size={20} color={colors.bg} />
-          <Text style={styles.newText}>Yeni playlist</Text>
+          <Text style={styles.newText}>{t("create.newPlaylist")}</Text>
         </Press>
       )}
       <FlatList
@@ -97,13 +99,13 @@ function AddToPlaylistContent() {
                 <Text style={type.bodyStrong} numberOfLines={1}>
                   {item.name}
                 </Text>
-                <Text style={type.subhead}>{item.tracks.length} mahnı</Text>
+                <Text style={type.subhead}>{t("common.songs", { count: item.tracks.length })}</Text>
               </View>
               {has ? <Icon name="checkmark-circle" size={22} color={colors.secondary} /> : null}
             </Press>
           );
         }}
-        ListEmptyComponent={<Text style={[type.subhead, styles.empty]}>Hələ playlistin yoxdur</Text>}
+        ListEmptyComponent={<Text style={[type.subhead, styles.empty]}>{t("addToPlaylist.empty")}</Text>}
       />
     </View>
   );

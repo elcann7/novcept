@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import type { Track } from "../services/types";
 import { readJson, writeJson } from "./storage";
+import { tr } from "../i18n";
 
 export interface Playlist {
   id: string;
@@ -45,7 +46,7 @@ export const usePlaylists = create<PlaylistsState>((set, get) => {
     create: (name, tracks = [], source) => {
       const playlist: Playlist = {
         id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-        name: name.trim() || `Playlistim #${get().playlists.length + 1}`,
+        name: name.trim() || tr("create.defaultName", { n: get().playlists.length + 1 }),
         tracks,
         createdAt: Date.now(),
         updatedAt: Date.now(),

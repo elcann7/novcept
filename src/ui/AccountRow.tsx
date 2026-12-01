@@ -4,9 +4,11 @@ import { confirmSignOut, openSignIn, useAccount } from "../backend/account";
 import { Icon } from "./components";
 import { Press } from "./Press";
 import { colors, radius, space, type, whiteAlpha } from "./theme";
+import { useT } from "../i18n";
 
 /** the optional account, one quiet row. nothing is shown when the app has no backend. */
 export function AccountRow() {
+  const t = useT();
   const { enabled, ready, signedIn, email } = useAccount();
   if (!enabled || !ready) return null;
   return (
@@ -17,13 +19,13 @@ export function AccountRow() {
             {email}
           </Text>
           <Press scale="button" onPress={confirmSignOut} hitSlop={10}>
-            {({ hovered }) => <Text style={[styles.out, hovered && { textDecorationLine: "underline" }]}>Çıxış</Text>}
+            {({ hovered }) => <Text style={[styles.out, hovered && { textDecorationLine: "underline" }]}>{t("settings.signOut")}</Text>}
           </Press>
         </View>
       ) : (
         <Press scale="row" haptic="select" onPress={openSignIn} baseColor={colors.surface} hoverColor={whiteAlpha(0.06)} style={styles.row}>
           <Icon name="person-outline" size={18} color={colors.secondary} />
-          <Text style={styles.label}>Hesaba daxil ol</Text>
+          <Text style={styles.label}>{t("settings.signIn")}</Text>
           <Icon name="chevron-forward" size={18} color={colors.tertiary} />
         </Press>
       )}

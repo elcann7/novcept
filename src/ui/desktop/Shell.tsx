@@ -17,6 +17,7 @@ import { activeLine } from "../../services/lyrics";
 import { EchoAudio } from "../../../modules/echo-audio";
 import { NORMAL_EFFECTS, usePlayer } from "../../store/player";
 import { useSettings } from "../../store/settings";
+import { useT } from "../../i18n";
 import {
   BAR_H,
   GAP,
@@ -99,6 +100,7 @@ function useHistoryNav(path: string) {
 }
 
 function SearchField({ base }: { base: string }) {
+  const t = useT();
   const query = useDeskSearch((s) => s.query);
   const input = useRef<any>(null);
   const [focus, setFocus] = useState(false);
@@ -134,14 +136,14 @@ function SearchField({ base }: { base: string }) {
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
         onSubmitEditing={() => go(query)}
-        placeholder="Mahnı, sənətçi və ya albom axtar"
+        placeholder={t("desk.searchPlaceholder")}
         placeholderTextColor={colors.tertiary}
         autoCorrect={false}
         returnKeyType="search"
         style={styles.searchInput}
       />
       {query ? (
-        <Press onPress={() => useDeskSearch.getState().setQuery("")} accessibilityLabel="Təmizlə" scale="button" hoverColor={whiteAlpha(0.1)} baseColor={CLEAR} style={styles.clear}>
+        <Press onPress={() => useDeskSearch.getState().setQuery("")} accessibilityLabel={t("common.clear")} scale="button" hoverColor={whiteAlpha(0.1)} baseColor={CLEAR} style={styles.clear}>
           {({ hovered }) => <AppIcon name="close" size={14} color={hovered ? colors.white : colors.secondary} />}
         </Press>
       ) : (
@@ -154,6 +156,7 @@ function SearchField({ base }: { base: string }) {
 }
 
 function TopBar({ base }: { base: string }) {
+  const t = useT();
   const path = usePathname();
   const nav = useHistoryNav(path);
   const name = useSettings((s) => s.displayName);
@@ -161,8 +164,8 @@ function TopBar({ base }: { base: string }) {
   return (
     <View style={styles.top}>
       <View style={styles.topSide}>
-        <IconBtn name="chevron-back" label="Geri" size={32} glyph={16} onPress={nav.back} disabled={!nav.canBack} tip="bottom" idleColor={colors.white} />
-        <IconBtn name="chevron-forward" label="İrəli" size={32} glyph={16} onPress={nav.forward} disabled={!nav.canForward} tip="bottom" idleColor={colors.white} />
+        <IconBtn name="chevron-back" label={t("common.back")} size={32} glyph={16} onPress={nav.back} disabled={!nav.canBack} tip="bottom" idleColor={colors.white} />
+        <IconBtn name="chevron-forward" label={t("common.forward")} size={32} glyph={16} onPress={nav.forward} disabled={!nav.canForward} tip="bottom" idleColor={colors.white} />
       </View>
       <View style={styles.topCenter} pointerEvents="box-none">
         <View style={styles.searchWrap}>
@@ -170,11 +173,11 @@ function TopBar({ base }: { base: string }) {
         </View>
       </View>
       <View style={[styles.topSide, { justifyContent: "flex-end", gap: 8, marginLeft: "auto" }]}>
-        <IconBtn name={settingsOn ? "settings" : "settings-outline"} label="Ayarlar" active={settingsOn} onPress={() => router.navigate("/settings" as never)} tip="bottom" />
-        <Tip label="Profil" side="bottom">
+        <IconBtn name={settingsOn ? "settings" : "settings-outline"} label={t("menu.settings")} active={settingsOn} onPress={() => router.navigate("/settings" as never)} tip="bottom" />
+        <Tip label={t("menu.profile")} side="bottom">
           <Press
             onPress={() => router.push("/menu")}
-            accessibilityLabel="Profil"
+            accessibilityLabel={t("menu.profile")}
             scale="button"
             hoverColor={panel.elevatedHover}
             baseColor={panel.elevated}
@@ -197,6 +200,7 @@ function TopBar({ base }: { base: string }) {
 type QueueTrack = NonNullable<ReturnType<typeof usePlayer.getState>["queue"][number]>;
 
 function LyricsCard({ track, tint }: { track: QueueTrack; tint: string }) {
+  const t = useT();
   const { lyrics, loading } = useLyrics(track);
   const position = usePlayer((s) => s.position);
   let lines: string[] = [];
@@ -210,7 +214,7 @@ function LyricsCard({ track, tint }: { track: QueueTrack; tint: string }) {
   }
   return (
     <Press onPress={() => router.push("/player")} scale="row" hoverColor={whiteAlpha(0.06)} baseColor={CLEAR} style={[styles.card, { backgroundColor: tint }]}>
-      <Text style={styles.cardLabel}>Sözlər</Text>
+      <Text style={styles.cardLabel}>{t("common.lyrics")}</Text>
       {lines.length ? (
         lines.map((text, i) => (
           <Text key={i} style={[type.headline, styles.lyric, i === current ? { color: colors.white } : { color: whiteAlpha(0.55) }]} numberOfLines={2}>
@@ -218,20 +222,21 @@ function LyricsCard({ track, tint }: { track: QueueTrack; tint: string }) {
           </Text>
         ))
       ) : (
-        <Text style={[type.subhead, { color: whiteAlpha(0.6) }]}>{loading ? "Yüklənir…" : lyrics?.instrumental ? "Instrumental" : "Sözlər tapılmadı"}</Text>
+        <Text style={[type.subhead, { color: whiteAlpha(0.6) }]}>{loading ? t("common.loading") : lyrics?.instrumental ? t("common.instrumental") : t("lyrics.none")}</Text>
       )}
     </Press>
   );
 }
 
 function NextCard() {
+  const tt = useT();
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
   const next = queue.slice(index + 1, index + 4);
   if (!next.length) return null;
   return (
     <View style={[styles.card, { backgroundColor: whiteAlpha(0.05), paddingBottom: 8 }]}>
-      <Text style={styles.cardLabel}>Növbəti</Text>
+      <Text style={styles.cardLabel}>{tt("player.upNext")}</Text>
       {next.map((t, i) => (
         <Press
           key={`${t.id}-${i}`}
@@ -257,14 +262,15 @@ function NextCard() {
 }
 
 function NowPlayingPanel({ track }: { track: QueueTrack }) {
+  const t = useT();
   const color = useCoverColor(track.artwork);
   return (
     <View style={[styles.right, { width: RIGHT_W }]}>
       <View style={styles.rightHead}>
         <Text style={[type.headline, { flex: 1 }]} numberOfLines={1}>
-          İndi çalır
+          {t("player.nowPlaying")}
         </Text>
-        <IconBtn name="close" label="Bağla" size={32} glyph={16} onPress={() => usePanels.getState().setRight(false)} />
+        <IconBtn name="close" label={t("common.close")} size={32} glyph={16} onPress={() => usePanels.getState().setRight(false)} />
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 18 }}>
         <Rise key={track.id} rise={0}>
@@ -298,6 +304,7 @@ function Toggle({ name, on, onPress, label }: { name: IconName; on: boolean; onP
 }
 
 function SeekBar({ disabled }: { disabled: boolean }) {
+  const t = useT();
   const position = usePlayer((s) => s.position);
   const length = usePlayer((s) => s.duration);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -306,7 +313,7 @@ function SeekBar({ disabled }: { disabled: boolean }) {
       <Text style={[styles.time, { textAlign: "right" }]}>{formatTime(scrub ?? position)}</Text>
       <View style={{ flex: 1 }}>
         <DeskSlider
-          label="Mövqe"
+          label={t("player.position")}
           value={position}
           max={Math.max(length, 1)}
           smooth
@@ -325,6 +332,7 @@ function SeekBar({ disabled }: { disabled: boolean }) {
 }
 
 function VolumeControl() {
+  const t = useT();
   const volume = useVolume((s) => s.volume);
   const muted = useVolume((s) => s.muted);
   const [hover, setHover] = useState(false);
@@ -339,13 +347,13 @@ function VolumeControl() {
   const glyph = level === 0 ? "slash" : level < 0.5 ? "low" : "high";
   return (
     <View style={styles.volume} {...({ onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false) } as object)}>
-      <IconBtn label={muted ? "Səsi aç" : "Səsi söndür"} onPress={() => useVolume.getState().toggleMute()} tip="top">
+      <IconBtn label={muted ? t("player.unmute") : t("player.mute")} onPress={() => useVolume.getState().toggleMute()} tip="top">
         {(hovered) => <ExtraIcon glyph={glyph} size={20} color={hovered ? colors.white : colors.secondary} />}
       </IconBtn>
       <Animated.View style={[{ overflow: "hidden", marginRight: 4 }, slot]}>
         <View style={{ width: 88, marginLeft: 4 }}>
           <DeskSlider
-            label="Səs"
+            label={t("player.volume")}
             value={level}
             max={1}
             step={0.05}
@@ -360,6 +368,7 @@ function VolumeControl() {
 }
 
 function PlayerBar({ showPanelToggle }: { showPanelToggle: boolean }) {
+  const t = useT();
   const track = usePlayer((s) => s.queue[s.index]);
   const playing = usePlayer((s) => s.playing);
   const loading = usePlayer((s) => s.loading);
@@ -376,8 +385,8 @@ function PlayerBar({ showPanelToggle }: { showPanelToggle: boolean }) {
       <View style={styles.barLeft}>
         {track ? (
           <>
-            <Tip label="Tam ekran" side="top">
-              <Press onPress={() => router.push("/player")} scale="tile" accessibilityLabel="Tam ekran pleyer">
+            <Tip label={t("player.fullscreen")} side="top">
+              <Press onPress={() => router.push("/player")} scale="tile" accessibilityLabel={t("player.fullscreenPlayer")}>
                 <Rise key={track.id} rise={0}>
                   <Artwork uri={track.artwork} size={56} style={{ borderRadius: radius.sm }} />
                 </Rise>
@@ -404,14 +413,14 @@ function PlayerBar({ showPanelToggle }: { showPanelToggle: boolean }) {
 
       <View style={[styles.barCenter, idle && { opacity: 0.4 }]} pointerEvents={idle ? "none" : "auto"}>
         <View style={styles.controls}>
-          <Toggle name="shuffle" on={shuffle} onPress={() => player.setShuffle(!shuffle)} label="Qarışdır" />
-          <IconBtn name="play-skip-back" label="Əvvəlki" onPress={() => void player.previous()} glyph={22} idleColor={colors.white} disabled={idle} />
-          <Tip label={playing ? "Dayandır" : "Çal"}>
+          <Toggle name="shuffle" on={shuffle} onPress={() => player.setShuffle(!shuffle)} label={t("common.shuffle")} />
+          <IconBtn name="play-skip-back" label={t("common.previous")} onPress={() => void player.previous()} glyph={22} idleColor={colors.white} disabled={idle} />
+          <Tip label={playing ? t("common.pause") : t("common.play")}>
             <Press
               onPress={() => player.toggle()}
               haptic="light"
               scale="button"
-              accessibilityLabel={playing ? "Dayandır" : "Çal"}
+              accessibilityLabel={playing ? t("common.pause") : t("common.play")}
               hoverColor="#E8E8E8"
               baseColor={colors.white}
               style={styles.play}
@@ -419,18 +428,18 @@ function PlayerBar({ showPanelToggle }: { showPanelToggle: boolean }) {
               {loading && !playing ? <ActivityIndicator size="small" color={colors.onAccent} /> : <PlayPauseMorph playing={playing} size={20} />}
             </Press>
           </Tip>
-          <IconBtn name="play-skip-forward" label="Növbəti" onPress={() => void player.next()} glyph={22} idleColor={colors.white} disabled={idle} />
-          <Toggle name={(repeat === "one" ? "repeat-one" : "repeat") as IconName} on={repeat !== "off"} onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")} label="Təkrar" />
+          <IconBtn name="play-skip-forward" label={t("common.next")} onPress={() => void player.next()} glyph={22} idleColor={colors.white} disabled={idle} />
+          <Toggle name={(repeat === "one" ? "repeat-one" : "repeat") as IconName} on={repeat !== "off"} onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")} label={t("common.repeat")} />
         </View>
         <SeekBar disabled={idle} />
       </View>
 
       <View style={[styles.barRight, idle && { opacity: 0.4 }]} pointerEvents={idle ? "none" : "auto"}>
-        <IconBtn name="chatbubble-ellipses-outline" label="Sözlər" onPress={() => router.push("/player")} />
-        {showPanelToggle ? <IconBtn name="list" label="İndi çalır paneli" active={rightOpen} onPress={() => usePanels.getState().toggleRight()} /> : null}
-        <IconBtn name="options-outline" label="Effektlər" active={effectsOn} onPress={() => router.push("/effects")} />
+        <IconBtn name="chatbubble-ellipses-outline" label={t("common.lyrics")} onPress={() => router.push("/player")} />
+        {showPanelToggle ? <IconBtn name="list" label={t("player.nowPlayingPanel")} active={rightOpen} onPress={() => usePanels.getState().toggleRight()} /> : null}
+        <IconBtn name="options-outline" label={t("effects.title")} active={effectsOn} onPress={() => router.push("/effects")} />
         <VolumeControl />
-        <IconBtn name="expand-outline" label="Tam ekran" onPress={() => router.push("/player")} />
+        <IconBtn name="expand-outline" label={t("player.fullscreen")} onPress={() => router.push("/player")} />
       </View>
     </View>
   );
@@ -518,10 +527,10 @@ const styles = StyleSheet.create({
   barCenter: { flex: 4, maxWidth: 720, minWidth: 340, alignItems: "stretch", gap: 0 },
   barRight: { flex: 3, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2 },
   emptyArt: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  controls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  controls: { direction: "ltr", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: "transparent", marginTop: -3, marginBottom: -1 },
   play: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  progress: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: -2 },
+  progress: { direction: "ltr", flexDirection: "row", alignItems: "center", gap: 10, marginTop: -2 },
   time: { color: colors.secondary, fontSize: 11, fontWeight: "500", fontVariant: ["tabular-nums"], width: 36 },
   volume: { flexDirection: "row", alignItems: "center" },
 });

@@ -42,17 +42,18 @@ export const NORMAL_EFFECTS: Effects = {
 };
 
 // sound shapes for the 10 bands (32 Hz ... 16 kHz)
-export const EQ_PRESETS: { id: string; label: string; gains: number[] }[] = [
-  { id: "flat", label: "Düz", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-  { id: "hifi", label: "Hi-Fi", gains: [3, 2, 1, 0, -1, 0, 1, 2, 3, 3] },
-  { id: "clarity", label: "Aydınlıq", gains: [-1, -1, 0, 0, 1, 2, 3, 3, 2, 1] },
-  { id: "warmth", label: "İstilik", gains: [3, 3, 2, 1, 0, -1, -1, -1, -2, -2] },
-  { id: "bass", label: "Bas", gains: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
-  { id: "vocal", label: "Vokal", gains: [-2, -2, -1, 0, 2, 3, 3, 2, 0, -1] },
-  { id: "spacious", label: "Geniş", gains: [2, 1, 0, -1, -1, 0, 1, 2, 3, 4] },
-  { id: "headphones", label: "Qulaqlıq", gains: [2, 2, 1, 0, 0, 0, 1, 1, 2, 2] },
-  { id: "night", label: "Gecə", gains: [-3, -2, -1, 0, 1, 1, 0, -1, -2, -3] },
-  { id: "punch", label: "Zərbə", gains: [4, 4, 2, 0, -1, 0, 1, 2, 1, 0] },
+/** the names are dictionary keys: `eq.<id>` */
+export const EQ_PRESETS: { id: string; gains: number[] }[] = [
+  { id: "flat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: "hifi", gains: [3, 2, 1, 0, -1, 0, 1, 2, 3, 3] },
+  { id: "clarity", gains: [-1, -1, 0, 0, 1, 2, 3, 3, 2, 1] },
+  { id: "warmth", gains: [3, 3, 2, 1, 0, -1, -1, -1, -2, -2] },
+  { id: "bass", gains: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
+  { id: "vocal", gains: [-2, -2, -1, 0, 2, 3, 3, 2, 0, -1] },
+  { id: "spacious", gains: [2, 1, 0, -1, -1, 0, 1, 2, 3, 4] },
+  { id: "headphones", gains: [2, 2, 1, 0, 0, 0, 1, 1, 2, 2] },
+  { id: "night", gains: [-3, -2, -1, 0, 1, 1, 0, -1, -2, -3] },
+  { id: "punch", gains: [4, 4, 2, 0, -1, 0, 1, 2, 1, 0] },
 ];
 
 

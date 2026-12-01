@@ -58,7 +58,8 @@
         }
       ],
       "./plugins/withAndroidSigning",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      "expo-localization"
     ],
     "scheme": [
       "novcept",

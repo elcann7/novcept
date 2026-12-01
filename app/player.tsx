@@ -25,10 +25,12 @@ import { useSquareArt } from "../src/services/squareArt";
 import { usePlayer, NORMAL_EFFECTS } from "../src/store/player";
 import { useLibrary } from "../src/store/library";
 import { useDesktop } from "../src/ui/desktop/desktop";
+import { useT } from "../src/i18n";
 
 type View_ = "art" | "lyrics" | "queue";
 
 function Controls({ big }: { big?: boolean }) {
+  const t = useT();
   const playing = usePlayer((s) => s.playing);
   const loading = usePlayer((s) => s.loading);
   const repeat = usePlayer((s) => s.repeat);
@@ -43,9 +45,9 @@ function Controls({ big }: { big?: boolean }) {
         weight={shuffle ? "bold" : undefined}
         haptic="select"
         onPress={() => player.setShuffle(!shuffle)}
-        label="Qarışdır"
+        label={t("common.shuffle")}
       />
-      <IconButton name="play-skip-back" size={32} haptic="select" onPress={() => void player.previous()} label="Əvvəlki" />
+      <IconButton name="play-skip-back" size={32} haptic="select" onPress={() => void player.previous()} label={t("common.previous")} />
       <Press
         scale="button"
         haptic="light"
@@ -53,11 +55,11 @@ function Controls({ big }: { big?: boolean }) {
         baseColor={colors.text}
         hoverColor="#E6E6E6"
         style={[styles.playButton, big && styles.playBig]}
-        accessibilityLabel={playing ? "Dayandır" : "Çal"}
+        accessibilityLabel={playing ? t("common.pause") : t("common.play")}
       >
         <PlayPauseIcon playing={playing} loading={loading} size={big ? 34 : 30} color={colors.bg} />
       </Press>
-      <IconButton name="play-skip-forward" size={32} haptic="select" onPress={() => void player.next()} label="Növbəti" />
+      <IconButton name="play-skip-forward" size={32} haptic="select" onPress={() => void player.next()} label={t("common.next")} />
       <IconButton
         name="repeat"
         size={24}
@@ -65,7 +67,7 @@ function Controls({ big }: { big?: boolean }) {
         weight={repeat === "off" ? undefined : "bold"}
         haptic="select"
         onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")}
-        label="Təkrar"
+        label={t("common.repeat")}
       />
       {repeat === "one" ? <Text style={styles.repeatOne}>1</Text> : null}
     </View>
@@ -98,6 +100,7 @@ function Timeline() {
 }
 
 function QueueView() {
+  const t = useT();
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
   const radio = usePlayer((s) => s.radio);
@@ -108,8 +111,8 @@ function QueueView() {
       keyExtractor={(track, i) => `${track.id}-${i}`}
       ListHeaderComponent={
         <View style={styles.queueHead}>
-          <Text style={styles.queueTitle}>Növbəti</Text>
-          {radio ? <Text style={styles.queueHint}>Radio: zövqünə uyğun davam edir</Text> : null}
+          <Text style={styles.queueTitle}>{t("player.upNext")}</Text>
+          {radio ? <Text style={styles.queueHint}>{t("player.radioHint")}</Text> : null}
         </View>
       }
       renderItem={({ item, index: i }) => (
@@ -146,6 +149,7 @@ function QueueView() {
 // pc: liner's full-screen player, cover and controls on the left, the lyrics (or
 // the queue) filling the right half
 function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlayer.getState>["queue"][number]> }) {
+  const t = useT();
   const { width, height } = useWindowDimensions();
   const effects = usePlayer((s) => s.effects);
   const error = usePlayer((s) => s.error);
@@ -162,9 +166,9 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
     <View style={styles.root}>
       <AmbientBackground uri={cover} dim={0.32} fadeTo={blackAlpha(0.85)} />
       <View style={styles.dTop}>
-        <IconButton name="chevron-down" size={26} onPress={() => router.back()} label="Close" />
+        <IconButton name="chevron-down" size={26} onPress={() => router.back()} label={t("common.close")} />
         <View style={{ flex: 1 }} />
-        <IconButton name="ellipsis-horizontal" size={22} onPress={() => openTrackMenu(track)} label="More" />
+        <IconButton name="ellipsis-horizontal" size={22} onPress={() => openTrackMenu(track)} label={t("common.more")} />
       </View>
       <View style={styles.dBody}>
         <View style={styles.dLeft}>
@@ -202,7 +206,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                   if (saved) useLibrary.getState().removeDownload(track.id);
                   else void useLibrary.getState().download(track);
                 }}
-                label={saved ? "Downloaded" : "Download"}
+                label={saved ? t("common.downloaded") : t("common.download")}
               />
               <Press scale="button" haptic="select" onPress={() => router.push("/effects")} baseColor={effectsOn ? colors.text : whiteAlpha(0.12)} hoverColor={effectsOn ? colors.text : whiteAlpha(0.18)} style={styles.fxButton}>
                 <IconButton
@@ -212,7 +216,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                   onPress={() => router.push("/effects")}
                 />
                 <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
-                  {effectsOn ? `x${effects.rate.toFixed(2)}${effects.reverb > 0 ? " · yankı" : ""}` : "Effektlər"}
+                  {effectsOn ? `x${effects.rate.toFixed(2)}${effects.reverb > 0 ? ` · ${t("effects.reverbShort")}` : ""}` : t("effects.title")}
                 </Text>
               </Press>
               <IconButton
@@ -220,7 +224,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
                 size={22}
                 color={whiteAlpha(0.8)}
                 onPress={() => setMode(mode === "queue" ? "lyrics" : "queue")}
-                label={mode === "queue" ? "Lyrics" : "Queue"}
+                label={mode === "queue" ? t("common.lyrics") : t("common.queue")}
               />
             </View>
           </View>
@@ -232,6 +236,7 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
 }
 
 function PlayerContent() {
+  const t = useT();
   // no swipe-to-dismiss while the timeline is being scrubbed
   useSheetDragLock();
   const desktop = useDesktop();
@@ -268,9 +273,9 @@ function PlayerContent() {
       <AmbientBackground uri={cover} dim={0.32} fadeTo={blackAlpha(0.85)} />
 
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
-        <IconButton name="chevron-down" size={28} onPress={() => router.back()} label="Close" />
+        <IconButton name="chevron-down" size={28} onPress={() => router.back()} label={t("common.close")} />
         <View style={styles.grabber} />
-        <IconButton name="ellipsis-horizontal" size={22} onPress={() => openTrackMenu(track)} label="More" />
+        <IconButton name="ellipsis-horizontal" size={22} onPress={() => openTrackMenu(track)} label={t("common.more")} />
       </View>
 
       {mode === "art" ? (
@@ -338,7 +343,7 @@ function PlayerContent() {
             size={22}
             color={mode === "lyrics" ? colors.accent : whiteAlpha(0.8)}
             onPress={() => setMode(mode === "lyrics" ? "art" : "lyrics")}
-            label="Lyrics"
+            label={t("common.lyrics")}
           />
           <IconButton
             name={saved ? "arrow-down-circle" : "arrow-down-circle-outline"}
@@ -348,7 +353,7 @@ function PlayerContent() {
               if (saved) useLibrary.getState().removeDownload(track.id);
               else void useLibrary.getState().download(track);
             }}
-            label={saved ? "Downloaded" : "Download"}
+            label={saved ? t("common.downloaded") : t("common.download")}
           />
           <Press scale="button" haptic="select" onPress={() => router.push("/effects")} baseColor={effectsOn ? colors.text : whiteAlpha(0.12)} hoverColor={effectsOn ? colors.text : whiteAlpha(0.18)} style={styles.fxButton}>
             <IconButton
@@ -358,7 +363,7 @@ function PlayerContent() {
               onPress={() => router.push("/effects")}
             />
             <Text style={[styles.fxLabel, effectsOn && { color: colors.bg }]}>
-              {effectsOn ? (effects.reverb > 0 ? `x${effects.rate.toFixed(2)} · yankı` : `x${effects.rate.toFixed(2)}`) : "Effektlər"}
+              {effectsOn ? (effects.reverb > 0 ? `x${effects.rate.toFixed(2)} · ${t("effects.reverbShort")}` : `x${effects.rate.toFixed(2)}`) : t("effects.title")}
             </Text>
           </Press>
           <IconButton
@@ -366,7 +371,7 @@ function PlayerContent() {
             size={22}
             color={mode === "queue" ? colors.accent : whiteAlpha(0.8)}
             onPress={() => setMode(mode === "queue" ? "art" : "queue")}
-            label="Queue"
+            label={t("common.queue")}
           />
         </View>
       </View>
@@ -403,9 +408,10 @@ const styles = StyleSheet.create({
   title: { ...type.title },
   artist: { ...type.body, fontSize: 18, color: whiteAlpha(0.65), marginTop: 2 },
   error: { ...type.caption, color: colors.danger, marginBottom: space(1) },
-  times: { flexDirection: "row", justifyContent: "space-between", marginTop: -2 },
+  times: { direction: "ltr", flexDirection: "row", justifyContent: "space-between", marginTop: -2 },
   time: { ...type.caption, color: whiteAlpha(0.55), fontVariant: ["tabular-nums"] },
   controls: {
+    direction: "ltr",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

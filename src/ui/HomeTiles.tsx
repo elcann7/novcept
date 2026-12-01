@@ -2,7 +2,8 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Image } from "expo-image";
-import type { Mix } from "../services/mixes";
+import { mixSubtitle, mixTitle, type Mix } from "../services/mixes";
+import { useT } from "../i18n";
 import type { Track } from "../services/types";
 import { Artwork } from "./components";
 import { AppIcon } from "./icons";
@@ -71,14 +72,15 @@ export const MixCover = memo(function MixCover({ mix, size }: { mix: Mix; size: 
 });
 
 export function MixTile({ mix, size = 160, onPress }: { mix: Mix; size?: number; onPress: () => void }) {
+  const t = useT();
   return (
     <Press scale="tile" haptic="select" onPress={onPress} style={{ width: size }}>
       <MixCover mix={mix} size={size} />
       <Text style={styles.mixTitle} numberOfLines={1}>
-        {mix.title}
+        {mixTitle(mix, t)}
       </Text>
       <Text style={styles.mixSubtitle} numberOfLines={2}>
-        {mix.subtitle}
+        {mixSubtitle(mix, t)}
       </Text>
     </Press>
   );

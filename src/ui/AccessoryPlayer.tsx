@@ -9,11 +9,13 @@ import { useSquareArt } from "../services/squareArt";
 import { space, whiteAlpha, blackAlpha, type, colors } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
+import { useT } from "../i18n";
 
 // the now-playing bar in ios 26's tab bar accessory, laid out like apple music's:
 // the system draws the glass, we draw only artwork, title and two controls.
 // "inline" is the small pill next to the collapsed tab bar.
 export function AccessoryPlayer() {
+  const t = useT();
   const placement = NativeTabs.BottomAccessory.usePlacement();
   const dark = useColorScheme() !== "light";
   const track = usePlayer((state) => state.queue[state.index]);
@@ -38,11 +40,11 @@ export function AccessoryPlayer() {
           </Text>
         )}
       </View>
-      <Press scale="button" haptic="light" onPress={() => usePlayer.getState().toggle()} accessibilityLabel={playing ? "Dayandır" : "Çal"} style={styles.button}>
+      <Press scale="button" haptic="light" onPress={() => usePlayer.getState().toggle()} accessibilityLabel={playing ? t("common.pause") : t("common.play")} style={styles.button}>
         <PlayPauseIcon playing={playing || loading} size={inline ? 18 : 21} color={ink} />
       </Press>
       {inline ? null : (
-        <IconButton name="play-skip-forward" size={21} color={ink} onPress={() => void usePlayer.getState().next()} label="Növbəti" style={styles.button} />
+        <IconButton name="play-skip-forward" size={21} color={ink} onPress={() => void usePlayer.getState().next()} label={t("common.next")} style={styles.button} />
       )}
     </Press>
   );

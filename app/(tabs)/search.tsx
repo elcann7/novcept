@@ -30,9 +30,11 @@ import { colors, panel, radius, space, type, whiteAlpha, screenBg } from "../../
 import { usePlayer } from "../../src/store/player";
 import { usePlaylists } from "../../src/store/playlists";
 import { readJson, writeJson } from "../../src/store/storage";
+import { useT } from "../../src/i18n";
 
 /** a neutral tile; a small tilted cover of the genre is its only color */
 function CategoryTile({ category, wide, order }: { category: Category; wide: boolean; order: number }) {
+  const t = useT();
   const art = useCategoryArt(category);
   return (
     <Animated.View entering={enterItem(order)} style={[styles.categoryCell, wide && { width: "23.6%" }]}>
@@ -45,7 +47,7 @@ function CategoryTile({ category, wide, order }: { category: Category; wide: boo
       style={styles.category}
     >
       {art ? <Image source={{ uri: art }} style={styles.categoryArt} contentFit="cover" /> : null}
-      <Text style={styles.categoryTitle}>{category.title}</Text>
+      <Text style={styles.categoryTitle}>{t(category.label)}</Text>
     </Press>
     </Animated.View>
   );
@@ -56,6 +58,7 @@ const HISTORY_KEY = "search.history.v2";
 type HistoryItem = { query: string; track?: Track };
 
 export default function SearchScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const desktop = useDesktop();
   const { addTo } = useLocalSearchParams<{ addTo?: string }>();
@@ -133,7 +136,7 @@ export default function SearchScreen() {
           <>
             <View style={styles.header}>
               <ProfileButton size={36} />
-              <Text style={type.largeTitle}>Axtar</Text>
+              <Text style={type.largeTitle}>{t("tab.search")}</Text>
             </View>
             <Press
               scale="row"
@@ -143,11 +146,11 @@ export default function SearchScreen() {
               style={styles.fakeField}
             >
               <Icon name="search" size={22} color={colors.secondary} />
-              <Text style={styles.fakeText}>Nə dinləmək istəyirsən?</Text>
+              <Text style={styles.fakeText}>{t("search.placeholder")}</Text>
             </Press>
           </>
         )}
-        <Text style={[type.title, styles.browseTitle, desktop && { marginTop: 16, paddingHorizontal: 24 }]}>Hamısına bax</Text>
+        <Text style={[type.title, styles.browseTitle, desktop && { marginTop: 16, paddingHorizontal: 24 }]}>{t("search.browseAll")}</Text>
         <View style={[styles.grid, desktop && { paddingHorizontal: 24 }]}>
           {CATEGORIES.map((category, i) => (
             <CategoryTile key={category.id} category={category} wide={desktop} order={i} />
@@ -158,7 +161,7 @@ export default function SearchScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
-      {target ? <Text style={styles.addingTo}>“{target.name}” playlistinə əlavə et</Text> : null}
+      {target ? <Text style={styles.addingTo}>{t("search.addingTo", { name: target.name })}</Text> : null}
       {desktop ? <View style={{ height: 8 }} /> : <View style={styles.searchRow}>
         <View style={styles.field}>
           <Icon name="search" size={18} color={colors.secondary} />
@@ -178,20 +181,20 @@ export default function SearchScreen() {
               remember({ query: value });
               if (value !== submitted) fetchResults(value);
             }}
-            placeholder="Nə dinləmək istəyirsən?"
+            placeholder={t("search.placeholder")}
             placeholderTextColor={colors.secondary}
             returnKeyType="search"
             autoCorrect={false}
             style={styles.input}
           />
           {query ? (
-            <Press scale="button" hitSlop={10} onPress={() => setQuery("")} accessibilityLabel="Təmizlə">
+            <Press scale="button" hitSlop={10} onPress={() => setQuery("")} accessibilityLabel={t("common.clear")}>
               <Icon name="close-circle" size={18} color={colors.tertiary} />
             </Press>
           ) : null}
         </View>
         <Press scale="button" onPress={cancel} hitSlop={8}>
-          <Text style={styles.cancel}>Ləğv et</Text>
+          <Text style={styles.cancel}>{t("common.cancel")}</Text>
         </Press>
       </View>}
 
@@ -202,8 +205,8 @@ export default function SearchScreen() {
           data={history}
           keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.track?.id ?? `q:${item.query}`}
-          ListHeaderComponent={history.length ? <Text style={[type.title, styles.recentTitle]}>Son axtarışlar</Text> : undefined}
-          ListEmptyComponent={<EmptyState icon="musical-notes-outline" title="Nə dinləmək istəyirsən?" body="Mahnı, sənətçi və ya albom adı yaz." />}
+          ListHeaderComponent={history.length ? <Text style={[type.title, styles.recentTitle]}>{t("search.recent")}</Text> : undefined}
+          ListEmptyComponent={<EmptyState icon="musical-notes-outline" title={t("search.placeholder")} body={t("search.emptyBody")} />}
           renderItem={({ item }) => (
             <Press
               scale="row"
@@ -224,12 +227,12 @@ export default function SearchScreen() {
                 </Text>
                 {item.track ? (
                   <Text style={type.subhead} numberOfLines={1}>
-                    Mahnı • {artistLine(item.track.artists)}
+                    {t("common.song")} • {artistLine(item.track.artists)}
                   </Text>
                 ) : null}
               </View>
               {item.track ? (
-                <IconButton name="add-circle-outline" size={24} color={colors.secondary} onPress={() => usePlayer.getState().addToQueue(item.track!)} label="Növbəyə əlavə et" haptic="success" />
+                <IconButton name="add-circle-outline" size={24} color={colors.secondary} onPress={() => usePlayer.getState().addToQueue(item.track!)} label={t("trackMenu.addToQueue")} haptic="success" />
               ) : null}
               <IconButton
                 name="close"
@@ -240,7 +243,7 @@ export default function SearchScreen() {
                   setHistory(next);
                   writeJson(HISTORY_KEY, next);
                 }}
-                label="Sil"
+                label={t("common.remove")}
               />
             </Press>
           )}
@@ -253,7 +256,7 @@ export default function SearchScreen() {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}>
           {results.top && !target ? (
             <>
-              <SectionHeader title="Ən uyğun nəticə" />
+              <SectionHeader title={t("search.topResult")} />
               <Press
                 scale="tile"
                 haptic="select"
@@ -271,9 +274,9 @@ export default function SearchScreen() {
                   </Text>
                   <Text style={type.subhead} numberOfLines={1}>
                     {results.top.type === "track"
-                      ? ["Mahnı", artistLine(results.top.track.artists)].filter(Boolean).join(" · ")
+                      ? [t("common.song"), artistLine(results.top.track.artists)].filter(Boolean).join(" · ")
                       : results.top.collection.kind === "artist"
-                        ? "Sənətçi"
+                        ? t("common.artist")
                         : results.top.collection.subtitle}
                   </Text>
                 </View>
@@ -281,7 +284,7 @@ export default function SearchScreen() {
             </>
           ) : null}
 
-          {results.songs.length ? <SectionHeader title="Mahnılar" /> : null}
+          {results.songs.length ? <SectionHeader title={t("common.songsTitle")} /> : null}
           {results.songs.slice(0, target ? 20 : 8).map((track) =>
             target ? (
               <View key={track.id} style={styles.addRow}>
@@ -295,7 +298,7 @@ export default function SearchScreen() {
                   onPress={() => playOrAdd(track)}
                   style={{ marginRight: space(3) }}
                   haptic="success"
-                  label="Əlavə et"
+                  label={t("common.add")}
                 />
               </View>
             ) : (
@@ -306,9 +309,9 @@ export default function SearchScreen() {
           {!target
             ? (
                 [
-                  ["Sənətçilər", results.artists],
-                  ["Albomlar", results.albums],
-                  ["Playlistlər", results.playlists],
+                  [t("common.artists"), results.artists],
+                  [t("common.albums"), results.albums],
+                  [t("common.playlists"), results.playlists],
                 ] as const
               ).map(([title, cards]) =>
                 cards.length ? (
@@ -336,7 +339,7 @@ export default function SearchScreen() {
             : null}
         </ScrollView>
       ) : (
-        <EmptyState icon="alert-circle-outline" title="Axtarış alınmadı" body="İnterneti yoxla və yenidən cəhd et." />
+        <EmptyState icon="alert-circle-outline" title={t("search.failed")} body={t("search.failedBody")} />
       )}
     </View>
   );

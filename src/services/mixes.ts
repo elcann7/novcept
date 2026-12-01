@@ -4,11 +4,14 @@
 import type { Track } from "./types";
 import { upNext } from "./youtube";
 import { artistUnwanted, avoidPenalty, wantedBy, type TasteState } from "./taste";
+import type { T } from "../i18n";
 
 export interface Mix {
   id: string;
-  title: string;
-  subtitle: string;
+  /** the artist the mix is built around; the title and subtitle are made from it at render time (see mixTitle) */
+  artist: string;
+  /** up to two more artists heard in it */
+  others: string[];
   covers: string[];
   tracks: Track[];
 }
@@ -64,12 +67,21 @@ export async function buildMixes(seeds: { name: string; seed: Track }[], taste?:
       const others = artistsOf(tracks, name);
       return {
         id: `mix-${i + 1}`,
-        title: `${name} miksi`,
-        subtitle: [name, ...others].filter(Boolean).join(", ") + (others.length ? " və digərləri" : ""),
+        artist: name,
+        others,
         covers: [...new Set(tracks.map((track) => track.artwork).filter(Boolean))].slice(0, 4),
         tracks,
       } satisfies Mix;
     }),
   );
   return mixes.filter((mix): mix is Mix => mix !== null);
+}
+
+/** "<artist> Mix", in the language in effect: the title is never stored */
+export const mixTitle = (mix: Mix, t: T) => t("mix.title", { artist: mix.artist });
+
+/** "A, B and more" */
+export function mixSubtitle(mix: Mix, t: T) {
+  const names = [mix.artist, ...mix.others].filter(Boolean).join(", ");
+  return mix.others.length ? t("mix.andMore", { names }) : names;
 }

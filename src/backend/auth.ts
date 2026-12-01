@@ -2,6 +2,7 @@
 // signed out = the app as it always was. signed in = sync starts (src/backend/sync/runtime.ts).
 import { create } from "zustand";
 import { supabase, backendEnabled } from "./supabase";
+import { tr } from "../i18n";
 import { clearLocalData } from "./sync/local";
 import { endSync, startSync } from "./sync/runtime";
 
@@ -32,28 +33,28 @@ export function initAuth() {
   });
 }
 
-/** user-facing (Azerbaijani) text for a supabase auth error */
+/** user-facing text (in the language in effect) for a supabase auth error */
 function describe(error: { message?: string; code?: string; status?: number }): string {
   const code = error.code ?? "";
-  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || error.status === 429) return "Bir az sonra yenidən cəhd et";
-  if (code === "otp_expired" || code === "otp_disabled" || /expired|invalid/i.test(error.message ?? "")) return "Kod yanlışdır və ya vaxtı bitib";
-  if (code === "email_address_invalid" || code === "validation_failed") return "E-poçt düzgün deyil";
-  if (!error.status || /fetch|network/i.test(error.message ?? "")) return "İnternet yoxdur";
-  return "Alınmadı, yenidən cəhd et";
+  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || error.status === 429) return tr("authErr.rate");
+  if (code === "otp_expired" || code === "otp_disabled" || /expired|invalid/i.test(error.message ?? "")) return tr("authErr.code");
+  if (code === "email_address_invalid" || code === "validation_failed") return tr("authErr.email");
+  if (!error.status || /fetch|network/i.test(error.message ?? "")) return tr("authErr.offline");
+  return tr("authErr.generic");
 }
 
 export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
 
 /** emails the 6-digit code. returns null on success, or the message to show */
 export async function sendCode(email: string): Promise<string | null> {
-  if (!supabase) return "Hesab söndürülüb";
+  if (!supabase) return tr("authErr.disabled");
   const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true } });
   return error ? describe(error) : null;
 }
 
 /** checks the code. returns null on success (the session is set), or the message to show */
 export async function verifyCode(email: string, code: string): Promise<string | null> {
-  if (!supabase) return "Hesab söndürülüb";
+  if (!supabase) return tr("authErr.disabled");
   const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code, type: "email" });
   return error ? describe(error) : null;
 }

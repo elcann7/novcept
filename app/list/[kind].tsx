@@ -15,19 +15,21 @@ import { useDesktop, usePageArtwork } from "../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../src/ui/desktop/Cards";
 import { useLibrary } from "../../src/store/library";
 import { usePlayer } from "../../src/store/player";
+import { useT, type Key } from "../../src/i18n";
 
 type Kind = "liked" | "downloads" | "recent";
 
-const META: Record<Kind, { title: string; gradient: [string, string]; icon: IconName; empty: string }> = {
-  liked: { title: "Bəyənilən mahnılar", gradient: [colors.elevated, colors.bg], icon: "heart", empty: "Pleyerdəki ürəyə toxun, mahnı burada görünəcək." },
-  downloads: { title: "Yükləmələr", gradient: [colors.elevated, colors.bg], icon: "arrow-down-circle", empty: "Mahnının menyusundan “Yüklə” seç: internetsiz də çalacaq." },
-  recent: { title: "Son dinlənilənlər", gradient: [colors.elevated, colors.bg], icon: "time", empty: "Hələ heç nə dinləməmisən." },
+const META: Record<Kind, { title: Key; gradient: [string, string]; icon: IconName; empty: Key }> = {
+  liked: { title: "lib.likedSongs", gradient: [colors.elevated, colors.bg], icon: "heart", empty: "list.likedEmpty" },
+  downloads: { title: "lib.downloads", gradient: [colors.elevated, colors.bg], icon: "arrow-down-circle", empty: "list.downloadsEmpty" },
+  recent: { title: "home.recent", gradient: [colors.elevated, colors.bg], icon: "time", empty: "list.recentEmpty" },
 };
 
 const formatBytes = (bytes: number) => (bytes > 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
 // liked songs, downloads and history as one playlist-like page
 export default function ListScreen() {
+  const t = useT();
   const { kind: raw } = useLocalSearchParams<{ kind: Kind }>();
   const kind: Kind = raw === "downloads" || raw === "recent" ? raw : "liked";
   const meta = META[kind];
@@ -65,11 +67,11 @@ export default function ListScreen() {
                     </View>
                   )
                 }
-                kind="Playlist"
-                title={meta.title}
+                kind={t("common.playlist")}
+                title={t(meta.title)}
                 meta={
                   <Text style={[type.subhead, { fontWeight: "500" }]}>
-                    {tracks.length} mahnı{kind === "downloads" && bytes ? ` · ${formatBytes(bytes)}` : ""}
+                    {t("common.songs", { count: tracks.length })}{kind === "downloads" && bytes ? ` · ${formatBytes(bytes)}` : ""}
                   </Text>
                 }
               />
@@ -77,7 +79,7 @@ export default function ListScreen() {
                 <>
                   <DeskActions>
                     <PlayCircle onPress={() => play(0)} />
-                    <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * tracks.length), true)} label="Qarışdır" />
+                    <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * tracks.length), true)} label={t("common.shuffle")} />
                   </DeskActions>
                   <TrackTableHeader />
                 </>
@@ -93,9 +95,9 @@ export default function ListScreen() {
                   <Icon name={meta.icon} size={72} />
                 </View>
               )}
-              <Text style={[type.largeTitle, styles.title]}>{meta.title}</Text>
+              <Text style={[type.largeTitle, styles.title]}>{t(meta.title)}</Text>
               <Text style={type.subhead}>
-                {tracks.length} mahnı{kind === "downloads" && bytes ? ` · ${formatBytes(bytes)} telefonda` : ""}
+                {t("common.songs", { count: tracks.length })}{kind === "downloads" && bytes ? ` · ${t("list.onDevice", { size: formatBytes(bytes) })}` : ""}
               </Text>
             </LinearGradient>
             {tracks.length ? (
@@ -112,7 +114,7 @@ export default function ListScreen() {
           </View>
           )
         }
-        ListEmptyComponent={<EmptyState icon={meta.icon} title="Burada hələ heç nə yoxdur" body={meta.empty} />}
+        ListEmptyComponent={<EmptyState icon={meta.icon} title={t("list.emptyTitle")} body={t(meta.empty)} />}
         renderItem={({ item, index }) => <TrackRow track={item} index={index} enter={index} onPress={() => play(index)} onMore={() => openTrackMenu(item)} />}
         ListFooterComponent={<View style={{ height: BOTTOM_SPACE }} />}
       />

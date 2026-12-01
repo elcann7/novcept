@@ -1,5 +1,6 @@
 // browser: the now-playing marker, 3 equalizer bars driven by requestAnimationFrame.
 // they hold a still shape when paused, with reduced motion, or when the tab is hidden.
+import { tr } from "../i18n";
 import { createElement, memo, useEffect, useRef } from "react";
 import { colors } from "./theme";
 
@@ -30,7 +31,7 @@ export const NowPlayingBars = memo(function NowPlayingBars({ playing }: { playin
     "span",
     {
       role: "img",
-      "aria-label": "Çalır",
+      "aria-label": tr("player.nowPlaying"),
       style: { display: "inline-flex", alignItems: "flex-end", justifyContent: "space-between", width: SIZE, height: SIZE, flexShrink: 0 },
     },
     [0, 1, 2].map((i) =>

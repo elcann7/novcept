@@ -18,6 +18,7 @@ import { faceFor } from "../fonts";
 import { duration, easing, HAS_HOVER, spring } from "../motion";
 import { colors, panel, type, whiteAlpha } from "../theme";
 import { useLibrary } from "../../store/library";
+import { useT } from "../../i18n";
 import type { ArtistRef, Track } from "../../services/types";
 
 export const CLEAR = whiteAlpha(0);
@@ -292,6 +293,7 @@ export function PlayPauseMorph({ playing, size = 20, color = colors.onAccent }: 
 
 /** the like heart: scales 1 -> 1.28 -> 1 and switches outline/fill at the peak. key it by track */
 export function HeartButton({ track, size = 36, glyph = 20 }: { track: Track; size?: number; glyph?: number }) {
+  const t = useT();
   const liked = useLibrary((s) => s.liked.some((t) => t.id === track.id));
   const [shown, setShown] = useState(liked);
   const pop = useSharedValue(1);
@@ -303,12 +305,12 @@ export function HeartButton({ track, size = 36, glyph = 20 }: { track: Track; si
   }, [liked]); // eslint-disable-line react-hooks/exhaustive-deps
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
-    <Tip label={liked ? "Bəyənməni götür" : "Bəyən"}>
+    <Tip label={liked ? t("common.unlike") : t("common.like")}>
       <Press
         onPress={() => useLibrary.getState().toggleLike(track)}
         haptic="success"
         scale="button"
-        accessibilityLabel={liked ? "Bəyənməni götür" : "Bəyən"}
+        accessibilityLabel={liked ? t("common.unlike") : t("common.like")}
         hoverColor={whiteAlpha(0.1)}
         baseColor={CLEAR}
         style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center" }}

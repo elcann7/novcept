@@ -4,6 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { search, searchSongs } from "../../src/services/youtube";
 import { categoryById } from "../../src/ui/categories";
+import { useT } from "../../src/i18n";
 import { useAsync } from "../../src/ui/useAsync";
 import { BackButton, CollectionTile, EmptyState, PlayFab, SectionHeader, TrackRow } from "../../src/ui/components";
 import { RowsSkeleton } from "../../src/ui/Skeleton";
@@ -15,6 +16,7 @@ import { usePlayer } from "../../src/store/player";
 
 // a genre / mood from the search tab: its songs and playlists
 export default function CategoryScreen() {
+  const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const category = categoryById(id ?? "");
   const insets = useSafeAreaInsets();
@@ -27,7 +29,7 @@ export default function CategoryScreen() {
   if (!category)
     return (
       <View style={styles.root}>
-        <EmptyState icon="alert-circle-outline" title="Tapılmadı" />
+        <EmptyState icon="alert-circle-outline" title={t("common.notFound")} />
       </View>
     );
 
@@ -42,14 +44,14 @@ export default function CategoryScreen() {
         ListHeaderComponent={
           <View>
             <View style={[styles.hero, { paddingTop: insets.top + space(16) }]}>
-              <Text style={styles.title}>{category.title}</Text>
+              <Text style={styles.title}>{t(category.label)}</Text>
               {songs.length ? (
                 <PlayFab onPress={() => play(0)} />
               ) : null}
             </View>
             {data.data?.playlists.length ? (
               <>
-                <SectionHeader title="Playlistlər" />
+                <SectionHeader title={t("common.playlists")} />
                 <FlatList
                   horizontal
                   data={data.data.playlists}
@@ -60,7 +62,7 @@ export default function CategoryScreen() {
                 />
               </>
             ) : null}
-            {songs.length ? <SectionHeader title="Mahnılar" /> : null}
+            {songs.length ? <SectionHeader title={t("common.songsTitle")} /> : null}
             {data.loading ? <View style={{ marginTop: space(6) }}><RowsSkeleton count={8} /></View> : null}
           </View>
         }

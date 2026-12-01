@@ -14,10 +14,9 @@ import { useAuth } from "../src/backend/auth";
 import { supabase } from "../src/backend/supabase";
 import { syncEngine } from "../src/backend/sync/runtime";
 import { Icon } from "../src/ui/components";
+import { useT } from "../src/i18n";
 
 const HANDLE_RE = /^[a-z0-9_.]{3,20}$/;
-const TAKEN = "Bu istifadəçi adı artıq tutulub";
-const INVALID = "3–20 simvol: kiçik hərf, rəqəm, _ və .";
 
 /** is the handle used by someone else? null = could not tell (offline, signed out, private profile): the cloud's answer on sync is final */
 async function handleTaken(handle: string, uid: string): Promise<boolean | null> {
@@ -66,6 +65,7 @@ export default function EditProfileScreen() {
 }
 
 function EditProfileContent() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const saved = useSettings.getState();
   const [name, setName] = useState(saved.displayName);
@@ -93,7 +93,7 @@ function EditProfileContent() {
   const value = clean(handle);
   const invalid = value !== "" && !HANDLE_RE.test(value);
   const changed = value !== "" && value !== saved.handle;
-  const problem = invalid ? INVALID : taken !== null && taken === value ? TAKEN : null;
+  const problem = invalid ? t("editProfile.invalid") : taken !== null && taken === value ? t("editProfile.taken") : null;
 
   // while typing: ask the cloud (only for a signed-in user and a valid, changed handle)
   useEffect(() => {
@@ -139,14 +139,14 @@ function EditProfileContent() {
       contentContainerStyle={{ paddingHorizontal: space(5), paddingTop: space(6), paddingBottom: insets.bottom + space(6) }}
     >
       <View style={styles.top}>
-        <Text style={type.title}>Profili redaktə et</Text>
+        <Text style={type.title}>{t("editProfile.title")}</Text>
         <Press scale="button" onPress={() => void done()} hitSlop={10} style={invalid || problem ? { opacity: 0.35 } : null}>
-          <Text style={styles.done}>Hazır</Text>
+          <Text style={styles.done}>{t("common.done")}</Text>
         </Press>
       </View>
 
       <View style={styles.photoBlock}>
-        <Press scale="button" onPress={pick} accessibilityLabel="Şəkli dəyiş" style={styles.photo}>
+        <Press scale="button" onPress={pick} accessibilityLabel={t("editProfile.changePhoto")} style={styles.photo}>
           {photo ? (
             <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
           ) : (
@@ -155,17 +155,17 @@ function EditProfileContent() {
         </Press>
         <View style={styles.photoActions}>
           <Press scale="button" onPress={pick} hitSlop={8}>
-            <Text style={styles.link}>{photo ? "Şəkli dəyiş" : "Şəkil seç"}</Text>
+            <Text style={styles.link}>{photo ? t("editProfile.changePhoto") : t("editProfile.choosePhoto")}</Text>
           </Press>
           {photo ? (
             <Press scale="button" onPress={() => setPhoto(null)} hitSlop={8}>
-              <Text style={[styles.link, { color: colors.secondary }]}>Şəkli sil</Text>
+              <Text style={[styles.link, { color: colors.secondary }]}>{t("editProfile.removePhoto")}</Text>
             </Press>
           ) : null}
         </View>
       </View>
 
-      <Text style={styles.label}>Ad</Text>
+      <Text style={styles.label}>{t("editProfile.name")}</Text>
       <TextInput
         value={name}
         onChangeText={setName}
@@ -174,7 +174,7 @@ function EditProfileContent() {
         returnKeyType="next"
         placeholderTextColor={colors.tertiary}
       />
-      <Text style={styles.label}>İstifadəçi adı</Text>
+      <Text style={styles.label}>{t("editProfile.username")}</Text>
       <View style={[styles.input, problem ? styles.inputError : null]}>
         <Text style={styles.at}>@</Text>
         <TextInput

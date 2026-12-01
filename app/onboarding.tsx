@@ -14,6 +14,7 @@ import { colors, fontSize, radius, space, type, screenBg } from "../src/ui/theme
 import { usePicks, type ArtistPick } from "../src/store/picks";
 import { useMixes } from "../src/store/mixes";
 import { useForYou } from "../src/store/forYou";
+import { useT } from "../src/i18n";
 
 const MIN_PICKS = 3;
 const COLUMNS = 3;
@@ -56,6 +57,7 @@ function ArtistCell({ card, size, selected, onPress }: { card: CollectionCard; s
 }
 
 export default function OnboardingScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [suggested, setSuggested] = useState<CollectionCard[]>([]);
@@ -155,11 +157,11 @@ export default function OnboardingScreen() {
     <View style={styles.root}>
       <View style={[styles.top, { paddingTop: insets.top + space(3) }]}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Kimləri dinləyirsən?</Text>
-          <Text style={styles.hint}>Ən azı {MIN_PICKS} sənətçi seç</Text>
+          <Text style={styles.title}>{t("onboarding.title")}</Text>
+          <Text style={styles.hint}>{t("onboarding.hint", { count: MIN_PICKS })}</Text>
         </View>
         <Press scale="button" onPress={skip} hitSlop={12} >
-          <Text style={styles.skip}>Keç</Text>
+          <Text style={styles.skip}>{t("common.skip")}</Text>
         </Press>
       </View>
       <View style={styles.search}>
@@ -167,7 +169,7 @@ export default function OnboardingScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Sənətçi axtar"
+          placeholder={t("onboarding.search")}
           placeholderTextColor={colors.tertiary}
           style={styles.input}
           autoCorrect={false}
@@ -214,7 +216,7 @@ export default function OnboardingScreen() {
           haptic="success"
           style={styles.cta}
         >
-          <Text style={styles.ctaText}>Hazırdır</Text>
+          <Text style={styles.ctaText}>{t("onboarding.cta")}</Text>
         </Press>
       </View>
     </View>

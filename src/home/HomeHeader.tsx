@@ -3,25 +3,27 @@ import { Text } from "../ui/Text";
 import { ProfileButton } from "../ui/ProfileButton";
 import { Press } from "../ui/Press";
 import { colors, panel, radius, space, type } from "../ui/theme";
+import { useT, type Key } from "../i18n";
 
 export type HomeFilter = "all" | "songs" | "mixes" | "playlists";
 
-const CHIPS: [HomeFilter, string][] = [
-  ["all", "Hamısı"],
-  ["songs", "Mahnılar"],
-  ["mixes", "Mikslər"],
-  ["playlists", "Playlistlər"],
+const CHIPS: [HomeFilter, Key][] = [
+  ["all", "common.all"],
+  ["songs", "common.songsTitle"],
+  ["mixes", "common.mixes"],
+  ["playlists", "common.playlists"],
 ];
 
 // the avatar, then the filter chips on the same row (spotify's home header)
 export function HomeHeader({ value, onChange }: { value: HomeFilter; onChange: (filter: HomeFilter) => void }) {
+  const t = useT();
   return (
     <View style={styles.row}>
       <View style={styles.avatar}>
         <ProfileButton size={36} />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {CHIPS.map(([id, label]) => {
+        {CHIPS.map(([id, labelKey]) => {
           const active = id === value;
           return (
             <Press
@@ -34,7 +36,7 @@ export function HomeHeader({ value, onChange }: { value: HomeFilter; onChange: (
               hoverColor={active ? colors.accent : panel.elevatedHover}
               style={[styles.chip, { backgroundColor: active ? colors.accent : colors.elevated }]}
             >
-              <Text style={[styles.label, active && { color: colors.onAccent }]}>{label}</Text>
+              <Text style={[styles.label, active && { color: colors.onAccent }]}>{t(labelKey)}</Text>
             </Press>
           );
         })}

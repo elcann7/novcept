@@ -7,14 +7,16 @@ import type { Track } from "./types";
 import { upNext } from "./youtube";
 import { avoidPenalty, wantedBy, type TasteState } from "./taste";
 import type { WaveNovelty } from "../store/settings";
+import type { Key } from "../i18n";
 
 /** share of new artists per level */
 export const NOVELTY_RATIO: Record<WaveNovelty, number> = { known: 0.1, balanced: 0.4, fresh: 0.7 };
 
-export const NOVELTY_LABEL: Record<WaveNovelty, { title: string; note: string }> = {
-  known: { title: "Tanış", note: "Təxminən 10% yeni ifaçı" },
-  balanced: { title: "Balans", note: "Təxminən 40% yeni ifaçı" },
-  fresh: { title: "Təzə", note: "Təxminən 70% yeni ifaçı" },
+/** the dial's labels: dictionary keys and the percentage the note shows */
+export const NOVELTY_LABEL: Record<WaveNovelty, { title: Key; percent: number }> = {
+  known: { title: "wave.known", percent: 10 },
+  balanced: { title: "wave.balanced", percent: 40 },
+  fresh: { title: "wave.fresh", percent: 70 },
 };
 
 const BATCH = 30;

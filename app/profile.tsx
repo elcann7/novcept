@@ -24,27 +24,28 @@ import { usePlaylists } from "../src/store/playlists";
 import { useSettings } from "../src/store/settings";
 import { BOTTOM_SPACE } from "../src/ui/Shelves";
 import { AccountRow } from "../src/ui/AccountRow";
+import { useT, type Key, type T } from "../src/i18n";
 
 // the system's own segmented control (its typings predate react 19's class types)
 const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<SegmentedControlProps>;
 
-const RANGES: { id: Range; label: string }[] = [
-  { id: "week", label: "Həftə" },
-  { id: "month", label: "Ay" },
-  { id: "all", label: "Hamısı" },
+const RANGES: { id: Range; label: Key }[] = [
+  { id: "week", label: "profile.week" },
+  { id: "month", label: "profile.month" },
+  { id: "all", label: "profile.all" },
 ];
 
 const MARGIN = space(4);
 const FEW = 5;
 const MANY = 10;
 
-/** 108 267 000 ms -> "30 saat 4 dəq" */
-function duration(ms: number) {
+/** 108 267 000 ms -> "30 h 4 min" (the units come from the dictionary) */
+function duration(ms: number, t: T) {
   const minutes = Math.round(ms / 60000);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  if (!hours) return `${rest} dəq`;
-  return rest ? `${hours} saat ${rest} dəq` : `${hours} saat`;
+  if (!hours) return t("common.min", { n: rest });
+  return rest ? `${t("common.hour", { n: hours })} ${t("common.min", { n: rest })}` : t("common.hour", { n: hours });
 }
 
 const trackOf = (row: { trackId: string; title: string; artist: string; artwork: string; durationMs?: number; artistId?: string | null }): Track => ({
@@ -75,6 +76,7 @@ function PillButton({ label, onPress }: { label: string; onPress: () => void }) 
 }
 
 function TrackLine({ rank, track, onPlay }: { rank: number; track: Track; onPlay: () => void }) {
+  const t = useT();
   return (
     <Press scale="row" onPress={onPlay} hoverColor={whiteAlpha(0.06)} style={styles.row}>
       <Text style={styles.rank}>{rank}</Text>
@@ -87,12 +89,13 @@ function TrackLine({ rank, track, onPlay }: { rank: number; track: Track; onPlay
           {track.artists[0]?.name}
         </Text>
       </View>
-      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label="Daha çox" style={{ marginRight: -space(2) }} />
+      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label={t("common.more")} style={{ marginRight: -space(2) }} />
     </Press>
   );
 }
 
 function ArtistLine({ rank, artist, onOpen }: { rank: number; artist: TopArtist; onOpen: () => void }) {
+  const t = useT();
   const photo = useArtistPhoto(artist.artistId, artist.artwork);
   return (
     <Press scale="row" haptic="select" onPress={onOpen} hoverColor={whiteAlpha(0.06)} style={styles.row}>
@@ -103,7 +106,7 @@ function ArtistLine({ rank, artist, onOpen }: { rank: number; artist: TopArtist;
           {artist.artist}
         </Text>
         <Text style={type.subhead} numberOfLines={1}>
-          {artist.plays} dinləmə
+          {t("profile.plays", { count: artist.plays })}
         </Text>
       </View>
     </Press>
@@ -111,13 +114,15 @@ function ArtistLine({ rank, artist, onOpen }: { rank: number; artist: TopArtist;
 }
 
 function Expander({ open, onPress }: { open: boolean; onPress: () => void }) {
+  const t = useT();
   return (
-    <TextLink label={open ? "Daha az göstər" : "Hamısını göstər"} onPress={onPress} style={styles.more} />
+    <TextLink label={open ? t("common.showLess") : t("common.showAll")} onPress={onPress} style={styles.more} />
   );
 }
 
 // the listener: who, how much, what. data comes from the listening log (src/store/plays.ts)
 export default function ProfileScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const desktop = useDesktop();
   const name = useSettings((state) => state.displayName);
@@ -156,20 +161,20 @@ export default function ProfileScreen() {
 
   const share = () => {
     const top = listening.artists.slice(0, 3).map((artist) => artist.artist);
-    void Share.share({ message: top.length ? `Novcept-də dinlədiklərim: ${top.join(", ")}` : "Novcept-də musiqi dinləyirəm" });
+    void Share.share({ message: top.length ? t("profile.share", { artists: top.join(", ") }) : t("profile.shareEmpty") });
   };
 
   return (
     <View style={styles.root}>
       <View style={[styles.top, { paddingTop: desktop ? space(3) : insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label="Geri" />
+        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label={t("common.back")} />
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: insets.bottom + BOTTOM_SPACE }}>
         <AccountRow />
         <View style={styles.header}>
           <Avatar size={96} />
           <Text style={[type.largeTitle, styles.name]} numberOfLines={1}>
-            {name.trim() || "Profil"}
+            {name.trim() || t("menu.profile")}
           </Text>
           {handle ? (
             <Text style={styles.handle} numberOfLines={1}>
@@ -177,14 +182,14 @@ export default function ProfileScreen() {
             </Text>
           ) : null}
           <View style={styles.buttons}>
-            <PillButton label="Profili redaktə et" onPress={() => router.push("/edit-profile")} />
-            <PillButton label="Paylaş" onPress={share} />
+            <PillButton label={t("profile.edit")} onPress={() => router.push("/edit-profile")} />
+            <PillButton label={t("common.share")} onPress={share} />
           </View>
         </View>
 
         <View style={styles.segmentedBox}>
           <SegmentedControl
-            values={RANGES.map((r) => r.label)}
+            values={RANGES.map((r) => t(r.label))}
             selectedIndex={RANGES.findIndex((r) => r.id === range)}
             onChange={(event) => setRange(RANGES[event.nativeEvent.selectedSegmentIndex]?.id ?? "week")}
             appearance="dark"
@@ -197,14 +202,14 @@ export default function ProfileScreen() {
         {hasData ? (
           <View style={styles.total}>
             <Text style={styles.totalNumber} numberOfLines={1} adjustsFontSizeToFit>
-              {duration(listening.totalMs)}
+              {duration(listening.totalMs, t)}
             </Text>
-            <Text style={styles.totalLabel}>dinləmə · {listening.plays} mahnı çalındı</Text>
+            <Text style={styles.totalLabel}>{t("profile.totalLabel", { count: listening.plays })}</Text>
           </View>
         ) : null}
 
         {shownTracks.length ? (
-          <Section title="Top mahnılar">
+          <Section title={t("profile.topSongs")}>
             {shownTracks.map((track, i) => (
               <TrackLine key={track.id} rank={i + 1} track={track} onPlay={() => play(tracks, i)} />
             ))}
@@ -213,7 +218,7 @@ export default function ProfileScreen() {
         ) : null}
 
         {shownArtists.length ? (
-          <Section title="Top ifaçılar">
+          <Section title={t("profile.topArtists")}>
             {shownArtists.map((artist, i) => (
               <ArtistLine key={artist.artist} rank={i + 1} artist={artist} onOpen={() => openArtist(artist)} />
             ))}
@@ -221,7 +226,7 @@ export default function ProfileScreen() {
         ) : null}
 
         {recent.length ? (
-          <Section title="Son dinlənənlər">
+          <Section title={t("home.recent")}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
               {recent.map((track, i) => (
                 <Press key={track.id} scale="tile" haptic="select" onPress={() => play(recent, i)} style={styles.cover}>
@@ -239,7 +244,7 @@ export default function ProfileScreen() {
         ) : null}
 
         {pinned.length ? (
-          <Section title="Sancılmış playlistlər">
+          <Section title={t("profile.pinned")}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
               {pinned.map((playlist) => (
                 <Press key={playlist.id} scale="tile" haptic="select" onPress={() => router.push(`/playlist/${playlist.id}`)} style={styles.cover}>
@@ -248,7 +253,7 @@ export default function ProfileScreen() {
                     {playlist.name}
                   </Text>
                   <Text style={styles.coverArtist} numberOfLines={1}>
-                    {playlist.tracks.length} mahnı
+                    {t("common.songs", { count: playlist.tracks.length })}
                   </Text>
                 </Press>
               ))}

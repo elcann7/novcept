@@ -23,10 +23,12 @@ import { useDesktop, usePageArtwork } from "../../../src/ui/desktop/desktop";
 import { DeskActions, DeskPageHeader, PlayCircle, TrackTableHeader } from "../../../src/ui/desktop/Cards";
 import { usePlayer } from "../../../src/store/player";
 import { useLibrary } from "../../../src/store/library";
+import { useT } from "../../../src/i18n";
 
 const loaders: Record<CollectionKind, (id: string) => Promise<Collection>> = { album, playlist, artist };
 
 function DownloadAllButton({ data }: { data: Collection }) {
+  const t = useT();
   const downloads = useLibrary((s) => s.downloads);
   const downloading = useLibrary((s) => s.downloading);
   const total = data.tracks.length;
@@ -34,7 +36,7 @@ function DownloadAllButton({ data }: { data: Collection }) {
   const busy = data.tracks.some((track) => downloading[track.id]);
   const all = total > 0 && done === total;
   return (
-    <RoundButton label="Yüklə" disabled={all || busy} onPress={() => void useLibrary.getState().downloadAll(data.tracks)}>
+    <RoundButton label={t("common.download")} disabled={all || busy} onPress={() => void useLibrary.getState().downloadAll(data.tracks)}>
       {busy ? (
         <Text style={styles.progress}>
           {done}/{total}
@@ -47,6 +49,7 @@ function DownloadAllButton({ data }: { data: Collection }) {
 }
 
 export default function CollectionScreen() {
+  const t = useT();
   const { kind, id } = useLocalSearchParams<{ kind: CollectionKind; id: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -71,17 +74,17 @@ export default function CollectionScreen() {
           <DeskPageHeader
             round={isArtist}
             cover={<Artwork uri={data.artwork} size={220} round={isArtist} style={{ borderRadius: isArtist ? 110 : 6 }} />}
-            kind={kind === "album" ? "Albom" : isArtist ? "Sənətçi" : "Playlist"}
+            kind={kind === "album" ? t("common.album") : isArtist ? t("common.artist") : t("common.playlist")}
             title={data.title}
             meta={
               <Text style={styles.deskMeta} numberOfLines={2}>
-                {[data.subtitle, data.tracks.length ? `${data.tracks.length} mahnı` : ""].filter(Boolean).join(" · ")}
+                {[data.subtitle, data.tracks.length ? t("common.songs", { count: data.tracks.length }) : ""].filter(Boolean).join(" · ")}
               </Text>
             }
           />
           <DeskActions>
             <PlayCircle onPress={() => play(0)} />
-            <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, data.tracks.length)), true)} label="Qarışdır" />
+            <IconButton name="shuffle" size={28} color={colors.secondary} onPress={() => play(Math.floor(Math.random() * Math.max(1, data.tracks.length)), true)} label={t("common.shuffle")} />
             <DownloadAllButton data={data} />
           </DeskActions>
           {data.tracks.length ? <TrackTableHeader showAlbum={kind !== "album"} /> : null}
@@ -101,10 +104,10 @@ export default function CollectionScreen() {
             </View>
           </View>
           <View style={styles.buttons}>
-            <PillButton primary icon="play" label="Çal" onPress={() => play(0)} />
-            <PillButton icon="shuffle" label="Qarışdır" onPress={() => play(0, true)} />
+            <PillButton primary icon="play" label={t("common.play")} onPress={() => play(0)} />
+            <PillButton icon="shuffle" label={t("common.shuffle")} onPress={() => play(0, true)} />
           </View>
-          {data.tracks.length ? <Text style={[type.title, styles.sub]}>Populyar</Text> : null}
+          {data.tracks.length ? <Text style={[type.title, styles.sub]}>{t("common.popular")}</Text> : null}
         </View>
       );
     return (
@@ -116,18 +119,18 @@ export default function CollectionScreen() {
           {data.title}
         </Text>
         {data.subtitle ? (
-          <Text style={[type.subhead, { textAlign: "center" }]} numberOfLines={2}>
+          <Text style={[type.subhead, { alignSelf: "stretch", textAlign: "left" }]} numberOfLines={2}>
             {data.subtitle}
           </Text>
         ) : null}
         <View style={styles.buttons}>
           <DownloadAllButton data={data} />
-          <PillButton primary icon="play" label="Çal" onPress={() => play(0)} style={styles.pillWide} />
-          <PillButton icon="shuffle" label="Qarışdır" onPress={() => play(0, true)} style={styles.pillWide} />
+          <PillButton primary icon="play" label={t("common.play")} onPress={() => play(0)} style={styles.pillWide} />
+          <PillButton icon="shuffle" label={t("common.shuffle")} onPress={() => play(0, true)} style={styles.pillWide} />
         </View>
       </View>
     );
-  }, [data, isArtist, width, insets.top, desktop]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, isArtist, width, insets.top, desktop, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={styles.root}>
@@ -140,7 +143,7 @@ export default function CollectionScreen() {
           </View>
         </View>
       ) : !data ? (
-        <EmptyState icon="alert-circle-outline" title="Açılmadı" body={state.error ?? undefined} />
+        <EmptyState icon="alert-circle-outline" title={t("collection.failed")} body={state.error ?? undefined} />
       ) : (
         <FlatList
           data={data.tracks}
@@ -184,8 +187,8 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     shadowOffset: { width: 0, height: 12 },
   },
-  heroTitle: { textAlign: "center", marginTop: space(4), marginBottom: space(1) },
-  buttons: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space(3), marginTop: space(4), paddingHorizontal: space(4) },
+  heroTitle: { alignSelf: "stretch", textAlign: "left", marginTop: space(4), marginBottom: space(1) },
+  buttons: { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", alignSelf: "stretch", gap: space(3), marginTop: space(4), paddingHorizontal: space(4) },
   pillWide: { flex: 1, maxWidth: 150 },
   deskMeta: { ...type.subhead, fontWeight: "500" },
   progress: { ...type.micro, color: colors.secondary, letterSpacing: 0 },

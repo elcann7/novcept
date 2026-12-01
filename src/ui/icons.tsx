@@ -73,6 +73,7 @@ import { Waveform } from "phosphor-react-native/src/icons/Waveform";
 import { X } from "phosphor-react-native/src/icons/X";
 import { XCircle } from "phosphor-react-native/src/icons/XCircle";
 import { colors } from "./theme";
+import { useCurrentLanguage } from "../i18n";
 
 type Glyph = [ComponentType<IconProps>, IconWeight];
 const line = (icon: ComponentType<IconProps>): Glyph => [icon, "regular"];
@@ -168,6 +169,9 @@ const GLYPHS: Record<string, Glyph> = {
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
+/** drawn pointing the other way in right-to-left languages (transport, speaker and shuffle glyphs are not) */
+const MIRRORED = new Set<string>(["chevron-back", "chevron-forward"]);
+
 export function AppIcon({
   name,
   size = 22,
@@ -181,10 +185,11 @@ export function AppIcon({
   weight?: IconWeight;
 }) {
   const glyph = GLYPHS[name];
+  const rtl = useCurrentLanguage().rtl;
   if (!glyph) {
     if (__DEV__) console.warn(`[icons] no Phosphor glyph for "${name}", drawing Ionicons`);
     return <Ionicons name={name} size={size} color={color} />;
   }
   const [Glyph, implied] = glyph;
-  return <Glyph size={size} color={color} weight={weight ?? implied} />;
+  return <Glyph size={size} color={color} weight={weight ?? implied} mirrored={Boolean(rtl) && MIRRORED.has(name)} />;
 }

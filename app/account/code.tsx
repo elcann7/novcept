@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { sendCode, verifyCode } from "../../src/backend/auth";
 import { IconButton } from "../../src/ui/components";
 import { colors, fontSize, radius, screenBg, space, type } from "../../src/ui/theme";
+import { useT } from "../../src/i18n";
 
 const LENGTH = 6;
 const RESEND_AFTER = 30;
@@ -15,6 +16,7 @@ const RESEND_AFTER = 30;
 // one real (invisible) input holds the digits, six boxes only draw them: typing advances by itself,
 // a pasted code fills every box, and the system's "code from email" suggestion works.
 export default function CodeScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { email = "" } = useLocalSearchParams<{ email?: string }>();
   const [code, setCode] = useState("");
@@ -74,11 +76,11 @@ export default function CodeScreen() {
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label="Geri" />
+        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label={t("common.back")} />
       </View>
 
       <View style={styles.head}>
-        <Text style={type.largeTitle}>Kodu daxil et</Text>
+        <Text style={type.largeTitle}>{t("account.enterCode")}</Text>
         <Text style={styles.email} numberOfLines={1}>
           {email}
         </Text>
@@ -107,7 +109,7 @@ export default function CodeScreen() {
           maxLength={LENGTH + 2}
           caretHidden
           editable={!busy}
-          accessibilityLabel="Kod"
+          accessibilityLabel={t("account.code")}
         />
       </Animated.View>
       <Text style={styles.error} numberOfLines={2}>
@@ -116,10 +118,10 @@ export default function CodeScreen() {
 
       <View style={[styles.foot, { paddingBottom: insets.bottom + space(4) }]}>
         <Press scale="button" onPress={resend} disabled={wait > 0 || busy} hitSlop={10} >
-          <Text style={[styles.link, wait > 0 && { color: colors.tertiary }]}>{wait > 0 ? `Yenidən göndər (${wait})` : "Yenidən göndər"}</Text>
+          <Text style={[styles.link, wait > 0 && { color: colors.tertiary }]}>{wait > 0 ? t("account.resendIn", { seconds: wait }) : t("account.resend")}</Text>
         </Press>
         <Press scale="button" onPress={() => router.back()} hitSlop={10} >
-          <Text style={styles.link}>E-poçtu dəyiş</Text>
+          <Text style={styles.link}>{t("account.changeEmail")}</Text>
         </Press>
       </View>
     </KeyboardAvoidingView>

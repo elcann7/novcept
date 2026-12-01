@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 import { create } from "zustand";
 import { readJson, writeJson } from "../../store/storage";
+import { tr } from "../../i18n";
 
 // the pc layout: a panelled app window (top bar, library, page, now playing, player bar).
 // only on web and only when the window is wide.
@@ -150,8 +151,8 @@ export const useVolume = create<{
 /** a greeting for the home page */
 export function greeting(date = new Date()) {
   const h = date.getHours();
-  if (h < 5) return "Gecən xeyrə";
-  if (h < 12) return "Sabahın xeyir";
-  if (h < 18) return "Günün xeyir";
-  return "Axşamın xeyir";
+  if (h < 5) return tr("greeting.night");
+  if (h < 12) return tr("greeting.morning");
+  if (h < 18) return tr("greeting.afternoon");
+  return tr("greeting.evening");
 }

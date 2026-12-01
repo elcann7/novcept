@@ -5,8 +5,8 @@ import { useLibrary } from "./library";
 import { usePicks } from "./picks";
 import { readJson, writeJson } from "./storage";
 
-// v3: titles are "<artist> miksi" (v2 had "Mix N"); mixes come only from real listens
-const KEY = "mixes.v3";
+// v4: a mix keeps its artist names, not a title (the title is made per language at render time)
+const KEY = "mixes.v4";
 const today = () => new Date().toISOString().slice(0, 10);
 
 interface MixesState {

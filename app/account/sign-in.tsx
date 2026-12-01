@@ -8,9 +8,11 @@ import { sendCode, validEmail } from "../../src/backend/auth";
 import { backendEnabled } from "../../src/backend/supabase";
 import { Logo } from "../../src/ui/Logo";
 import { colors, fontSize, radius, screenBg, space, type } from "../../src/ui/theme";
+import { useT } from "../../src/i18n";
 
 // step 1 of the optional account: the email the code is sent to
 export default function SignInScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,9 +42,9 @@ export default function SignInScreen() {
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.top, { paddingTop: insets.top + space(3) }]}>
-        <Text style={[styles.title, { flex: 1 }]}>Hesaba daxil ol</Text>
+        <Text style={[styles.title, { flex: 1 }]}>{t("account.signInTitle")}</Text>
         <Press scale="button" onPress={close} hitSlop={12} >
-          <Text style={styles.close}>Bağla</Text>
+          <Text style={styles.close}>{t("common.close")}</Text>
         </Press>
       </View>
 
@@ -50,7 +52,7 @@ export default function SignInScreen() {
         <View style={{ marginBottom: space(6) }}>
           <Logo size={34} />
         </View>
-        <Text style={styles.label}>E-poçt</Text>
+        <Text style={styles.label}>{t("account.email")}</Text>
         <TextInput
           value={email}
           onChangeText={(text) => {
@@ -69,7 +71,7 @@ export default function SignInScreen() {
           returnKeyType="go"
           onSubmitEditing={submit}
           selectionColor={colors.text}
-          accessibilityLabel="E-poçt"
+          accessibilityLabel={t("account.email")}
         />
         <Text style={styles.error} numberOfLines={2}>
           {error ?? " "}
@@ -86,7 +88,7 @@ export default function SignInScreen() {
           haptic="success"
           style={styles.cta}
         >
-          <Text style={styles.ctaText}>{busy ? "Göndərilir" : "Kod göndər"}</Text>
+          <Text style={styles.ctaText}>{busy ? t("account.sending") : t("account.sendCode")}</Text>
         </Press>
       </View>
     </KeyboardAvoidingView>

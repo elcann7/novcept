@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { EchoAudio, EQ_BANDS, ReverbPreset } from "../modules/echo-audio";
 import { EQ_PRESETS, NORMAL_EFFECTS, usePlayer } from "../src/store/player";
+import { useT, type Key } from "../src/i18n";
 import { Chip, Icon } from "../src/ui/components";
 import { Press, haptic } from "../src/ui/Press";
 import { SidePanel } from "../src/ui/desktop/Panels";
@@ -14,12 +15,12 @@ import { EffectSlider } from "../src/ui/EffectSlider";
 import { EqCurve } from "../src/ui/EqCurve";
 import { colors, space, type, whiteAlpha } from "../src/ui/theme";
 
-const ROOMS: { label: string; preset: number }[] = [
-  { label: "Otaq", preset: ReverbPreset.mediumRoom },
-  { label: "Zal", preset: ReverbPreset.largeHall },
-  { label: "Böyük zal", preset: ReverbPreset.largeHall2 },
-  { label: "Plate", preset: ReverbPreset.plate },
-  { label: "Kafedral", preset: ReverbPreset.cathedral },
+const ROOMS: { label: Key; preset: number }[] = [
+  { label: "room.room", preset: ReverbPreset.mediumRoom },
+  { label: "room.hall", preset: ReverbPreset.largeHall },
+  { label: "room.bigHall", preset: ReverbPreset.largeHall2 },
+  { label: "room.plate", preset: ReverbPreset.plate },
+  { label: "room.cathedral", preset: ReverbPreset.cathedral },
 ];
 
 function Section({ children, first }: { children: ReactNode; first?: boolean }) {
@@ -66,13 +67,14 @@ const sameGains = (a: number[], b: number[]) => a.every((gain, i) => Math.abs(ga
 // speed, pitch, reverb and equalizer of the echo engine. a native sheet, so it
 // opens over the player and closes with it.
 function EffectsContent() {
+  const t = useT();
   const effects = usePlayer((state) => state.effects);
   const set = usePlayer((state) => state.setEffects);
   const insets = useSafeAreaInsets();
   // no sheet swipe / scroll while a slider is under the finger
   const dragging = useSheetDragLock();
   const { reverb: hasReverb, pitch: hasPitch, equalizer: hasEq } = EchoAudio.capabilities;
-  const nativeOnly = "Expo Go-da yoxdur: Novcept-in öz mühərrikindədir, IPA versiyasında açılır";
+  const nativeOnly = t("effects.nativeOnly");
 
   return (
     <ScrollView
@@ -85,53 +87,53 @@ function EffectsContent() {
       contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: insets.bottom + space(6) }}
     >
       <View style={styles.top}>
-        <Text style={type.title}>Effektlər</Text>
+        <Text style={type.title}>{t("effects.title")}</Text>
         <Press scale="button" haptic="select" onPress={() => router.back()} hitSlop={10}>
-          {({ hovered }) => <Text style={[styles.done, hovered && { textDecorationLine: "underline" }]}>Hazır</Text>}
+          {({ hovered }) => <Text style={[styles.done, hovered && { textDecorationLine: "underline" }]}>{t("common.done")}</Text>}
         </Press>
       </View>
 
       <Section first>
-        <Row title="Sürət" value={`x${effects.rate.toFixed(2)}`} changed={Math.abs(effects.rate - 1) > 0.001} onValuePress={() => set({ rate: 1 })} />
-        <EffectSlider label="Sürət" value={effects.rate} min={0.5} max={1.5} step={0.01} neutral={1} onChange={(rate) => set({ rate })} />
+        <Row title={t("effects.speed")} value={`x${effects.rate.toFixed(2)}`} changed={Math.abs(effects.rate - 1) > 0.001} onValuePress={() => set({ rate: 1 })} />
+        <EffectSlider label={t("effects.speed")} value={effects.rate} min={0.5} max={1.5} step={0.01} neutral={1} onChange={(rate) => set({ rate })} />
       </Section>
 
       <Section>
         <Row
-          title="Səs tonu sürətə bağlı"
-          hint={effects.linked ? "Plak kimi: yavaşlayanda səs qalınlaşır (slowed)" : "Sürət dəyişir, səs tonu eyni qalır"}
+          title={t("effects.linked")}
+          hint={effects.linked ? t("effects.linkedOn") : t("effects.linkedOff")}
           right={<Toggle value={effects.linked} onChange={(linked) => set({ linked })} />}
         />
         {!effects.linked ? (
           hasPitch ? (
             <>
               <Row
-                title="Ton"
-                value={`${effects.semitones > 0 ? "+" : ""}${effects.semitones.toFixed(1)} ton`}
+                title={t("effects.pitch")}
+                value={t("effects.semitones", { value: `${effects.semitones > 0 ? "+" : ""}${effects.semitones.toFixed(1)}` })}
                 changed={Math.abs(effects.semitones) > 0.01}
                 onValuePress={() => set({ semitones: 0 })}
               />
-              <EffectSlider label="Ton" value={effects.semitones} min={-6} max={6} step={0.1} neutral={0} onChange={(semitones) => set({ semitones })} />
+              <EffectSlider label={t("effects.pitch")} value={effects.semitones} min={-6} max={6} step={0.1} neutral={0} onChange={(semitones) => set({ semitones })} />
             </>
           ) : (
-            <Text style={styles.hint}>Ayrıca səs tonu: {nativeOnly}</Text>
+            <Text style={styles.hint}>{t("effects.pitchOnly", { note: nativeOnly })}</Text>
           )
         ) : null}
       </Section>
 
       <Section>
         <Row
-          title="Yankı"
-          hint={hasReverb ? "Atmosferik məkan və dərinlik" : nativeOnly}
+          title={t("effects.reverb")}
+          hint={hasReverb ? t("effects.reverbHint") : nativeOnly}
           right={<Toggle disabled={!hasReverb} value={hasReverb && effects.reverb > 0} onChange={(on) => set({ reverb: on ? effects.reverb || 35 : 0 })} />}
         />
         {hasReverb && effects.reverb > 0 ? (
           <>
-            <Row title="Miqdar" value={`${Math.round(effects.reverb)}%`} />
-            <EffectSlider label="Yankı miqdarı" value={effects.reverb} min={0} max={100} step={1} onChange={(reverb) => set({ reverb: Math.max(1, reverb) })} />
+            <Row title={t("effects.amount")} value={`${Math.round(effects.reverb)}%`} />
+            <EffectSlider label={t("effects.reverbAmount")} value={effects.reverb} min={0} max={100} step={1} onChange={(reverb) => set({ reverb: Math.max(1, reverb) })} />
             <View style={styles.chips}>
               {ROOMS.map((room) => (
-                <Chip key={room.preset} label={room.label} active={effects.reverbPreset === room.preset} onPress={() => set({ reverbPreset: room.preset })} />
+                <Chip key={room.preset} label={t(room.label)} active={effects.reverbPreset === room.preset} onPress={() => set({ reverbPreset: room.preset })} />
               ))}
             </View>
           </>
@@ -140,14 +142,14 @@ function EffectsContent() {
 
       <Section>
         <Row
-          title="Ekvalayzer"
+          title={t("effects.eq")}
           hint={hasEq ? undefined : nativeOnly}
           right={<Toggle disabled={!hasEq} value={hasEq && effects.eqOn} onChange={(eqOn) => set({ eqOn })} />}
         />
         <View style={!(hasEq && effects.eqOn) && { opacity: 0.4 }} pointerEvents={hasEq && effects.eqOn ? "auto" : "none"}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets} style={styles.presetBleed}>
             {EQ_PRESETS.map((preset) => (
-              <Chip key={preset.id} label={preset.label} active={sameGains(effects.eq, preset.gains)} onPress={() => set({ eq: preset.gains })} />
+              <Chip key={preset.id} label={t(`eq.${preset.id}` as Key)} active={sameGains(effects.eq, preset.gains)} onPress={() => set({ eq: preset.gains })} />
             ))}
           </ScrollView>
         </View>
@@ -156,7 +158,7 @@ function EffectsContent() {
 
       <Press scale="button" haptic="medium" onPress={() => set(NORMAL_EFFECTS)} hoverColor={whiteAlpha(0.06)} style={styles.reset}>
         <Icon name="refresh" size={16} color={colors.secondary} />
-        <Text style={styles.resetText}>Hamısını sıfırla</Text>
+        <Text style={styles.resetText}>{t("effects.resetAll")}</Text>
       </Press>
     </ScrollView>
   );

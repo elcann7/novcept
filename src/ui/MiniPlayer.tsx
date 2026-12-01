@@ -14,12 +14,14 @@ import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
 import { useLibrary } from "../store/library";
 import { useDesktop } from "./desktop/desktop";
+import { useT } from "../i18n";
 
 const SWIPE = 70;
 
 // spotify-style floating player above the tab bar, tinted by the artwork itself
 // (a heavily blurred copy of the cover sits behind it)
 export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory" }) {
+  const t = useT();
   const accessory = variant === "accessory";
   const track = usePlayer((state) => state.queue[state.index]);
   const playing = usePlayer((state) => state.playing);
@@ -92,7 +94,7 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
           haptic="light"
           hitSlop={4}
           onPress={() => usePlayer.getState().toggle()}
-          accessibilityLabel={playing ? "Dayandır" : "Çal"}
+          accessibilityLabel={playing ? t("common.pause") : t("common.play")}
           style={styles.playButton}
         >
           <PlayPauseIcon playing={playing} loading={loading} size={26} />

@@ -9,6 +9,7 @@ import { Avatar } from "../src/ui/Avatar";
 import { colors, radius, space, type, whiteAlpha, blackAlpha } from "../src/ui/theme";
 import { useSettings } from "../src/store/settings";
 import { useLibrary } from "../src/store/library";
+import { useT } from "../src/i18n";
 
 function Item({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
@@ -21,6 +22,7 @@ function Item({ icon, label, onPress }: { icon: IconName; label: string; onPress
 
 // spotify's side menu: who you are, your listening, settings
 export default function MenuScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const panel = Math.min(340, width * 0.84);
@@ -55,20 +57,20 @@ export default function MenuScreen() {
           <Avatar size={56} />
           <View style={{ flex: 1 }}>
             <Text style={type.title} numberOfLines={1}>
-              {name.trim() || "Profil"}
+              {name.trim() || t("menu.profile")}
             </Text>
-            <Text style={styles.edit}>Profilə bax</Text>
+            <Text style={styles.edit}>{t("menu.viewProfile")}</Text>
           </View>
           <Icon name="chevron-forward" size={18} color={colors.tertiary} />
         </Press>
 
         <Item
           icon="time-outline"
-          label={`Son dinlənilənlər${recent ? ` · ${recent}` : ""}`}
+          label={`${t("home.recent")}${recent ? ` · ${recent}` : ""}`}
           onPress={() => close(() => router.push("/list/recent"))}
         />
-        <Item icon="arrow-down-circle-outline" label="Yükləmələr" onPress={() => close(() => router.push("/list/downloads"))} />
-        <Item icon="settings-outline" label="Ayarlar" onPress={() => close(() => router.push("/settings"))} />
+        <Item icon="arrow-down-circle-outline" label={t("lib.downloads")} onPress={() => close(() => router.push("/list/downloads"))} />
+        <Item icon="settings-outline" label={t("menu.settings")} onPress={() => close(() => router.push("/settings"))} />
       </Animated.View>
     </View>
   );

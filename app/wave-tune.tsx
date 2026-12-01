@@ -7,6 +7,7 @@ import { Icon } from "../src/ui/components";
 import { CenterCard } from "../src/ui/desktop/Panels";
 import { colors, radius, space, type, whiteAlpha } from "../src/ui/theme";
 import { NOVELTY_LABEL } from "../src/services/wave";
+import { useT } from "../src/i18n";
 import { useSettings, type WaveNovelty } from "../src/store/settings";
 
 const LEVELS: WaveNovelty[] = ["known", "balanced", "fresh"];
@@ -21,11 +22,12 @@ export default function WaveTuneScreen() {
 }
 
 function Content() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const value = useSettings((state) => state.waveNovelty);
   return (
     <View style={[styles.root, { paddingBottom: insets.bottom + space(4) }]}>
-      <Text style={[type.title, styles.title]}>Dalğa</Text>
+      <Text style={[type.title, styles.title]}>{t("wave.name")}</Text>
       {LEVELS.map((level) => {
         const on = level === value;
         return (
@@ -42,8 +44,8 @@ function Content() {
             style={styles.row}
           >
             <View style={{ flex: 1 }}>
-              <Text style={type.headline}>{NOVELTY_LABEL[level].title}</Text>
-              <Text style={[type.subhead, styles.note]}>{NOVELTY_LABEL[level].note}</Text>
+              <Text style={type.headline}>{t(NOVELTY_LABEL[level].title)}</Text>
+              <Text style={[type.subhead, styles.note]}>{t("wave.note", { percent: NOVELTY_LABEL[level].percent })}</Text>
             </View>
             {on ? <Icon name="checkmark" size={22} /> : null}
           </Press>

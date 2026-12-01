@@ -11,6 +11,8 @@ import { colors, coverTints, panel, radius, type, whiteAlpha } from "../theme";
 import { useLibrary } from "../../store/library";
 import { useMixes } from "../../store/mixes";
 import { usePlaylists } from "../../store/playlists";
+import { mixTitle } from "../../services/mixes";
+import { useT } from "../../i18n";
 import { CLEAR, Chip, IconBtn, Tip } from "./deskKit";
 import { LIB_COLLAPSED_W, LIB_W, usePanels } from "./desktop";
 
@@ -36,14 +38,15 @@ function DownloadsCover({ size }: { size: number }) {
 }
 
 export function useLibraryEntries(filter: Filter): Entry[] {
+  const t = useT();
   const liked = useLibrary((s) => s.liked.length);
   const downloads = useLibrary((s) => Object.keys(s.downloads).length);
   const playlists = usePlaylists((s) => s.playlists);
   const mixes = useMixes((s) => s.mixes);
   return useMemo(() => {
     const pinned: Entry[] = [
-      { key: "liked", path: "/list/liked", title: "Bəyənilən mahnılar", subtitle: `Playlist · ${liked} mahnı`, cover: (size) => <LikedCover size={size} /> },
-      { key: "downloads", path: "/list/downloads", title: "Yükləmələr", subtitle: `Yükləmə · ${downloads} mahnı`, cover: (size) => <DownloadsCover size={size} /> },
+      { key: "liked", path: "/list/liked", title: t("lib.likedSongs"), subtitle: `${t("common.playlist")} · ${t("common.songs", { count: liked })}`, cover: (size) => <LikedCover size={size} /> },
+      { key: "downloads", path: "/list/downloads", title: t("lib.downloads"), subtitle: `${t("lib.onDevice")} · ${t("common.songs", { count: downloads })}`, cover: (size) => <DownloadsCover size={size} /> },
     ];
     const own: Entry[] = [...playlists]
       .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -51,20 +54,20 @@ export function useLibraryEntries(filter: Filter): Entry[] {
         key: p.id,
         path: `/playlist/${p.id}`,
         title: p.name,
-        subtitle: `Playlist · ${p.tracks.length} mahnı`,
+        subtitle: `${t("common.playlist")} · ${t("common.songs", { count: p.tracks.length })}`,
         cover: (size: number) => <PlaylistCover playlist={p} size={size} />,
       }));
     const made: Entry[] = mixes.map((m) => ({
       key: m.id,
       path: `/mix/${m.id}`,
-      title: m.title,
-      subtitle: `Miks · ${m.tracks.length} mahnı`,
+      title: mixTitle(m, t),
+      subtitle: `${t("common.mix")} · ${t("common.songs", { count: m.tracks.length })}`,
       cover: (size: number) => <MixCover mix={m} size={size} />,
     }));
     if (filter === "playlists") return [...pinned, ...own];
     if (filter === "mixes") return made;
     return [...pinned, ...own, ...made];
-  }, [filter, liked, downloads, playlists, mixes]);
+  }, [filter, liked, downloads, playlists, mixes, t]);
 }
 
 function Row({ entry, active, collapsed }: { entry: Entry; active: boolean; collapsed: boolean }) {
@@ -107,21 +110,22 @@ function Row({ entry, active, collapsed }: { entry: Entry; active: boolean; coll
 
 /** Əsas: home lives in the rail (there is no floating home button) */
 function HomeEntry({ active, collapsed }: { active: boolean; collapsed: boolean }) {
+  const t = useT();
   const go = () => router.navigate("/");
   if (collapsed)
     return (
-      <Tip label="Əsas" side="right" style={styles.railSlot}>
-        <Press onPress={go} scale="button" accessibilityLabel="Əsas" hoverColor={whiteAlpha(0.07)} baseColor={active ? whiteAlpha(0.1) : CLEAR} style={styles.railItem}>
+      <Tip label={t("tab.home")} side="right" style={styles.railSlot}>
+        <Press onPress={go} scale="button" accessibilityLabel={t("tab.home")} hoverColor={whiteAlpha(0.07)} baseColor={active ? whiteAlpha(0.1) : CLEAR} style={styles.railItem}>
           {({ hovered }) => <AppIcon name={active ? "home" : "home-outline"} size={26} color={active || hovered ? colors.white : colors.secondary} />}
         </Press>
       </Tip>
     );
   return (
-    <Press onPress={go} scale="row" accessibilityLabel="Əsas" hoverColor={whiteAlpha(0.06)} baseColor={active ? whiteAlpha(0.08) : CLEAR} style={styles.navRow}>
+    <Press onPress={go} scale="row" accessibilityLabel={t("tab.home")} hoverColor={whiteAlpha(0.06)} baseColor={active ? whiteAlpha(0.08) : CLEAR} style={styles.navRow}>
       {({ hovered }) => (
         <>
           <AppIcon name={active ? "home" : "home-outline"} size={24} color={active || hovered ? colors.white : colors.secondary} />
-          <Text style={[type.bodyStrong, { color: active || hovered ? colors.white : colors.secondary }]}>Əsas</Text>
+          <Text style={[type.bodyStrong, { color: active || hovered ? colors.white : colors.secondary }]}>{t("tab.home")}</Text>
         </>
       )}
     </Press>
@@ -129,6 +133,7 @@ function HomeEntry({ active, collapsed }: { active: boolean; collapsed: boolean 
 }
 
 export function LibraryPanel({ base }: { base: string }) {
+  const t = useT();
   const { width } = useWindowDimensions();
   const libCollapsed = usePanels((s) => s.libCollapsed);
   const collapsed = libCollapsed || width < 1000;
@@ -144,31 +149,31 @@ export function LibraryPanel({ base }: { base: string }) {
       <View style={styles.rule} />
       <View style={[styles.head, collapsed && { justifyContent: "center", paddingHorizontal: 0 }]}>
         {collapsed ? (
-          <IconBtn name="library-outline" label="Kitabxananı aç" size={48} glyph={26} tip="right" onPress={() => usePanels.getState().toggleLib()} />
+          <IconBtn name="library-outline" label={t("lib.open")} size={48} glyph={26} tip="right" onPress={() => usePanels.getState().toggleLib()} />
         ) : (
           <>
-            <Press onPress={() => usePanels.getState().toggleLib()} accessibilityLabel="Kitabxananı yığ" scale="button" style={styles.headTitle}>
+            <Press onPress={() => usePanels.getState().toggleLib()} accessibilityLabel={t("lib.collapse")} scale="button" style={styles.headTitle}>
               {({ hovered }) => (
                 <>
                   <AppIcon name="library-outline" size={24} color={hovered ? colors.white : colors.secondary} />
-                  <Text style={[type.bodyStrong, { color: hovered ? colors.white : colors.secondary }]}>Kitabxanan</Text>
+                  <Text style={[type.bodyStrong, { color: hovered ? colors.white : colors.secondary }]}>{t("lib.yours")}</Text>
                 </>
               )}
             </Press>
-            <IconBtn name="add" label="Yarat" tip="bottom" glyph={22} onPress={() => router.navigate("/create")} />
+            <IconBtn name="add" label={t("tab.create")} tip="bottom" glyph={22} onPress={() => router.navigate("/create")} />
           </>
         )}
       </View>
       {collapsed ? null : (
         <View style={styles.chips}>
-          <Chip label="Playlistlər" on={filter === "playlists"} onPress={() => setFilter(filter === "playlists" ? null : "playlists")} />
-          <Chip label="Mikslər" on={filter === "mixes"} onPress={() => setFilter(filter === "mixes" ? null : "mixes")} />
+          <Chip label={t("common.playlists")} on={filter === "playlists"} onPress={() => setFilter(filter === "playlists" ? null : "playlists")} />
+          <Chip label={t("common.mixes")} on={filter === "mixes"} onPress={() => setFilter(filter === "mixes" ? null : "mixes")} />
         </View>
       )}
       <ScrollView contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}>
         {collapsed ? (
-          <Tip label="Yarat" side="right" style={styles.railSlot}>
-            <Press onPress={() => router.navigate("/create")} scale="tile" accessibilityLabel="Yarat" hoverColor={whiteAlpha(0.07)} baseColor={CLEAR} style={styles.railItem}>
+          <Tip label={t("tab.create")} side="right" style={styles.railSlot}>
+            <Press onPress={() => router.navigate("/create")} scale="tile" accessibilityLabel={t("tab.create")} hoverColor={whiteAlpha(0.07)} baseColor={CLEAR} style={styles.railItem}>
               {({ hovered }) => (
                 <View style={[styles.art, styles.plusArt, hovered && { backgroundColor: panel.elevatedHover }]}>
                   <Icon name="add" size={22} color={hovered ? colors.white : colors.secondary} />

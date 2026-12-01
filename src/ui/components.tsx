@@ -24,6 +24,7 @@ import { formatTime } from "./theme";
 import { useLibrary } from "../store/library";
 import { usePlayer } from "../store/player";
 import { NowPlayingBars } from "./NowPlayingBars";
+import { useT } from "../i18n";
 
 export type { IconName };
 
@@ -145,6 +146,7 @@ export const TrackRow = memo(function TrackRow({
   /** position among the first rows of a list: plays the entrance rise once, on mount */
   enter?: number;
 }) {
+  const t = useT();
   const playingId = usePlayer((state) => state.queue[state.index]?.id);
   const active = playingId === track.id;
   const playing = usePlayer((state) => state.playing);
@@ -193,7 +195,7 @@ export const TrackRow = memo(function TrackRow({
               <View style={{ width: 40, alignItems: "center" }}>
                 {onMore ? (
                   <View style={{ opacity: hover ? 1 : 0 }}>
-                    <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label="Daha çox" />
+                    <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label={t("common.more")} />
                   </View>
                 ) : null}
               </View>
@@ -242,7 +244,7 @@ export const TrackRow = memo(function TrackRow({
           </View>
         </View>
         {onMore ? (
-          <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label="Daha çox" style={{ marginRight: -space(2) }} />
+          <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label={t("common.more")} style={{ marginRight: -space(2) }} />
         ) : null}
       </Press>
     </Animated.View>
@@ -313,13 +315,14 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
 
 /** the round back button floating over a page header (art or gradient behind it) */
 export function BackButton({ top }: { top: number }) {
+  const t = useT();
   return (
     <View style={[styles.back, { top }]}>
       <Press
         scale="button"
         haptic="select"
         hitSlop={4}
-        accessibilityLabel="Geri"
+        accessibilityLabel={t("common.back")}
         onPress={() => router.back()}
         baseColor={blackAlpha(0.35)}
         hoverColor={blackAlpha(0.5)}
@@ -332,13 +335,14 @@ export function BackButton({ top }: { top: number }) {
 }
 
 /** the big white round play button of a page */
-export function PlayFab({ onPress, playing, size = 56, label = "Çal" }: { onPress: () => void; playing?: boolean; size?: number; label?: string }) {
+export function PlayFab({ onPress, playing, size = 56, label }: { onPress: () => void; playing?: boolean; size?: number; label?: string }) {
+  const t = useT();
   return (
     <Press
       scale="button"
       haptic="light"
       onPress={onPress}
-      accessibilityLabel={label}
+      accessibilityLabel={label ?? t("common.play")}
       baseColor={colors.accent}
       hoverColor="#E6E6E6"
       style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center" }}

@@ -18,6 +18,7 @@ import { useForYou } from "../src/store/forYou";
 import { writeJson } from "../src/store/storage";
 import { usePicks } from "../src/store/picks";
 import { confirmSignOut, openSignIn, useAccount } from "../src/backend/account";
+import { useCurrentLanguage, useT, type Key, type T } from "../src/i18n";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -82,26 +83,28 @@ const SegmentedControl = NativeSegmentedControl as unknown as ComponentType<Segm
 
 const FADES = [0, 3, 6, 9, 12];
 
-const SIZES: { id: LyricsSize; label: string }[] = [
-  { id: "small", label: "Kiçik" },
-  { id: "medium", label: "Orta" },
-  { id: "large", label: "Böyük" },
+const SIZES: { id: LyricsSize; label: Key }[] = [
+  { id: "small", label: "settings.small" },
+  { id: "medium", label: "settings.medium" },
+  { id: "large", label: "settings.large" },
 ];
 
 const formatBytes = (bytes: number) => (bytes > 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`);
 
-function confirm(title: string, body: string, action: () => void) {
+function confirm(t: T, title: string, body: string, action: () => void) {
   if (Platform.OS === "web") {
     action();
     return;
   }
   Alert.alert(title, body, [
-    { text: "Ləğv et", style: "cancel" },
-    { text: "Sil", style: "destructive", onPress: action },
+    { text: t("common.cancel"), style: "cancel" },
+    { text: t("common.delete"), style: "destructive", onPress: action },
   ]);
 }
 
 export default function SettingsScreen() {
+  const t = useT();
+  const language = useCurrentLanguage();
   const insets = useSafeAreaInsets();
   const settings = useSettings();
   const downloads = useLibrary((s) => s.downloads);
@@ -123,42 +126,42 @@ export default function SettingsScreen() {
   return (
     <View style={styles.root}>
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label="Geri" haptic="select" />
+        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label={t("common.back")} haptic="select" />
       </View>
-      <Text style={styles.heading}>Ayarlar</Text>
+      <Text style={styles.heading}>{t("settings.title")}</Text>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space(10) }}>
         {account.enabled && account.ready ? (
-          <Group title="Hesab">
+          <Group title={t("settings.account")}>
             {account.signedIn ? (
               <Row
                 title={account.email ?? ""}
                 last
                 right={
                   <Press scale="button" onPress={confirmSignOut} hitSlop={10}>
-                    <Text style={styles.signOut}>Çıxış</Text>
+                    <Text style={styles.signOut}>{t("settings.signOut")}</Text>
                   </Press>
                 }
               />
             ) : (
-              <Row title="Hesaba daxil ol" onPress={openSignIn} last />
+              <Row title={t("settings.signIn")} onPress={openSignIn} last />
             )}
           </Group>
         ) : null}
 
-        <Group title="Çalma">
+        <Group title={t("settings.playback")}>
           <Row
-            title="Avtomatik radio"
-            detail="Növbə bitəndə zövqünə uyğun mahnılarla davam et"
+            title={t("settings.autoRadio")}
+            detail={t("settings.autoRadioHint")}
             right={<Toggle value={settings.radio} onChange={(radio) => settings.set({ radio })} />}
           />
           <Row
-            title="Mahnılar arası keçid"
-            detail={settings.crossfade ? `Növbəti mahnı ${settings.crossfade} saniyə əvvəldən qarışır` : "Kəsik keçid"}
+            title={t("settings.crossfade")}
+            detail={settings.crossfade ? t("settings.crossfadeOn", { seconds: settings.crossfade }) : t("settings.crossfadeOff")}
             last
           />
           <View style={styles.fadeRow}>
             <SegmentedControl
-              values={FADES.map((seconds) => (seconds ? `${seconds} s` : "Yox"))}
+              values={FADES.map((seconds) => (seconds ? t("common.sec", { n: seconds }) : t("common.off")))}
               selectedIndex={Math.max(0, FADES.indexOf(settings.crossfade))}
               onChange={(event) => settings.set({ crossfade: FADES[event.nativeEvent.selectedSegmentIndex] ?? 0 })}
               appearance="dark"
@@ -166,20 +169,20 @@ export default function SettingsScreen() {
             />
           </View>
           <Row
-            title="Effektləri yadda saxla"
-            detail="Sürət, yankı və ekvalayzer növbəti açılışda da qalsın"
+            title={t("settings.keepEffects")}
+            detail={t("settings.keepEffectsHint")}
             right={<Toggle value={settings.keepEffects} onChange={(keepEffects) => settings.set({ keepEffects })} />}
             last
           />
         </Group>
 
-        <Group title="Sözlər">
+        <Group title={t("settings.lyrics")}>
           <Row
-            title="Yazı ölçüsü"
+            title={t("settings.textSize")}
             last
             right={
               <SegmentedControl
-                values={SIZES.map((size) => size.label)}
+                values={SIZES.map((size) => t(size.label))}
                 selectedIndex={Math.max(0, SIZES.findIndex((size) => size.id === settings.lyricsSize))}
                 onChange={(event) => settings.set({ lyricsSize: SIZES[event.nativeEvent.selectedSegmentIndex]?.id ?? "medium" })}
                 appearance="dark"
@@ -189,59 +192,69 @@ export default function SettingsScreen() {
           />
         </Group>
 
-        <Group title="Görünüş">
+        <Group title={t("settings.appearance")}>
           <Row
-            title="Hərəkətli fon"
-            detail="Mahnının rəngləri arxa fonda yavaş axır"
+            title={t("settings.language")}
+            onPress={() => router.push("/language" as never)}
+            right={
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space(2) }}>
+                <Text style={styles.value}>{language.name}</Text>
+                <Icon name="chevron-forward" size={18} color={colors.tertiary} />
+              </View>
+            }
+          />
+          <Row
+            title={t("settings.motion")}
+            detail={t("settings.motionHint")}
             right={<Toggle value={settings.ambientMotion} onChange={(ambientMotion) => settings.set({ ambientMotion })} />}
             last
           />
         </Group>
 
-        <Group title="Zövq">
+        <Group title={t("settings.taste")}>
           <Row
-            title="Zövqünü yenilə"
-            detail={pickedCount ? `${pickedCount} sənətçi seçilib` : undefined}
+            title={t("settings.retune")}
+            detail={pickedCount ? t("settings.artistsPicked", { count: pickedCount }) : undefined}
             onPress={() => router.push("/onboarding")}
             last
           />
         </Group>
 
-        <Group title="Yaddaş">
+        <Group title={t("settings.storage")}>
           <Row
-            title="Yükləmələr"
-            detail={`${Object.keys(downloads).length} mahnı · ${formatBytes(downloadBytes)}`}
+            title={t("settings.downloads")}
+            detail={`${t("common.songs", { count: Object.keys(downloads).length })} · ${formatBytes(downloadBytes)}`}
             right={
               Object.keys(downloads).length ? (
                 <Press
                   scale="button"
                   hitSlop={10}
                   onPress={() =>
-                    confirm("Yükləmələri sil", "Telefondakı bütün yüklənmiş mahnılar silinəcək.", () =>
+                    confirm(t, t("settings.removeDownloads"), t("settings.removeDownloadsBody"), () =>
                       Object.keys(downloads).forEach((id) => useLibrary.getState().removeDownload(id)),
                     )
                   }
                 >
-                  <Text style={styles.danger}>Sil</Text>
+                  <Text style={styles.danger}>{t("common.delete")}</Text>
                 </Press>
               ) : undefined
             }
           />
           <Row
-            title="Keşi təmizlə"
-            detail="Dinlədikcə saxlanan müvəqqəti fayllar"
-            onPress={() => confirm("Keşi təmizlə", "Müvəqqəti səs faylları silinəcək.", clearCache)}
+            title={t("settings.clearCache")}
+            detail={t("settings.clearCacheHint")}
+            onPress={() => confirm(t, t("settings.clearCache"), t("settings.clearCacheBody"), clearCache)}
           />
           <Row
-            title="Bəyənmədiklərim"
-            detail={`${dislikedCount} mahnı`}
+            title={t("settings.dislikes")}
+            detail={t("common.songs", { count: dislikedCount })}
             right={
               dislikedCount ? (
                 <Press
                   scale="button"
                   hitSlop={10}
                   onPress={() =>
-                    confirm("Bəyənmədiklərini sıfırla", "Bu mahnılar yenidən təkliflərdə çıxa bilər.", () => {
+                    confirm(t, t("settings.resetDislikes"), t("settings.resetDislikesBody"), () => {
                       writeJson("library.disliked", {});
                       writeJson("library.artistDislikes", {});
                       writeJson("library.avoid", {});
@@ -249,16 +262,16 @@ export default function SettingsScreen() {
                     })
                   }
                 >
-                  <Text style={styles.danger}>Sıfırla</Text>
+                  <Text style={styles.danger}>{t("settings.reset")}</Text>
                 </Press>
               ) : undefined
             }
           />
           <Row
-            title="Dinləmə tarixçəsini sil"
-            detail="Mikslər də silinəcək, yenidən dinlədikcə qurulacaq"
+            title={t("settings.clearHistory")}
+            detail={t("settings.clearHistoryHint")}
             onPress={() =>
-              confirm("Tarixçəni sil", "Son dinlənilənlər və axtarışlar silinəcək.", () => {
+              confirm(t, t("settings.clearHistoryTitle"), t("settings.clearHistoryBody"), () => {
                 writeJson("library.recent", []);
                 writeJson("library.artistPlays", {});
                 writeJson("search.history.v2", []);
@@ -272,7 +285,7 @@ export default function SettingsScreen() {
           />
         </Group>
 
-        <Group title="Haqqında">
+        <Group title={t("settings.about")}>
           <Row
             title="Novcept"
             right={
@@ -283,10 +296,10 @@ export default function SettingsScreen() {
             }
           />
           <Row
-            title="Səs mühərriki"
-            detail={native ? "Novcept mühərriki: yankı və səs tonu açıqdır" : "Expo Go: yankı IPA versiyasında açılır"}
+            title={t("settings.engine")}
+            detail={native ? t("settings.engineNative") : t("settings.engineWeb")}
           />
-          <Row title="Mənbələr" detail="Musiqi: YouTube Music · Sözlər: LRCLIB" last />
+          <Row title={t("settings.sources")} detail={t("settings.sourcesValue")} last />
         </Group>
       </ScrollView>
     </View>

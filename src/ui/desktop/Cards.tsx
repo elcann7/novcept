@@ -5,6 +5,7 @@ import { Press } from "../Press";
 import { Icon } from "../components";
 import { colors, panel, radius, type, whiteAlpha } from "../theme";
 import { Chip, Lift, PlayDisc, Reveal, Rise, TextLink } from "./deskKit";
+import { useT } from "../../i18n";
 
 // pc building blocks for the page: shelf cards with a hover play button, the quick-access
 // tiles, page headers and the track table header.
@@ -24,6 +25,7 @@ export interface CardItem {
 
 /** the round white play button that rises into a cover's corner; pressing it plays without opening the card */
 function CornerPlay({ shown, onPlay, size = 44, style }: { shown: boolean; onPlay: () => void; size?: number; style?: object }) {
+  const t = useT();
   return (
     <Reveal shown={shown} style={style}>
       <Press
@@ -34,7 +36,7 @@ function CornerPlay({ shown, onPlay, size = 44, style }: { shown: boolean; onPla
         onPressIn={(e: any) => e?.stopPropagation?.()}
         haptic="light"
         scale="button"
-        accessibilityLabel="Çal"
+        accessibilityLabel={t("common.play")}
       >
         {({ hovered }) => <PlayDisc size={size} hovered={hovered} />}
       </Press>
@@ -90,6 +92,7 @@ export function DeskShelf({
   width: number;
   max?: number;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const gap = 20;
   const target = 176;
@@ -99,7 +102,7 @@ export function DeskShelf({
   if (!items.length) return null;
   return (
     <View style={styles.shelf}>
-      <SectionTitle title={title} action={items.length > count ? (open ? "Daha az" : "Hamısını göstər") : undefined} onAction={() => setOpen(!open)} />
+      <SectionTitle title={title} action={items.length > count ? (open ? t("common.showLess") : t("common.showAll")) : undefined} onAction={() => setOpen(!open)} />
       <View style={[styles.cardRow, { gap, rowGap: 28 }]}>
         {shown.map((item) => (
           <DeskCard key={item.key} item={item} width={cardW} />
@@ -212,8 +215,9 @@ export function DeskActions({ children }: { children: ReactNode }) {
 }
 
 export function PlayCircle({ onPress, size = 56 }: { onPress: () => void; size?: number }) {
+  const t = useT();
   return (
-    <Press onPress={onPress} haptic="light" scale="button" accessibilityLabel="Çal">
+    <Press onPress={onPress} haptic="light" scale="button" accessibilityLabel={t("common.play")}>
       {({ hovered }) => (
         <View style={[{ transform: [{ scale: hovered ? 1.05 : 1 }] }, GROW]}>
           <PlayDisc size={size} hovered={hovered} glyph={26} />
@@ -224,11 +228,12 @@ export function PlayCircle({ onPress, size = 56 }: { onPress: () => void; size?:
 }
 
 export function TrackTableHeader({ showAlbum = true }: { showAlbum?: boolean }) {
+  const t = useT();
   return (
     <View style={styles.tableHead}>
       <Text style={[styles.th, { width: 40, textAlign: "center" }]}>#</Text>
-      <Text style={[styles.th, { flex: 3 }]}>Başlıq</Text>
-      {showAlbum ? <Text style={[styles.th, { flex: 2 }]}>Albom / Sənətçi</Text> : null}
+      <Text style={[styles.th, { flex: 3 }]}>{t("table.title")}</Text>
+      {showAlbum ? <Text style={[styles.th, { flex: 2 }]}>{t("table.albumArtist")}</Text> : null}
       <View style={{ width: 70, alignItems: "flex-end", paddingRight: 8 }}>
         <Icon name="time-outline" size={16} color={colors.tertiary} />
       </View>

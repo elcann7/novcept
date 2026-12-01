@@ -11,11 +11,13 @@ import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { colors, radius, space, type, screenBg, whiteAlpha } from "../../src/ui/theme";
 import { usePlaylists } from "../../src/store/playlists";
+import { useT } from "../../src/i18n";
 
 const SERVICE_NAME = { spotify: "Spotify", apple: "Apple Music", youtube: "YouTube" } as const;
 
 // "create": a new playlist, or one brought over from spotify / apple music / youtube
 export default function CreateScreen() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const playlists = usePlaylists((state) => state.playlists);
   const [name, setName] = useState("");
@@ -38,13 +40,13 @@ export default function CreateScreen() {
     setProgress({ done: 0, total: 0 });
     try {
       const result = await importPlaylist(link, (done, total) => setProgress({ done, total }));
-      if (!result.tracks.length) throw new Error("bu playlistdə mahnı tapılmadı");
+      if (!result.tracks.length) throw new Error(t("import.err.empty"));
       const playlist = usePlaylists.getState().create(result.name, result.tracks, result.service);
       setLink("");
       setMessage(
         result.missing.length
-          ? `${result.tracks.length} mahnı gəldi, ${result.missing.length} mahnı YouTube Music-də tapılmadı`
-          : `${result.tracks.length} mahnı gəldi`,
+          ? t("create.importedMissing", { imported: result.tracks.length, missing: result.missing.length })
+          : t("create.imported", { count: result.tracks.length }),
       );
       router.push(`/playlist/${playlist.id}`);
     } catch (error) {
@@ -62,7 +64,7 @@ export default function CreateScreen() {
     >
       <View style={styles.header}>
         <ProfileButton size={36} />
-        <Text style={type.largeTitle}>Yarat</Text>
+        <Text style={type.largeTitle}>{t("tab.create")}</Text>
       </View>
 
       <View style={styles.card}>
@@ -71,22 +73,22 @@ export default function CreateScreen() {
             <Icon name="musical-notes" size={22} color={colors.text} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={type.headline}>Yeni playlist</Text>
-            <Text style={type.subhead}>Mahnıları menyudakı “Playlistə əlavə et” ilə yığ</Text>
+            <Text style={type.headline}>{t("create.newPlaylist")}</Text>
+            <Text style={type.subhead}>{t("create.newPlaylistHint")}</Text>
           </View>
         </View>
         <View style={styles.inputRow}>
           <TextInput
             value={name}
             onChangeText={setName}
-            placeholder="Playlistin adı"
+            placeholder={t("create.namePlaceholder")}
             placeholderTextColor={colors.secondary}
             style={styles.input}
             returnKeyType="done"
             onSubmitEditing={create}
           />
           <Press scale="button" haptic="success" onPress={create} baseColor={colors.text} hoverColor="#E6E6E6" style={styles.button}>
-            <Text style={styles.buttonText}>Yarat</Text>
+            <Text style={styles.buttonText}>{t("common.create")}</Text>
           </Press>
         </View>
       </View>
@@ -97,8 +99,8 @@ export default function CreateScreen() {
             <Icon name="link" size={22} color={colors.text} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={type.headline}>Linkdən gətir</Text>
-            <Text style={type.subhead}>Spotify, Apple Music və ya YouTube playlistinin linkini yapışdır</Text>
+            <Text style={type.headline}>{t("create.import")}</Text>
+            <Text style={type.subhead}>{t("create.importHint")}</Text>
           </View>
         </View>
         <TextInput
@@ -125,11 +127,11 @@ export default function CreateScreen() {
             <>
               <ActivityIndicator color={colors.bg} />
               <Text style={styles.buttonText}>
-                {progress.total ? `Mahnılar tapılır… ${progress.done}/${progress.total}` : "Playlist oxunur…"}
+                {progress.total ? t("create.matching", { done: progress.done, total: progress.total }) : t("create.reading")}
               </Text>
             </>
           ) : (
-            <Text style={styles.buttonText}>{service ? `${SERVICE_NAME[service]} playlistini gətir` : "Gətir"}</Text>
+            <Text style={styles.buttonText}>{service ? t("create.importFrom", { service: SERVICE_NAME[service] }) : t("create.importGeneric")}</Text>
           )}
         </Press>
         {message ? <Text style={styles.message}>{message}</Text> : null}
@@ -137,7 +139,7 @@ export default function CreateScreen() {
 
       {playlists.length ? (
         <>
-          <Text style={[type.title, styles.section]}>Sənin playlistlərin</Text>
+          <Text style={[type.title, styles.section]}>{t("create.yourPlaylists")}</Text>
           {playlists.map((playlist) => (
             <Press
               key={playlist.id}
@@ -153,7 +155,7 @@ export default function CreateScreen() {
                   {playlist.name}
                 </Text>
                 <Text style={type.subhead}>
-                  Playlist · {playlist.tracks.length} mahnı{playlist.source ? ` · ${SERVICE_NAME[playlist.source]}` : ""}
+                  {t("common.playlist")} · {t("common.songs", { count: playlist.tracks.length })}{playlist.source ? ` · ${SERVICE_NAME[playlist.source]}` : ""}
                 </Text>
               </View>
             </Press>

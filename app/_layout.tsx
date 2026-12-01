@@ -2,6 +2,7 @@ import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { Platform, View } from "react-native";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { fontFiles } from "../src/ui/fonts";
@@ -10,6 +11,7 @@ import { startPlayTracking } from "../src/services/playTracker";
 import { initAuth } from "../src/backend/auth";
 import { colors } from "../src/ui/theme";
 import { useDesktop } from "../src/ui/desktop/desktop";
+import { useCurrentLanguage } from "../src/i18n";
 import { DesktopShell } from "../src/ui/desktop/Shell";
 
 // native form sheets: always a solid card (the glass let the blurred player show through the text)
@@ -40,6 +42,8 @@ export default function RootLayout() {
     if (fontsReady) SplashScreen.hideAsync().catch(() => {});
   }, [fontsReady]);
   const desktop = useDesktop();
+  // right-to-left languages: native flips with I18nManager (see src/i18n), the web preview with `dir`
+  const rtl = Boolean(useCurrentLanguage().rtl);
   useEffect(() => startPlayTracking(), []);
   // the optional account: restores the session (does nothing without a backend)
   useEffect(() => initAuth(), []);
@@ -57,7 +61,8 @@ export default function RootLayout() {
       <Stack.Screen name="collection/[kind]/[id]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="mix/[id]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="onboarding" options={{ animation: "fade", gestureEnabled: false }} />
-      <Stack.Screen name="settings"options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="language" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="stats" options={{ animation: "none" }} />
       <Stack.Screen name="profile" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="account/sign-in" options={{ animation: "slide_from_bottom" }} />
@@ -88,6 +93,7 @@ export default function RootLayout() {
   );
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1 }} {...(Platform.OS === "web" ? { dir: rtl ? "rtl" : "ltr" } : null)}>
       <StatusBar style="light" />
       {desktop ? (
         // navigation's default theme paints scenes light grey; make it see-through so the shell's backdrop shows
@@ -97,6 +103,7 @@ export default function RootLayout() {
       ) : (
         stack
       )}
+      </View>
     </GestureHandlerRootView>
   );
 }

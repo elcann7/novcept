@@ -3,7 +3,8 @@ import { FlatList, ScrollView, StyleSheet, View, useWindowDimensions } from "rea
 import Animated from "react-native-reanimated";
 import { Text } from "../ui/Text";
 import { router } from "expo-router";
-import type { Mix } from "../services/mixes";
+import { mixSubtitle, mixTitle, type Mix } from "../services/mixes";
+import { useT } from "../i18n";
 import { artistLine, type CollectionCard, type Track } from "../services/types";
 import { MixCover } from "../ui/HomeTiles";
 import { PlaylistCover } from "../ui/PlaylistCover";
@@ -25,14 +26,15 @@ const CARD = 150;
 
 /** the card's cover is its own component, so the artwork style can change in one place */
 export const MixCard = memo(function MixCard({ mix, size = CARD, onPress }: { mix: Mix; size?: number; onPress: () => void }) {
+  const t = useT();
   return (
     <Press scale="tile" haptic="select" onPress={onPress} style={{ width: size }}>
       <MixCover mix={mix} size={size} />
       <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
-        {mix.title}
+        {mixTitle(mix, t)}
       </Text>
       <Text style={[styles.cardSub, { marginTop: 2 }]} numberOfLines={2}>
-        {mix.subtitle}
+        {mixSubtitle(mix, t)}
       </Text>
     </Press>
   );
@@ -119,6 +121,7 @@ export function CollectionShelf({ title, cards }: { title: string; cards: Collec
 
 /** the user's own playlists, with their collage covers */
 export function PlaylistShelf({ title, playlists }: { title: string; playlists: Playlist[] }) {
+  const t = useT();
   return (
     <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
@@ -135,7 +138,7 @@ export function PlaylistShelf({ title, playlists }: { title: string; playlists: 
               {item.name}
             </Text>
             <Text style={type.subhead} numberOfLines={1}>
-              {item.tracks.length} mahnı
+              {t("common.songs", { count: item.tracks.length })}
             </Text>
           </Press>
         )}
@@ -167,6 +170,7 @@ const PICK_ROWS = 4;
 const PICK_GAP = space(3);
 
 const PickRow = memo(function PickRow({ track, onPress }: { track: Track; onPress: () => void }) {
+  const t = useT();
   const active = usePlayer((state) => state.queue[state.index]?.id === track.id);
   return (
     <Press scale="row" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.pickRow}>
@@ -179,7 +183,7 @@ const PickRow = memo(function PickRow({ track, onPress }: { track: Track; onPres
           {artistLine(track.artists)}
         </Text>
       </View>
-      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label="Daha çox" style={{ marginRight: -space(2) }} />
+      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label={t("common.more")} style={{ marginRight: -space(2) }} />
     </Press>
   );
 });
@@ -268,6 +272,7 @@ export function RankedList({
   onPlay: (track: Track) => void;
   onMore: () => void;
 }) {
+  const t = useT();
   return (
     <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
@@ -275,7 +280,7 @@ export function RankedList({
         <RankRow key={track.id} track={track} rank={i + 1} onPress={() => onPlay(track)} />
       ))}
       <Press scale="button" haptic="select" onPress={onMore} hitSlop={8} style={styles.more}>
-        {({ hovered }) => <Text style={[styles.moreText, hovered && { textDecorationLine: "underline" }]}>Hamısına bax</Text>}
+        {({ hovered }) => <Text style={[styles.moreText, hovered && { textDecorationLine: "underline" }]}>{t("common.seeAll")}</Text>}
       </Press>
     </Animated.View>
   );
@@ -303,6 +308,7 @@ export function RankedSkeleton({ title }: { title: string }) {
 
 /** two rows of pills that scroll sideways together */
 export function MoodPills({ title }: { title: string }) {
+  const t = useT();
   const half = Math.ceil(MOODS.length / 2);
   const rows = [MOODS.slice(0, half), MOODS.slice(half)];
   return (
@@ -322,7 +328,7 @@ export function MoodPills({ title }: { title: string }) {
                   hoverColor={panel.elevatedHover}
                   style={styles.pill}
                 >
-                  <Text style={styles.pillText}>{mood.title}</Text>
+                  <Text style={styles.pillText}>{t(mood.label)}</Text>
                 </Press>
               ))}
             </View>

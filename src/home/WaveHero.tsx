@@ -13,6 +13,7 @@ import { useCoverCells } from "../cover/useCover";
 import { WaveField } from "../cover/WaveField";
 import { usePlayer } from "../store/player";
 import { useWave, useWaveActive } from "../store/wave";
+import { useT } from "../i18n";
 
 const HEIGHT = 200;
 
@@ -35,6 +36,7 @@ function useReduceMotion() {
  * set of rings coloured from the top taste artist's picture; it holds still with reduced motion.
  */
 export function WaveHero({ art }: { art: string }) {
+  const t = useT();
   const { width: window } = useWindowDimensions();
   const width = window - space(4) * 2;
   const still = useReduceMotion();
@@ -59,9 +61,9 @@ export function WaveHero({ art }: { art: string }) {
       ) : null}
       <View style={styles.content} pointerEvents="box-none">
         <View>
-          <Text style={[type.display, styles.title]}>Dalğa</Text>
+          <Text style={[type.display, styles.title]}>{t("wave.name")}</Text>
           <Text style={styles.subtitle} numberOfLines={1}>
-            Zövqünə görə, sonu yoxdur
+            {t("wave.tagline")}
           </Text>
         </View>
         <View style={styles.actions}>
@@ -70,7 +72,7 @@ export function WaveHero({ art }: { art: string }) {
             haptic="light"
             onPress={onPlay}
             disabled={loading}
-            accessibilityLabel={showPause ? "Dayandır" : "Dalğanı çal"}
+            accessibilityLabel={showPause ? t("common.pause") : t("wave.play")}
             style={styles.play}
           >
             {loading ? <ActivityIndicator color={colors.onAccent} /> : <PlayPauseIcon playing={showPause} size={26} color={colors.onAccent} />}
@@ -79,7 +81,7 @@ export function WaveHero({ art }: { art: string }) {
             scale="button"
             haptic="select"
             onPress={() => router.push("/wave-tune")}
-            accessibilityLabel="Dalğanı tənzimlə"
+            accessibilityLabel={t("wave.tune")}
             baseColor={colors.elevated}
             hoverColor={panel.elevatedHover}
             style={styles.tune}

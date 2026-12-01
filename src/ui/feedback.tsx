@@ -8,6 +8,7 @@ import { Press, haptic } from "./Press";
 import { Text } from "./Text";
 import { duration, easing, spring } from "./motion";
 import { colors, type } from "./theme";
+import { useT } from "../i18n";
 
 /** a stack of glyphs of which one shows: the others fade out while the new one fades in from 0.8 scale */
 function Layer({ visible, children, size }: { visible: boolean; children: ReactNode; size: number }) {
@@ -57,7 +58,7 @@ export function HeartButton({
   size = 24,
   idleColor = colors.text,
   style,
-  label = "Bəyən",
+  label,
 }: {
   liked: boolean;
   onPress: () => void;
@@ -66,6 +67,7 @@ export function HeartButton({
   style?: StyleProp<ViewStyle>;
   label?: string;
 }) {
+  const t = useT();
   const scale = useSharedValue(1);
   // the fill appears a beat after the press, at the top of the pop
   const [filled, setFilled] = useState(liked);
@@ -77,8 +79,8 @@ export function HeartButton({
     }
     if (liked) {
       scale.value = withSequence(withSpring(1.28, spring.pop), withSpring(1, spring.pop));
-      const t = setTimeout(() => setFilled(true), 70);
-      return () => clearTimeout(t);
+      const timer = setTimeout(() => setFilled(true), 70);
+      return () => clearTimeout(timer);
     }
     setFilled(false);
   }, [liked, scale]);
@@ -89,7 +91,7 @@ export function HeartButton({
       scale="button"
       haptic={liked ? undefined : "success"}
       onPress={onPress}
-      accessibilityLabel={label}
+      accessibilityLabel={label ?? t("common.like")}
       accessibilityState={{ selected: liked }}
       hitSlop={4}
       hoverColor="rgba(255,255,255,0.08)"

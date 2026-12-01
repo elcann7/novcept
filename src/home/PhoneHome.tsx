@@ -22,6 +22,8 @@ import { usePlaylists } from "../store/playlists";
 import { usePlayer } from "../store/player";
 import { topArtists, usePlaysVersion } from "../store/plays";
 import { WaveHero } from "./WaveHero";
+import { mixTitle } from "../services/mixes";
+import { useT } from "../i18n";
 import { HomeHeader, type HomeFilter } from "./HomeHeader";
 import { QuickGrid, QuickGridSkeleton, quickCount, type QuickItem } from "./QuickGrid";
 import {
@@ -67,6 +69,7 @@ const playAll = (tracks: Track[], track: Track) => {
 };
 
 export function PhoneHome() {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [filter, setFilter] = useState<HomeFilter>("all");
 
@@ -139,11 +142,11 @@ export function PhoneHome() {
     const items: QuickItem[] = [];
     recent.slice(0, 4).forEach((track) => items.push(songItem(track, (t) => playAll(songs, t))));
     if (liked.length)
-      items.push({ key: "liked", title: "Bəyənilən mahnılar", art: (size) => <LikedCover size={size} />, onPress: () => router.push("/list/liked") });
+      items.push({ key: "liked", title: t("lib.likedSongs"), art: (size) => <LikedCover size={size} />, onPress: () => router.push("/list/liked") });
     mixes.slice(0, 3).forEach((mix) =>
       items.push({
         key: mix.id,
-        title: mix.title,
+        title: mixTitle(mix, t),
         art: (size) => <Artwork uri={mix.covers[0]} size={size} style={{ borderRadius: 0 }} />,
         onPress: () => router.push(`/mix/${mix.id}`),
       }),
@@ -154,7 +157,7 @@ export function PhoneHome() {
     for (const track of songs) items.push(songItem(track, (t) => playAll(songs, t)));
     const seen = new Set<string>();
     return items.filter((item) => !seen.has(item.key) && seen.add(item.key)).slice(0, 8);
-  }, [filter, recent, liked, seeds, forYou, mixes, playlists]);
+  }, [filter, recent, liked, seeds, forYou, mixes, playlists, t]);
 
   const chartTracks = chart.data ?? [];
   const pickTracks = useMemo(() => forYou.slice(0, 24), [forYou]);
@@ -198,55 +201,55 @@ export function PhoneHome() {
         {filter !== "playlists" && mixes.length ? (
           filter === "mixes" ? (
             <Animated.View entering={enterItem(1)}>
-              <SectionHeader title="Sənin üçün mikslər" />
+              <SectionHeader title={t("home.mixesForYou")} />
               <MixGrid mixes={mixes} />
             </Animated.View>
           ) : (
-            <MixShelf title="Sənin üçün mikslər" mixes={mixes} />
+            <MixShelf title={t("home.mixesForYou")} mixes={mixes} />
           )
         ) : filter !== "playlists" && expectingMixes ? (
-          <ShelfSkeleton title="Sənin üçün mikslər" />
+          <ShelfSkeleton title={t("home.mixesForYou")} />
         ) : null}
 
         {showSongs && pickTracks.length >= 4 ? (
-          <QuickPicks title="Tövsiyə olunan mahnılar" tracks={pickTracks} onPlay={(track) => playAll(pickTracks, track)} />
+          <QuickPicks title={t("home.recommended")} tracks={pickTracks} onPlay={(track) => playAll(pickTracks, track)} />
         ) : showSongs && expectingPicks ? (
-          <QuickPicksSkeleton title="Tövsiyə olunan mahnılar" />
+          <QuickPicksSkeleton title={t("home.recommended")} />
         ) : null}
 
         {showSongs && recent.length ? (
-          <TrackShelf title="Son dinlədiklərin" tracks={recent.slice(0, 15)} onPlay={(track) => playAll(recent.slice(0, 15), track)} />
+          <TrackShelf title={t("home.recent")} tracks={recent.slice(0, 15)} onPlay={(track) => playAll(recent.slice(0, 15), track)} />
         ) : null}
 
         {showAll && (releases.data?.length ?? 0) >= MIN_RELEASES ? (
-          <CollectionShelf title="Sevdiyin ifaçılardan yeni" cards={releases.data!} />
+          <CollectionShelf title={t("home.newFromLoved")} cards={releases.data!} />
         ) : null}
 
         {filter === "playlists" ? (
           <>
             {playlists.length ? (
-              <PlaylistShelf title="Playlistlərin" playlists={playlists} />
+              <PlaylistShelf title={t("home.yourPlaylists")} playlists={playlists} />
             ) : null}
             {popular.data?.length ? (
-              <CollectionShelf title="Populyar playlistlər" cards={popular.data} />
+              <CollectionShelf title={t("home.popularPlaylists")} cards={popular.data} />
             ) : popular.loading ? (
-              <ShelfSkeleton title="Populyar playlistlər" />
+              <ShelfSkeleton title={t("home.popularPlaylists")} />
             ) : null}
           </>
         ) : null}
 
-        {filter !== "songs" ? <MoodPills title="Əhvalına görə" /> : null}
+        {filter !== "songs" ? <MoodPills title={t("home.byMood")} /> : null}
 
         {showSongs ? (
           chartTracks.length ? (
             <RankedList
-              title="Dünya top 50"
+              title={t("home.top50")}
               tracks={chartTracks.slice(0, RANKED_ROWS)}
               onPlay={(track) => playAll(chartTracks, track)}
-              onMore={() => openCollection({ kind: "playlist", id: GLOBAL_CHART, title: "Dünya top 50", subtitle: "", artwork: "" })}
+              onMore={() => openCollection({ kind: "playlist", id: GLOBAL_CHART, title: t("home.top50"), subtitle: "", artwork: "" })}
             />
           ) : chart.loading ? (
-            <RankedSkeleton title="Dünya top 50" />
+            <RankedSkeleton title={t("home.top50")} />
           ) : null
         ) : null}
       </ScrollView>

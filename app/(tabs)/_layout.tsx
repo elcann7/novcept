@@ -14,18 +14,20 @@ import { AccessoryPlayer } from "../../src/ui/AccessoryPlayer";
 import { colors, space, type, bgAlpha } from "../../src/ui/theme";
 import { usePlayer } from "../../src/store/player";
 import { useDesktop } from "../../src/ui/desktop/desktop";
+import { useT, type Key } from "../../src/i18n";
 
 // one glyph per tab: regular when idle, filled (or bold where the shape has no fill) when active
-const TABS: { name: string; label: string; icon: IconName; active: "fill" | "bold" }[] = [
-  { name: "index", label: "Əsas", icon: "home", active: "fill" },
-  { name: "search", label: "Axtar", icon: "search-outline", active: "bold" },
-  { name: "library", label: "Kitabxana", icon: "library", active: "fill" },
-  { name: "create", label: "Yarat", icon: "add", active: "bold" },
+const TABS: { name: string; label: Key; icon: IconName; active: "fill" | "bold" }[] = [
+  { name: "index", label: "tab.home", icon: "home", active: "fill" },
+  { name: "search", label: "tab.search", icon: "search-outline", active: "bold" },
+  { name: "library", label: "tab.library", icon: "library", active: "fill" },
+  { name: "create", label: "tab.create", icon: "add", active: "bold" },
 ];
 
 // ios: the system tab bar (liquid glass on ios 26), search on its own glass button
 // and the mini player as the tab bar's bottom accessory, like apple music
 function IosTabs() {
+  const t = useT();
   const hasTrack = usePlayer((state) => state.queue.length > 0);
   return (
     <NativeTabs tintColor={colors.text} minimizeBehavior="onScrollDown">
@@ -36,19 +38,19 @@ function IosTabs() {
       ) : null}
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} md="home" />
-        <NativeTabs.Trigger.Label>Əsas</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t("tab.home")}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="library">
         <NativeTabs.Trigger.Icon sf={{ default: "books.vertical", selected: "books.vertical.fill" }} md="library_music" />
-        <NativeTabs.Trigger.Label>Kitabxana</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t("tab.library")}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="create">
         <NativeTabs.Trigger.Icon sf="plus" md="add" />
-        <NativeTabs.Trigger.Label>Yarat</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t("tab.create")}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="search" role="search" disableAutomaticSearchActivation>
         <NativeTabs.Trigger.Icon sf="magnifyingglass" md="search" />
-        <NativeTabs.Trigger.Label>Axtar</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{t("tab.search")}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -56,6 +58,7 @@ function IosTabs() {
 
 // web preview / android: the same four tabs, spotify style, mini player on top
 function TabBar({ state, navigateToTab }: BottomTabBarProps) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.wrap}>
@@ -78,7 +81,7 @@ function TabBar({ state, navigateToTab }: BottomTabBarProps) {
               style={styles.tab}
             >
               <AppIcon name={tab.icon} size={24} weight={focused ? tab.active : "regular"} color={focused ? colors.text : colors.secondary} />
-              <Text style={[type.micro, { color: focused ? colors.text : colors.secondary }]}>{tab.label}</Text>
+              <Text style={[type.micro, { color: focused ? colors.text : colors.secondary }]}>{t(tab.label)}</Text>
             </Press>
           );
         })}

@@ -1,5 +1,6 @@
 // phone: the now-playing marker, 3 equalizer bars. they move while playing and hold a
 // still shape when paused or with reduced motion (reanimated, on the ui thread).
+import { useT } from "../i18n";
 import { memo, useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
@@ -34,9 +35,10 @@ function Bar({ index, moving }: { index: number; moving: boolean }) {
 }
 
 export const NowPlayingBars = memo(function NowPlayingBars({ playing }: { playing: boolean }) {
+  const t = useT();
   const reduce = useReducedMotion();
   return (
-    <View style={styles.box} accessibilityLabel="Çalır" accessible>
+    <View style={styles.box} accessibilityLabel={t("player.nowPlaying")} accessible>
       {[0, 1, 2].map((i) => (
         <Bar key={i} index={i} moving={playing && !reduce} />
       ))}

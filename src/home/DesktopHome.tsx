@@ -27,18 +27,21 @@ import { useForYou } from "../store/forYou";
 import { usePlayer } from "../store/player";
 import { topArtists, usePlaysVersion } from "../store/plays";
 import { DeskWaveHero } from "./DeskWaveHero";
+import { mixSubtitle, mixTitle } from "../services/mixes";
+import { useT, type Key } from "../i18n";
 
 // youtube music's global chart, the same list for everyone, updated weekly
 const GLOBAL_CHART = "PL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i";
-/** youtube music's shelf names, in the app's language */
-const SHELF_TITLES: Record<string, string> = {
-  "Quick picks": "Tez seçimlər",
-  "All hits": "Böyük hitlər",
-  "New releases": "Yeni çıxanlar",
-  "New albums & singles": "Yeni albom və sinqllar",
-  "New music videos": "Yeni kliplər",
-  Trending: "Trenddə",
-  "Recommended music videos": "Tövsiyə olunan kliplər",
+/** youtube music's shelf names (English, as it sends them) -> dictionary keys, so they show in the app's language */
+const SHELF_TITLES: Record<string, Key> = {
+  "Quick picks": "shelf.quickPicks",
+  "All hits": "shelf.allHits",
+  "New releases": "shelf.newReleases",
+  "New albums & singles": "shelf.newAlbums",
+  "New music videos": "shelf.newVideos",
+  Trending: "shelf.trending",
+  "Recommended music videos": "shelf.recommendedVideos",
+  "Popular playlists": "home.popularPlaylists",
 };
 
 /** coming back to the home tab after this long loads a fresh feed */
@@ -66,7 +69,7 @@ async function loadHome(): Promise<{ chart: Track[]; us: Track[]; shelves: Shelf
   if (!feed.length && !global.length && !us.length) throw new Error("offline");
   const shelves = feed.filter((shelf) => !LOCAL_SHELVES.test(shelf.title));
   if (lists.length)
-    shelves.unshift({ title: "Populyar playlistlər", items: lists.map((collection) => ({ type: "collection" as const, collection })) });
+    shelves.unshift({ title: "Popular playlists", items: lists.map((collection) => ({ type: "collection" as const, collection })) });
   return { chart: global, us, shelves, at: Date.now() };
 }
 
@@ -81,6 +84,7 @@ const trackShelf = (title: string, tracks: Track[]): { title: string; items: Car
 });
 
 export function DesktopHome() {
+  const t = useT();
   const home = useAsync(loadHome, []);
   const recent = useLibrary((state) => state.recent);
   const liked = useLibrary((state) => state.liked);
@@ -120,7 +124,7 @@ export function DesktopHome() {
     const playAll = (tracks: Track[]) => () => tracks.length && void usePlayer.getState().playTracks(tracks, 0, { radio: true });
     if (filter !== "mixes") {
       if (liked.length && filter === "all")
-        items.push({ key: "liked", title: "Bəyənilən mahnılar", art: (n) => <LikedCover size={n} />, onPress: () => router.push("/list/liked"), onPlay: playAll(liked) });
+        items.push({ key: "liked", title: t("lib.likedSongs"), art: (n) => <LikedCover size={n} />, onPress: () => router.push("/list/liked"), onPlay: playAll(liked) });
       if (filter === "all")
         playlists.slice(0, 3).forEach((pl) =>
           items.push({ key: pl.id, title: pl.name, art: (n) => <PlaylistCover playlist={pl} size={n} />, onPress: () => router.push(`/playlist/${pl.id}`), onPlay: playAll(pl.tracks) }),
@@ -128,7 +132,7 @@ export function DesktopHome() {
     }
     if (filter !== "songs")
       mixes.slice(0, 4).forEach((mix) =>
-        items.push({ key: mix.id, title: mix.title, art: (n) => <MixCover mix={mix} size={n} />, onPress: () => router.push(`/mix/${mix.id}`), onPlay: playAll(mix.tracks) }),
+        items.push({ key: mix.id, title: mixTitle(mix, t), art: (n) => <MixCover mix={mix} size={n} />, onPress: () => router.push(`/mix/${mix.id}`), onPlay: playAll(mix.tracks) }),
       );
     if (filter !== "mixes") {
       const pool = uniqueTracks([...recent, ...liked, ...forYou, ...(home.data?.chart ?? [])]);
@@ -138,7 +142,7 @@ export function DesktopHome() {
       }
     }
     return items.slice(0, 6);
-  }, [filter, liked, playlists, mixes, recent, forYou, home.data?.chart]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filter, liked, playlists, mixes, recent, forYou, home.data?.chart, t]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the Dalğa hero paints itself from the top taste artist's picture
   const playsVersion = usePlaysVersion((state) => state.version);
@@ -158,27 +162,28 @@ export function DesktopHome() {
 
   // the shelves, in order; each gets a staggered first appearance
   const shelves: { key: string; title: string; items: CardItem[] }[] = [];
-  if (filter !== "mixes" && forYou.length) shelves.push({ key: "foryou", ...trackShelf("Sənin üçün", forYou) });
+  if (filter !== "mixes" && forYou.length) shelves.push({ key: "foryou", ...trackShelf(t("home.forYou"), forYou) });
   if (filter !== "songs" && mixes.length)
     shelves.push({
       key: "mixes",
-      title: "Sənin mikslərin",
+      title: t("home.yourMixes"),
       items: mixes.map((mix) => ({
         key: mix.id,
-        title: mix.title,
-        subtitle: mix.subtitle,
+        title: mixTitle(mix, t),
+        subtitle: mixSubtitle(mix, t),
         art: (n: number) => <MixCover mix={mix} size={n} />,
         onPress: () => router.push(`/mix/${mix.id}`),
         onPlay: () => void usePlayer.getState().playTracks(mix.tracks, 0, { radio: true }),
       })),
     });
   if (filter !== "mixes") {
-    if (recent.length) shelves.push({ key: "recent", ...trackShelf("Son dinlədiklərin", recent.slice(0, 15)) });
-    if (home.data?.chart.length) shelves.push({ key: "chart", ...trackShelf("Dünyada ən çox dinlənənlər", home.data.chart.slice(0, 30)) });
-    if (home.data?.us.length) shelves.push({ key: "us", ...trackShelf("ABŞ-da top 100", home.data.us.slice(0, 30)) });
-    home.data?.shelves.forEach((shelf, i) =>
-      shelves.push({ key: `${shelf.title}-${i}`, title: SHELF_TITLES[shelf.title] ?? shelf.title, items: shelfCards({ ...shelf, title: SHELF_TITLES[shelf.title] ?? shelf.title }) }),
-    );
+    if (recent.length) shelves.push({ key: "recent", ...trackShelf(t("home.recent"), recent.slice(0, 15)) });
+    if (home.data?.chart.length) shelves.push({ key: "chart", ...trackShelf(t("home.worldChart"), home.data.chart.slice(0, 30)) });
+    if (home.data?.us.length) shelves.push({ key: "us", ...trackShelf(t("home.usChart"), home.data.us.slice(0, 30)) });
+    home.data?.shelves.forEach((shelf, i) => {
+      const title = SHELF_TITLES[shelf.title] ? t(SHELF_TITLES[shelf.title]!) : shelf.title;
+      shelves.push({ key: `${shelf.title}-${i}`, title, items: shelfCards({ ...shelf, title }) });
+    });
   }
 
   return (
@@ -188,9 +193,9 @@ export function DesktopHome() {
           <View style={styles.chips}>
             <FilterChips
               options={[
-                ["all", "Hamısı"],
-                ["songs", "Mahnılar"],
-                ["mixes", "Mikslər"],
+                ["all", t("common.all")],
+                ["songs", t("common.songsTitle")],
+                ["mixes", t("common.mixes")],
               ]}
               value={filter}
               onChange={setFilter}
@@ -213,7 +218,7 @@ export function DesktopHome() {
         {home.loading && !home.data ? <ActivityIndicator style={{ marginTop: 64 }} color={colors.secondary} /> : null}
         {home.error ? (
           <Press onPress={home.reload} scale="row">
-            <EmptyState icon="cloud-offline-outline" title="Yüklənmədi" body="İnternetini yoxla və toxun ki, yenidən cəhd edim." />
+            <EmptyState icon="cloud-offline-outline" title={t("home.loadFailed")} body={t("home.loadFailedBody")} />
           </Press>
         ) : null}
       </ScrollView>
