@@ -166,8 +166,11 @@ export function DesktopHome() {
     return top || mixes[0]?.covers[0] || forYou[0]?.artwork || recent[0]?.artwork || "";
   }, [playsVersion, mixes, forYou, recent]);
 
+  // the hero never stands empty: taste artist, then a mix, then what was played, then the chart
+  const heroArt = waveArt || mixes[0]?.covers?.[0] || recent[0]?.artwork || liked[0]?.artwork || home.data?.chart[0]?.artwork || "";
+
   // while nothing plays the window glows faintly with the taste picture
-  usePageArtwork(waveArt || home.data?.chart[0]?.artwork);
+  usePageArtwork(heroArt);
 
   // the shelves, in order; each gets a staggered first appearance
   const shelves: { key: string; title: string; items: CardItem[] }[] = [];
@@ -211,7 +214,7 @@ export function DesktopHome() {
             />
           </View>
 
-          {pageW > 0 && filter === "all" ? <DeskWaveHero art={waveArt} width={pageW} /> : null}
+          {pageW > 0 && filter === "all" ? <DeskWaveHero art={heroArt} width={pageW} /> : null}
 
           {pageW > 0 && quick.length ? (
             <Rise index={1} style={{ marginTop: 32, paddingHorizontal: PAGE_PAD }}>

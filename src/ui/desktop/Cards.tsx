@@ -152,7 +152,9 @@ export function QuickTile({ item }: { item: QuickItem }) {
 }
 
 export function QuickGrid({ items, width }: { items: QuickItem[]; width: number }) {
-  const cols = width >= 820 ? 3 : 2;
+  // tiles stay around 300-420px wide: 2 columns on small windows, up to 4 on a full-hd page
+  // four only when there are eight to show, so rows never end half empty
+  const cols = width >= 1400 && items.length >= 8 ? 4 : width >= 820 ? 3 : 2;
   const gap = 12;
   const w = Math.floor((width - gap * (cols - 1)) / cols);
   return (
