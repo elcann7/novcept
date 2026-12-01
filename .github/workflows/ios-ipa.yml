@@ -25,6 +25,9 @@ jobs:
     timeout-minutes: 60
     env:
       CONFIGURATION: ${{ (inputs.variant || 'release') == 'debug' && 'Debug' || 'Release' }}
+      # public by design (row level security protects the data); inlined into the js bundle
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
 
