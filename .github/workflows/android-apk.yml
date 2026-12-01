@@ -5,8 +5,7 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+  # tag builds are off for now (ios only); re-add `push: tags: ['v*']` to publish the apk with releases
 
 permissions:
   contents: write
