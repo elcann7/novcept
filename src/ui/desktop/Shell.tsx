@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
-import { Text, TextInput } from "../Text";
-import { LinearGradient } from "expo-linear-gradient";
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { router, usePathname } from "expo-router";
-import { Artwork, Icon, type IconName } from "../components";
-import { Slider } from "../Slider";
+import { Text, TextInput } from "../Text";
+import { AppIcon, type IconName } from "../icons";
+import { Artwork } from "../components";
+import { Press } from "../Press";
+import { faceFor } from "../fonts";
+import { duration, easing } from "../motion";
 import { useLyrics } from "../player/LyricsView";
 import { LibraryPanel } from "./LibraryPanel";
-import { colors, formatTime, panel, whiteAlpha, fontSize } from "../theme";
+import { Backdrop } from "./Backdrop";
+import { ArtistLinks, CLEAR, DeskSlider, ExtraIcon, HeartButton, IconBtn, PlayPauseMorph, Rise, Tip } from "./deskKit";
+import { colors, formatTime, panel, radius, type, whiteAlpha } from "../theme";
 import { activeLine } from "../../services/lyrics";
-import { artistLine } from "../../services/types";
+import { EchoAudio } from "../../../modules/echo-audio";
 import { NORMAL_EFFECTS, usePlayer } from "../../store/player";
-import { useLibrary } from "../../store/library";
 import { useSettings } from "../../store/settings";
 import {
   BAR_H,
@@ -26,11 +30,15 @@ import {
   useDeskSearch,
   usePageArt,
   usePanels,
+  useVolume,
 } from "./desktop";
 
-// echo's pc layout: a panelled app window. a top bar (history, home, search), the library
-// on the left, the page in the middle with a tint taken from its cover, the now-playing
-// panel on the right, and one player bar along the bottom. the window colour shows in the gaps.
+// novcept's pc layout: one window. the artwork of what plays (or of the page you are on) glows very
+// faintly behind everything; a top bar (history, search), the library rail on the left, the page
+// in the middle, the now-playing panel on the right (only while something plays) and one player bar.
+
+/** the library / right panel tint over the backdrop */
+const PANEL_TINT = "rgba(14,14,14,0.72)";
 
 function useBasePath() {
   const path = usePathname();
@@ -39,16 +47,18 @@ function useBasePath() {
   return last.current;
 }
 
-// global web css: no focus box, thin dark scrollbars shown on hover, the windows ui font
+// global web css: keyboard focus ring only (no box for mouse clicks), thin scrollbars shown on hover, body face
 function useWebChrome() {
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;
     const style = document.createElement("style");
     style.textContent = `
-      *:focus, *:focus-visible { outline: none !important; }
-      body, #root { background:${panel.window}; }
-      div, span, input, textarea { font-family: "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif; }
+      *:focus { outline: none; }
+      *:focus-visible { outline: 2px solid ${whiteAlpha(0.5)}; outline-offset: 2px; border-radius: 6px; }
+      input:focus-visible, textarea:focus-visible { outline: none; }
+      body, #root { background:${panel.window}; font-family: ${faceFor(undefined, "400")}, system-ui, sans-serif; }
       [style*="onicons" i], [style*="ionicons" i] { font-family: ionicons !important; }
+      ::selection { background: ${whiteAlpha(0.28)}; }
       *::-webkit-scrollbar { width: 10px; height: 10px; }
       *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
       *::-webkit-scrollbar-thumb { background: transparent; border-radius: 5px; }
@@ -60,130 +70,123 @@ function useWebChrome() {
   }, []);
 }
 
-function Hoverable({
-  onPress,
-  style,
-  hoverStyle,
-  label,
-  children,
-  disabled,
-}: {
-  onPress?: () => void;
-  style?: any;
-  hoverStyle?: any;
-  label?: string;
-  children: ReactNode;
-  disabled?: boolean;
-}) {
-  const [hover, setHover] = useState(false);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      disabled={disabled}
-      onPress={onPress}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={[style, hover && !disabled && hoverStyle]}
-    >
-      {children}
-    </Pressable>
-  );
-}
-
-function CircleButton({ name, onPress, label, disabled, size = 32 }: { name: IconName; onPress: () => void; label: string; disabled?: boolean; size?: number }) {
-  return (
-    <Hoverable
-      onPress={onPress}
-      label={label}
-      disabled={disabled}
-      style={[styles.circle, { width: size, height: size, borderRadius: size / 2, opacity: disabled ? 0.35 : 1 }]}
-      hoverStyle={{ backgroundColor: panel.hover }}
-    >
-      <Icon name={name} size={size * 0.56} color={colors.text} />
-    </Hoverable>
-  );
-}
-
 // ---------------------------------------------------------------- top bar
 
-function SearchPill({ base }: { base: string }) {
+/** back / forward: the router knows how to go back; forward is counted from our own back presses */
+function useHistoryNav(path: string) {
+  const ahead = useRef(0);
+  const intent = useRef<"back" | "forward" | null>(null);
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (intent.current === "back") ahead.current += 1;
+    else if (intent.current === "forward") ahead.current = Math.max(0, ahead.current - 1);
+    else ahead.current = 0;
+    intent.current = null;
+    bump((n) => n + 1);
+  }, [path]);
+  return {
+    canBack: router.canGoBack(),
+    canForward: ahead.current > 0,
+    back: () => {
+      intent.current = "back";
+      router.back();
+    },
+    forward: () => {
+      intent.current = "forward";
+      if (typeof window !== "undefined") window.history.forward();
+    },
+  };
+}
+
+function SearchField({ base }: { base: string }) {
   const query = useDeskSearch((s) => s.query);
+  const input = useRef<any>(null);
   const [focus, setFocus] = useState(false);
   const [hover, setHover] = useState(false);
   const go = (text: string) => {
     useDeskSearch.getState().setQuery(text);
     if (!base.startsWith("/search")) router.navigate("/search");
   };
+
+  // Ctrl+K (Cmd+K on a mac) from anywhere focuses the field
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <Pressable
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={[styles.pill, hover && { backgroundColor: panel.elevatedHover }, focus && { borderColor: colors.white }]}
+    <View
+      style={[styles.search, hover && !focus && { backgroundColor: panel.elevated }, focus && { borderColor: whiteAlpha(0.3), backgroundColor: panel.elevated }]}
+      {...({ onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false) } as object)}
     >
-      <Icon name="search" size={20} color={focus ? colors.text : colors.secondary} />
+      <AppIcon name="search" size={20} weight="bold" color={focus || hover ? colors.text : colors.secondary} />
       <TextInput
+        ref={input}
         value={query}
         onChangeText={go}
         onFocus={() => setFocus(true)}
         onBlur={() => setFocus(false)}
         onSubmitEditing={() => go(query)}
-        placeholder="Nə dinləmək istəyirsən?"
-        placeholderTextColor={colors.secondary}
+        placeholder="Mahnı, sənətçi və ya albom axtar"
+        placeholderTextColor={colors.tertiary}
         autoCorrect={false}
         returnKeyType="search"
-        style={styles.pillInput}
+        style={styles.searchInput}
       />
       {query ? (
-        <Pressable hitSlop={8} onPress={() => useDeskSearch.getState().setQuery("")} accessibilityLabel="Təmizlə">
-          <Icon name="close" size={18} color={colors.secondary} />
-        </Pressable>
-      ) : null}
-    </Pressable>
+        <Press onPress={() => useDeskSearch.getState().setQuery("")} accessibilityLabel="Təmizlə" scale="button" hoverColor={whiteAlpha(0.1)} baseColor={CLEAR} style={styles.clear}>
+          {({ hovered }) => <AppIcon name="close" size={14} color={hovered ? colors.white : colors.secondary} />}
+        </Press>
+      ) : (
+        <View style={[styles.kbd, focus && { opacity: 0 }]} pointerEvents="none">
+          <Text style={styles.kbdText}>Ctrl K</Text>
+        </View>
+      )}
+    </View>
   );
 }
 
 function TopBar({ base }: { base: string }) {
+  const path = usePathname();
+  const nav = useHistoryNav(path);
   const name = useSettings((s) => s.displayName);
   const settingsOn = base.startsWith("/settings");
-  const homeOn = base === "/" || base === "/index";
   return (
     <View style={styles.top}>
-      <View style={styles.topLeft}>
-        <CircleButton name="chevron-back" label="Geri" onPress={() => (router.canGoBack() ? router.back() : undefined)} />
-        <CircleButton
-          name="chevron-forward"
-          label="İrəli"
-          onPress={() => {
-            if (typeof window !== "undefined") window.history.forward();
-          }}
-        />
+      <View style={styles.topSide}>
+        <IconBtn name="chevron-back" label="Geri" size={32} glyph={16} onPress={nav.back} disabled={!nav.canBack} tip="bottom" idleColor={colors.white} />
+        <IconBtn name="chevron-forward" label="İrəli" size={32} glyph={16} onPress={nav.forward} disabled={!nav.canForward} tip="bottom" idleColor={colors.white} />
       </View>
       <View style={styles.topCenter} pointerEvents="box-none">
-        <View style={styles.centerRow} pointerEvents="box-none">
-          <Hoverable
-            label="Əsas"
-            onPress={() => {
-              useDeskSearch.getState().setQuery("");
-              router.navigate("/");
-            }}
-            style={styles.home}
-            hoverStyle={{ backgroundColor: panel.elevatedHover }}
-          >
-            <Icon name={homeOn ? "home" : "home-outline"} size={24} color={colors.text} />
-          </Hoverable>
-          <SearchPill base={base} />
+        <View style={styles.searchWrap}>
+          <SearchField base={base} />
         </View>
       </View>
-      <View style={styles.topRight}>
-        <CircleButton name={settingsOn ? "settings" : "settings-outline"} label="Ayarlar" onPress={() => router.navigate("/settings" as never)} />
-        <Hoverable label="Profil" onPress={() => router.push("/menu")} style={styles.avatar} hoverStyle={{ backgroundColor: panel.elevatedHover }}>
-          {name.trim() ? (
-            <Text style={styles.avatarLetter}>{name.trim()[0]!.toUpperCase()}</Text>
-          ) : (
-            <Icon name="person" size={16} color={colors.tertiary} />
-          )}
-        </Hoverable>
+      <View style={[styles.topSide, { justifyContent: "flex-end", gap: 8, marginLeft: "auto" }]}>
+        <IconBtn name={settingsOn ? "settings" : "settings-outline"} label="Ayarlar" active={settingsOn} onPress={() => router.navigate("/settings" as never)} tip="bottom" />
+        <Tip label="Profil" side="bottom">
+          <Press
+            onPress={() => router.push("/menu")}
+            accessibilityLabel="Profil"
+            scale="button"
+            hoverColor={panel.elevatedHover}
+            baseColor={panel.elevated}
+            style={styles.avatar}
+          >
+            {name.trim() ? (
+              <Text style={styles.avatarLetter}>{name.trim()[0]!.toUpperCase()}</Text>
+            ) : (
+              <AppIcon name="person" size={16} color={colors.secondary} />
+            )}
+          </Press>
+        </Tip>
       </View>
     </View>
   );
@@ -191,7 +194,9 @@ function TopBar({ base }: { base: string }) {
 
 // ---------------------------------------------------------------- right panel
 
-function LyricsCard({ track, tint }: { track: NonNullable<ReturnType<typeof usePlayer.getState>["queue"][number]>; tint: string }) {
+type QueueTrack = NonNullable<ReturnType<typeof usePlayer.getState>["queue"][number]>;
+
+function LyricsCard({ track, tint }: { track: QueueTrack; tint: string }) {
   const { lyrics, loading } = useLyrics(track);
   const position = usePlayer((s) => s.position);
   let lines: string[] = [];
@@ -204,20 +209,18 @@ function LyricsCard({ track, tint }: { track: NonNullable<ReturnType<typeof useP
     current = -1;
   }
   return (
-    <Pressable onPress={() => router.push("/player")} style={[styles.card, { backgroundColor: tint }]}>
+    <Press onPress={() => router.push("/player")} scale="row" hoverColor={whiteAlpha(0.06)} baseColor={CLEAR} style={[styles.card, { backgroundColor: tint }]}>
       <Text style={styles.cardLabel}>Sözlər</Text>
       {lines.length ? (
         lines.map((text, i) => (
-          <Text key={i} style={[styles.lyric, i === current ? { color: colors.white } : { color: whiteAlpha(0.55) }]} numberOfLines={2}>
+          <Text key={i} style={[type.headline, styles.lyric, i === current ? { color: colors.white } : { color: whiteAlpha(0.55) }]} numberOfLines={2}>
             {text}
           </Text>
         ))
       ) : (
-        <Text style={[styles.lyric, { color: whiteAlpha(0.55) }]}>
-          {loading ? "Yüklənir…" : lyrics?.instrumental ? "Instrumental" : "Sözlər tapılmadı"}
-        </Text>
+        <Text style={[type.subhead, { color: whiteAlpha(0.6) }]}>{loading ? "Yüklənir…" : lyrics?.instrumental ? "Instrumental" : "Sözlər tapılmadı"}</Text>
       )}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -227,119 +230,136 @@ function NextCard() {
   const next = queue.slice(index + 1, index + 4);
   if (!next.length) return null;
   return (
-    <View style={[styles.card, { backgroundColor: panel.hover }]}>
+    <View style={[styles.card, { backgroundColor: whiteAlpha(0.05), paddingBottom: 8 }]}>
       <Text style={styles.cardLabel}>Növbəti</Text>
       {next.map((t, i) => (
-        <Hoverable
+        <Press
           key={`${t.id}-${i}`}
           onPress={() => void usePlayer.getState().jumpTo(usePlayer.getState().index + 1 + i)}
+          scale="row"
+          hoverColor={whiteAlpha(0.07)}
+          baseColor={CLEAR}
           style={styles.nextRow}
-          hoverStyle={{ backgroundColor: whiteAlpha(0.06) }}
         >
-          <Artwork uri={t.artwork} size={40} />
+          <Artwork uri={t.artwork} size={40} style={{ borderRadius: radius.sm }} />
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.nextTitle} numberOfLines={1}>
+            <Text style={type.bodyStrong} numberOfLines={1}>
               {t.title}
             </Text>
-            <Text style={styles.nextArtist} numberOfLines={1}>
-              {artistLine(t.artists)}
+            <Text style={[type.caption, { color: colors.secondary }]} numberOfLines={1}>
+              {t.artists.map((a) => a.name).join(", ")}
             </Text>
           </View>
-        </Hoverable>
+        </Press>
       ))}
     </View>
   );
 }
 
-function NowPlayingPanel() {
-  const track = usePlayer((s) => s.queue[s.index]);
-  const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
-  const color = useCoverColor(track?.artwork);
+function NowPlayingPanel({ track }: { track: QueueTrack }) {
+  const color = useCoverColor(track.artwork);
   return (
     <View style={[styles.right, { width: RIGHT_W }]}>
       <View style={styles.rightHead}>
-        <Text style={styles.rightTitle} numberOfLines={1}>
-          {track ? track.title : "İndi çalır"}
+        <Text style={[type.headline, { flex: 1 }]} numberOfLines={1}>
+          İndi çalır
         </Text>
-        <CircleButton name="close" size={28} label="Bağla" onPress={() => usePanels.getState().setRight(false)} />
+        <IconBtn name="close" label="Bağla" size={32} glyph={16} onPress={() => usePanels.getState().setRight(false)} />
       </View>
-      {track ? (
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 16 }}>
-          <Artwork uri={track.artwork} size={RIGHT_W - 32} style={{ borderRadius: 8 }} />
-          <View style={styles.rowBetween}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.bigTitle} numberOfLines={2}>
-                {track.title}
-              </Text>
-              <Text style={styles.bigArtist} numberOfLines={1}>
-                {artistLine(track.artists)}
-              </Text>
-            </View>
-            <Pressable onPress={() => useLibrary.getState().toggleLike(track)} accessibilityLabel="Bəyən">
-              <Icon name={liked ? "heart" : "heart-outline"} size={24} color={liked ? colors.accent : colors.secondary} />
-            </Pressable>
-          </View>
-          <LyricsCard track={track} tint={shade(color, 0.5)} />
-          <NextCard />
-        </ScrollView>
-      ) : (
-        <View style={styles.rightEmpty}>
-          <Icon name="musical-notes-outline" size={36} color={colors.tertiary} />
-          <Text style={styles.nextArtist}>Mahnı seç, burada görünəcək</Text>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 4, gap: 18 }}>
+        <Rise key={track.id} rise={0}>
+          <Artwork uri={track.artwork} size={RIGHT_W - 32} style={{ borderRadius: radius.md }} />
+        </Rise>
+        <View style={styles.rowBetween}>
+          <Rise key={`t${track.id}`} rise={0} style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Text style={[type.title, { fontSize: 30, lineHeight: 32 }]} numberOfLines={2}>
+              {track.title}
+            </Text>
+            <ArtistLinks artists={track.artists} style={{ fontSize: 14, color: colors.secondary }} />
+          </Rise>
+          <HeartButton key={track.id} track={track} glyph={22} />
         </View>
-      )}
+        <LyricsCard track={track} tint={shade(color, 0.5)} />
+        <NextCard />
+      </ScrollView>
     </View>
   );
 }
 
 // ---------------------------------------------------------------- player bar
 
-function Toggle({ name, on, onPress, label, badge }: { name: IconName; on?: boolean; onPress: () => void; label: string; badge?: string }) {
+function Toggle({ name, on, onPress, label }: { name: IconName; on: boolean; onPress: () => void; label: string }) {
   return (
-    <Hoverable onPress={onPress} label={label} style={styles.toggle}>
-      <Icon name={name} size={20} color={on ? colors.accent : colors.secondary} />
-      {badge ? <Text style={styles.toggleBadge}>{badge}</Text> : null}
-      <View style={[styles.dot, on && { backgroundColor: colors.accent }]} />
-    </Hoverable>
-  );
-}
-
-function BarIcon({ name, on, onPress, label }: { name: IconName; on?: boolean; onPress: () => void; label: string }) {
-  return (
-    <Hoverable onPress={onPress} label={label} style={styles.barIcon}>
-      <Icon name={name} size={20} color={on ? colors.accent : colors.secondary} />
-    </Hoverable>
-  );
-}
-
-function Progress() {
-  const position = usePlayer((s) => s.position);
-  const duration = usePlayer((s) => s.duration);
-  const [scrub, setScrub] = useState<number | null>(null);
-  return (
-    <View style={styles.progress}>
-      <Text style={styles.time}>{formatTime(scrub ?? position)}</Text>
-      <View style={{ flex: 1 }}>
-        <Slider
-          value={position}
-          max={Math.max(duration, 1)}
-          height={4}
-          color={colors.white}
-          hoverColor={colors.accent}
-          track={whiteAlpha(0.18)}
-          onChange={setScrub}
-          onCommit={(value) => {
-            setScrub(null);
-            usePlayer.getState().seek(value);
-          }}
-        />
-      </View>
-      <Text style={styles.time}>{formatTime(duration)}</Text>
+    <View style={{ alignItems: "center" }}>
+      <IconBtn name={name} label={label} onPress={onPress} active={on} size={36} glyph={19} />
+      <View style={[styles.dot, on && { backgroundColor: colors.white }]} />
     </View>
   );
 }
 
-function PlayerBar({ base, showPanelToggle }: { base: string; showPanelToggle: boolean }) {
+function SeekBar({ disabled }: { disabled: boolean }) {
+  const position = usePlayer((s) => s.position);
+  const length = usePlayer((s) => s.duration);
+  const [scrub, setScrub] = useState<number | null>(null);
+  return (
+    <View style={styles.progress}>
+      <Text style={[styles.time, { textAlign: "right" }]}>{formatTime(scrub ?? position)}</Text>
+      <View style={{ flex: 1 }}>
+        <DeskSlider
+          label="Mövqe"
+          value={position}
+          max={Math.max(length, 1)}
+          smooth
+          disabled={disabled}
+          step={5}
+          onScrub={setScrub}
+          onCommit={(v) => {
+            setScrub(null);
+            usePlayer.getState().seek(v);
+          }}
+        />
+      </View>
+      <Text style={[styles.time, { textAlign: "left" }]}>{formatTime(length)}</Text>
+    </View>
+  );
+}
+
+function VolumeControl() {
+  const volume = useVolume((s) => s.volume);
+  const muted = useVolume((s) => s.muted);
+  const [hover, setHover] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const open = hover || dragging;
+  const w = useSharedValue(0);
+  useEffect(() => {
+    w.value = withTiming(open ? 96 : 0, { duration: duration.base, easing: easing.out });
+  }, [open, w]);
+  const slot = useAnimatedStyle(() => ({ width: w.value, opacity: w.value / 96 }));
+  const level = muted ? 0 : volume;
+  const glyph = level === 0 ? "slash" : level < 0.5 ? "low" : "high";
+  return (
+    <View style={styles.volume} {...({ onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false) } as object)}>
+      <IconBtn label={muted ? "Səsi aç" : "Səsi söndür"} onPress={() => useVolume.getState().toggleMute()} tip="top">
+        {(hovered) => <ExtraIcon glyph={glyph} size={20} color={hovered ? colors.white : colors.secondary} />}
+      </IconBtn>
+      <Animated.View style={[{ overflow: "hidden", marginRight: 4 }, slot]}>
+        <View style={{ width: 88, marginLeft: 4 }}>
+          <DeskSlider
+            label="Səs"
+            value={level}
+            max={1}
+            step={0.05}
+            onActive={setDragging}
+            onCommit={(v) => useVolume.getState().setVolume(v)}
+            onScrub={(v) => useVolume.getState().setVolume(v)}
+          />
+        </View>
+      </Animated.View>
+    </View>
+  );
+}
+
+function PlayerBar({ showPanelToggle }: { showPanelToggle: boolean }) {
   const track = usePlayer((s) => s.queue[s.index]);
   const playing = usePlayer((s) => s.playing);
   const loading = usePlayer((s) => s.loading);
@@ -347,70 +367,70 @@ function PlayerBar({ base, showPanelToggle }: { base: string; showPanelToggle: b
   const repeat = usePlayer((s) => s.repeat);
   const effects = usePlayer((s) => s.effects);
   const rightOpen = usePanels((s) => s.rightOpen);
-  const liked = useLibrary((s) => (track ? s.liked.some((t) => t.id === track.id) : false));
   const player = usePlayer.getState();
-  const effectsOn =
-    effects.rate !== NORMAL_EFFECTS.rate || effects.reverb > 0 || effects.eqOn || (!effects.linked && effects.semitones !== 0);
-  void base;
+  const idle = !track;
+  const effectsOn = effects.rate !== NORMAL_EFFECTS.rate || effects.reverb > 0 || effects.eqOn || (!effects.linked && effects.semitones !== 0);
 
   return (
     <View style={styles.bar}>
       <View style={styles.barLeft}>
         {track ? (
           <>
-            <Pressable onPress={() => router.push("/player")}>
-              <Artwork uri={track.artwork} size={56} style={{ borderRadius: 4 }} />
-            </Pressable>
-            <View style={{ flexShrink: 1, minWidth: 0 }}>
-              <Text style={styles.title} numberOfLines={1}>
-                {track.title}
-              </Text>
-              <Text style={styles.artist} numberOfLines={1}>
-                {artistLine(track.artists)}
-              </Text>
-            </View>
-            <Pressable onPress={() => useLibrary.getState().toggleLike(track)} accessibilityLabel="Bəyən" style={{ padding: 6 }}>
-              <Icon name={liked ? "heart" : "heart-outline"} size={19} color={liked ? colors.accent : colors.secondary} />
-            </Pressable>
+            <Tip label="Tam ekran" side="top">
+              <Press onPress={() => router.push("/player")} scale="tile" accessibilityLabel="Tam ekran pleyer">
+                <Rise key={track.id} rise={0}>
+                  <Artwork uri={track.artwork} size={56} style={{ borderRadius: radius.sm }} />
+                </Rise>
+              </Press>
+            </Tip>
+            <Rise key={`m${track.id}`} rise={0} style={{ flexShrink: 1, minWidth: 0, gap: 2 }}>
+              <Press onPress={() => router.push("/player")} scale={1}>
+                {({ hovered }) => (
+                  <Text style={[type.bodyStrong, hovered && { textDecorationLine: "underline" }]} numberOfLines={1}>
+                    {track.title}
+                  </Text>
+                )}
+              </Press>
+              <ArtistLinks artists={track.artists} style={{ color: colors.secondary }} />
+            </Rise>
+            <HeartButton key={track.id} track={track} />
           </>
         ) : (
-          <Text style={styles.artist}>Mahnı seç, burada çalacaq</Text>
+          <View style={styles.emptyArt}>
+            <AppIcon name="musical-note" size={22} color={colors.tertiary} />
+          </View>
         )}
       </View>
 
-      <View style={[styles.barCenter, !track && { opacity: 0.4 }]} pointerEvents={track ? "auto" : "none"}>
+      <View style={[styles.barCenter, idle && { opacity: 0.4 }]} pointerEvents={idle ? "none" : "auto"}>
         <View style={styles.controls}>
           <Toggle name="shuffle" on={shuffle} onPress={() => player.setShuffle(!shuffle)} label="Qarışdır" />
-          <Hoverable onPress={() => void player.previous()} label="Əvvəlki" style={styles.skip}>
-            <Icon name="play-back" size={20} color={colors.text} />
-          </Hoverable>
-          <Hoverable
-            onPress={() => player.toggle()}
-            label={playing ? "Pause" : "Play"}
-            style={styles.play}
-            hoverStyle={{ transform: [{ scale: 1.06 }] }}
-          >
-            <Icon name={loading ? "ellipsis-horizontal" : playing ? "pause" : "play"} size={20} color={colors.onAccent} />
-          </Hoverable>
-          <Hoverable onPress={() => void player.next()} label="Növbəti" style={styles.skip}>
-            <Icon name="play-forward" size={20} color={colors.text} />
-          </Hoverable>
-          <Toggle
-            name="repeat"
-            badge={repeat === "one" ? "1" : undefined}
-            on={repeat !== "off"}
-            onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")}
-            label="Təkrar"
-          />
+          <IconBtn name="play-skip-back" label="Əvvəlki" onPress={() => void player.previous()} glyph={22} idleColor={colors.white} disabled={idle} />
+          <Tip label={playing ? "Dayandır" : "Çal"}>
+            <Press
+              onPress={() => player.toggle()}
+              haptic="light"
+              scale="button"
+              accessibilityLabel={playing ? "Dayandır" : "Çal"}
+              hoverColor="#E8E8E8"
+              baseColor={colors.white}
+              style={styles.play}
+            >
+              {loading && !playing ? <ActivityIndicator size="small" color={colors.onAccent} /> : <PlayPauseMorph playing={playing} size={20} />}
+            </Press>
+          </Tip>
+          <IconBtn name="play-skip-forward" label="Növbəti" onPress={() => void player.next()} glyph={22} idleColor={colors.white} disabled={idle} />
+          <Toggle name={(repeat === "one" ? "repeat-one" : "repeat") as IconName} on={repeat !== "off"} onPress={() => player.setRepeat(repeat === "off" ? "all" : repeat === "all" ? "one" : "off")} label="Təkrar" />
         </View>
-        <Progress />
+        <SeekBar disabled={idle} />
       </View>
 
-      <View style={styles.barRight}>
-        <BarIcon name="chatbubble-ellipses-outline" label="Sözlər" onPress={() => router.push("/player")} />
-        {showPanelToggle ? <BarIcon name="list" on={rightOpen} label="İndi çalır" onPress={() => usePanels.getState().toggleRight()} /> : null}
-        <BarIcon name="options-outline" on={effectsOn} label="Effektlər" onPress={() => router.push("/effects")} />
-        <BarIcon name="expand-outline" label="Open player" onPress={() => router.push("/player")} />
+      <View style={[styles.barRight, idle && { opacity: 0.4 }]} pointerEvents={idle ? "none" : "auto"}>
+        <IconBtn name="chatbubble-ellipses-outline" label="Sözlər" onPress={() => router.push("/player")} />
+        {showPanelToggle ? <IconBtn name="list" label="İndi çalır paneli" active={rightOpen} onPress={() => usePanels.getState().toggleRight()} /> : null}
+        <IconBtn name="options-outline" label="Effektlər" active={effectsOn} onPress={() => router.push("/effects")} />
+        <VolumeControl />
+        <IconBtn name="expand-outline" label="Tam ekran" onPress={() => router.push("/player")} />
       </View>
     </View>
   );
@@ -418,104 +438,90 @@ function PlayerBar({ base, showPanelToggle }: { base: string; showPanelToggle: b
 
 // ---------------------------------------------------------------- shell
 
-function PageTint({ base }: { base: string }) {
-  const pageArt = usePageArt((s) => s.uri);
-  const nowArt = usePlayer((s) => s.queue[s.index]?.artwork);
-  const home = base === "/" || base === "/index";
-  const detail = /^\/(playlist|mix|list|collection|category)\//.test(decodeURIComponent(base));
-  const uri = detail ? pageArt : home ? nowArt : undefined;
-  const color = useCoverColor(uri);
-  if (!uri || !color) return null;
-  return (
-    <LinearGradient
-      pointerEvents="none"
-      colors={[shade(color, 0.42), shade(color, 0.42, 0)]}
-      style={styles.tint}
-    />
-  );
+function useVolumeEngine() {
+  const volume = useVolume((s) => s.volume);
+  const muted = useVolume((s) => s.muted);
+  useEffect(() => {
+    (EchoAudio as unknown as { setVolume?: (v: number) => void }).setVolume?.(muted ? 0 : volume);
+  }, [volume, muted]);
 }
 
 export function DesktopShell({ children }: { children: ReactNode }) {
   useWebChrome();
+  useVolumeEngine();
   const base = useBasePath();
   const { width } = useWindowDimensions();
   const chrome = base !== "/player";
   const rightOpen = usePanels((s) => s.rightOpen);
+  const track = usePlayer((s) => s.queue[s.index]);
+  const pageArt = usePageArt((s) => s.uri);
   const wide = width >= RIGHT_MIN_WINDOW;
+  const detail = /^\/(playlist|mix|list|collection|category)\//.test(decodeURIComponent(base));
   desktopFlags.onPlayerPage = !chrome;
+  const backdropUri = track?.artwork ?? pageArt;
   return (
     <View style={styles.shell}>
+      {chrome ? <Backdrop uri={backdropUri} opacity={0.24} /> : null}
       {chrome ? <TopBar base={base} /> : null}
       <View style={[styles.body, chrome && { paddingHorizontal: GAP, gap: GAP }]}>
         {chrome ? <LibraryPanel base={base} /> : null}
         <View style={chrome ? styles.main : styles.mainBare}>
-          {chrome ? <PageTint base={base} /> : null}
+          {chrome && detail ? <Backdrop uri={pageArt} opacity={0.34} blur={50} fadeOut height={380} /> : null}
           <View style={{ flex: 1 }}>{children}</View>
         </View>
-        {chrome && wide && rightOpen ? <NowPlayingPanel /> : null}
+        {chrome && wide && rightOpen && track ? <NowPlayingPanel track={track} /> : null}
       </View>
-      {chrome ? <PlayerBar base={base} showPanelToggle={wide} /> : null}
+      {chrome ? <PlayerBar showPanelToggle={wide && Boolean(track)} /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: panel.window },
+  shell: { flex: 1, backgroundColor: panel.window, overflow: "hidden" },
   body: { flex: 1, flexDirection: "row", minHeight: 0 },
-  main: { flex: 1, minWidth: 0, borderRadius: 8, overflow: "hidden", backgroundColor: panel.bg },
+  main: { flex: 1, minWidth: 0, borderRadius: radius.md, overflow: "hidden", backgroundColor: panel.bg },
   mainBare: { flex: 1, minWidth: 0, backgroundColor: colors.black },
-  tint: { position: "absolute", left: 0, right: 0, top: 0, height: 320 },
 
   top: { height: TOP_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 12 },
-  topLeft: { flexDirection: "row", gap: 8, alignItems: "center", zIndex: 2 },
-  topRight: { flexDirection: "row", gap: 10, alignItems: "center", marginLeft: "auto", zIndex: 2 },
+  topSide: { width: 200, flexDirection: "row", gap: 8, alignItems: "center", zIndex: 2 },
   topCenter: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
-  centerRow: { flexDirection: "row", alignItems: "center", gap: 8, width: "42%", minWidth: 360, maxWidth: 560 },
-  circle: { backgroundColor: panel.bg, alignItems: "center", justifyContent: "center" },
-  home: { width: 48, height: 48, borderRadius: 24, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  pill: {
-    flex: 1,
-    height: 48,
-    borderRadius: 24,
+  searchWrap: { width: "42%", minWidth: 340, maxWidth: 560 },
+  search: {
+    height: 44,
+    borderRadius: 22,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingHorizontal: 16,
-    backgroundColor: panel.elevated,
+    paddingLeft: 16,
+    paddingRight: 10,
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: "transparent",
   },
-  pillInput: { flex: 1, color: colors.text, fontSize: fontSize.body, fontWeight: "500", paddingVertical: 0, height: 40 },
-  avatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  avatarLetter: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "700" },
+  searchInput: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "500", paddingVertical: 0, height: 40 },
+  clear: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  kbd: { height: 22, paddingHorizontal: 7, borderRadius: 6, borderWidth: 1, borderColor: whiteAlpha(0.14), alignItems: "center", justifyContent: "center" },
+  kbdText: { color: colors.tertiary, fontSize: 11, fontWeight: "600", letterSpacing: 0.3 },
+  avatar: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  avatarLetter: { color: colors.text, fontSize: 13, fontWeight: "700" },
 
-  right: { borderRadius: 8, backgroundColor: panel.bg, overflow: "hidden" },
-  rightHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, height: 56, gap: 8 },
-  rightTitle: { flex: 1, color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
-  rightEmpty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
+  right: { borderRadius: radius.md, backgroundColor: PANEL_TINT, overflow: "hidden" },
+  rightHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 12, height: 56, gap: 8 },
   rowBetween: { flexDirection: "row", alignItems: "center", gap: 12 },
-  bigTitle: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", letterSpacing: -0.4 },
-  bigArtist: { color: colors.secondary, fontSize: fontSize.subhead, fontWeight: "500", marginTop: 4 },
-  card: { borderRadius: 8, padding: 16, gap: 8 },
-  cardLabel: { color: colors.text, fontSize: fontSize.body, fontWeight: "700", marginBottom: 4 },
-  lyric: { fontSize: fontSize.md, fontWeight: "700", lineHeight: 21, letterSpacing: -0.2 },
-  nextRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 4, marginHorizontal: -4, borderRadius: 6 },
-  nextTitle: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
-  nextArtist: { color: colors.secondary, fontSize: fontSize.small },
+  card: { borderRadius: radius.md, padding: 16, gap: 8 },
+  cardLabel: { ...type.bodyStrong, marginBottom: 4 },
+  lyric: { fontWeight: "700", lineHeight: 22 },
+  nextRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 6, marginHorizontal: -6, borderRadius: radius.sm + 2 },
 
-  bar: { height: BAR_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 12, gap: 16, zIndex: 5 },
+  bar: { height: BAR_H, flexDirection: "row", alignItems: "center", paddingHorizontal: 16, gap: 16, zIndex: 5 },
   barLeft: { flex: 3, flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
-  barCenter: { flex: 4, maxWidth: 720, minWidth: 320, alignItems: "stretch", gap: 2 },
+  barCenter: { flex: 4, maxWidth: 720, minWidth: 340, alignItems: "stretch", gap: 0 },
   barRight: { flex: 3, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 2 },
-  title: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
-  artist: { color: colors.secondary, fontSize: fontSize.caption, marginTop: 2 },
-  controls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
-  toggle: { alignItems: "center", gap: 3, paddingTop: 4, width: 28 },
-  toggleBadge: { position: "absolute", top: 8, right: 4, color: colors.accent, fontSize: fontSize.nano, fontWeight: "700" },
-  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: "transparent" },
-  skip: { padding: 6 },
-  play: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
-  progress: { flexDirection: "row", alignItems: "center", gap: 8 },
-  time: { color: colors.secondary, fontSize: fontSize.micro, fontVariant: ["tabular-nums"], width: 36, textAlign: "center" },
-  barIcon: { padding: 8 },
+  emptyArt: { width: 56, height: 56, borderRadius: radius.sm, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
+  controls: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: "transparent", marginTop: -3, marginBottom: -1 },
+  play: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  progress: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: -2 },
+  time: { color: colors.secondary, fontSize: 11, fontWeight: "500", fontVariant: ["tabular-nums"], width: 36 },
+  volume: { flexDirection: "row", alignItems: "center" },
 });

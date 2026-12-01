@@ -1,11 +1,16 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../Text";
+import { Press } from "../Press";
 import { Icon } from "../components";
-import { colors, panel, whiteAlpha, fontSize } from "../theme";
+import { colors, panel, radius, type, whiteAlpha } from "../theme";
+import { Chip, Lift, PlayDisc, Reveal, Rise, TextLink } from "./deskKit";
 
 // pc building blocks for the page: shelf cards with a hover play button, the quick-access
 // tiles, page headers and the track table header.
+
+/** side padding of every pc page; shelves and headers line up with it */
+export const PAGE_PAD = 24;
 
 export interface CardItem {
   key: string;
@@ -17,44 +22,58 @@ export interface CardItem {
   onPlay: () => void;
 }
 
-function PlayDot({ size = 44, style }: { size?: number; style?: object }) {
+/** the round white play button that rises into a cover's corner; pressing it plays without opening the card */
+function CornerPlay({ shown, onPlay, size = 44, style }: { shown: boolean; onPlay: () => void; size?: number; style?: object }) {
   return (
-    <View style={[styles.playDot, { width: size, height: size, borderRadius: size / 2 }, style]}>
-      <Icon name="play" size={size * 0.46} color={colors.onAccent} />
-    </View>
+    <Reveal shown={shown} style={style}>
+      <Press
+        onPress={(e: any) => {
+          e?.stopPropagation?.();
+          onPlay();
+        }}
+        onPressIn={(e: any) => e?.stopPropagation?.()}
+        haptic="light"
+        scale="button"
+        accessibilityLabel="Çal"
+      >
+        {({ hovered }) => <PlayDisc size={size} hovered={hovered} />}
+      </Press>
+    </Reveal>
   );
 }
 
 export function DeskCard({ item, width }: { item: CardItem; width: number }) {
-  const [hover, setHover] = useState(false);
-  const inner = width - 24;
   return (
-    <Pressable
-      onPress={item.onPress}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={[styles.card, { width }, hover && { backgroundColor: panel.hover }]}
-    >
-      <View style={{ width: inner, height: inner }}>
-        <View style={[styles.cardArt, { borderRadius: item.round ? inner / 2 : 6 }]}>{item.art(inner)}</View>
-        <Pressable
-          onPress={(e: any) => {
-            e?.stopPropagation?.();
-            item.onPlay();
-          }}
-          accessibilityLabel="Çal"
-          style={[styles.cardPlay, { opacity: hover ? 1 : 0, transform: [{ translateY: hover ? 0 : 8 }] }]}
-        >
-          <PlayDot size={44} style={{ backgroundColor: colors.accent }} />
-        </Pressable>
-      </View>
-      <Text style={styles.cardTitle} numberOfLines={1}>
-        {item.title}
+    <Press onPress={item.onPress} scale="tile" style={{ width }}>
+      {({ hovered }) => (
+        <>
+          <Lift lifted={hovered}>
+            <View style={{ width, height: width }}>
+              <View style={[styles.cardArt, { borderRadius: item.round ? width / 2 : radius.md }]}>{item.art(width)}</View>
+              <CornerPlay shown={hovered} onPlay={item.onPlay} style={styles.cardPlay} />
+            </View>
+          </Lift>
+          <Text style={[type.bodyStrong, { marginTop: 12 }]} numberOfLines={1}>
+            {item.title}
+          </Text>
+          <Text style={[type.caption, styles.cardSub]} numberOfLines={2}>
+            {item.subtitle ?? " "}
+          </Text>
+        </>
+      )}
+    </Press>
+  );
+}
+
+/** a section title with its "Hamısını göstər" link: display face left, caption link right, on one baseline */
+export function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={styles.shelfHead}>
+      <Text style={[type.title, { flexShrink: 1 }]} numberOfLines={1}>
+        {title}
       </Text>
-      <Text style={styles.cardSub} numberOfLines={2}>
-        {item.subtitle ?? " "}
-      </Text>
-    </Pressable>
+      {action && onAction ? <TextLink label={action} onPress={onAction} /> : null}
+    </View>
   );
 }
 
@@ -72,28 +91,16 @@ export function DeskShelf({
   max?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const [linkHover, setLinkHover] = useState(false);
-  const gap = 8;
-  const target = 184;
+  const gap = 20;
+  const target = 176;
   const count = Math.max(2, Math.floor((width + gap) / (target + gap)));
   const cardW = Math.floor((width - gap * (count - 1)) / count);
-  const shown = (open ? items.slice(0, max) : items.slice(0, count));
+  const shown = open ? items.slice(0, max) : items.slice(0, count);
   if (!items.length) return null;
   return (
     <View style={styles.shelf}>
-      <View style={styles.shelfHead}>
-        <Text style={styles.shelfTitle} numberOfLines={1}>
-          {title}
-        </Text>
-        {items.length > count ? (
-          <Pressable onPress={() => setOpen(!open)} onHoverIn={() => setLinkHover(true)} onHoverOut={() => setLinkHover(false)}>
-            <Text style={[styles.link, linkHover && { textDecorationLine: "underline", color: colors.text }]}>
-              {open ? "Daha az" : "Hamısını göstər"}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <View style={[styles.cardRow, { gap }]}>
+      <SectionTitle title={title} action={items.length > count ? (open ? "Daha az" : "Hamısını göstər") : undefined} onAction={() => setOpen(!open)} />
+      <View style={[styles.cardRow, { gap, rowGap: 28 }]}>
         {shown.map((item) => (
           <DeskCard key={item.key} item={item} width={cardW} />
         ))}
@@ -102,12 +109,17 @@ export function DeskShelf({
   );
 }
 
-/** a shelf that measures the page width itself (inset so card art lines up with the page padding) */
-export function DeskShelfMeasured(props: { title: string; items: CardItem[]; max?: number }) {
+/** a shelf that measures the page width itself; pass `index` to stagger its first appearance */
+export function DeskShelfMeasured(props: { title: string; items: CardItem[]; max?: number; index?: number }) {
   const [w, setW] = useState(0);
+  const { index, ...rest } = props;
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ paddingHorizontal: 12 }}>
-      {w > 0 ? <DeskShelf {...props} width={w - 24} /> : null}
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ paddingHorizontal: PAGE_PAD }}>
+      {w > 0 ? (
+        <Rise index={index ?? 0}>
+          <DeskShelf {...rest} width={w - PAGE_PAD * 2} />
+        </Rise>
+      ) : null}
     </View>
   );
 }
@@ -121,35 +133,24 @@ export interface QuickItem {
 }
 
 export function QuickTile({ item }: { item: QuickItem }) {
-  const [hover, setHover] = useState(false);
   return (
-    <Pressable
-      onPress={item.onPress}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={[styles.quick, { backgroundColor: hover ? whiteAlpha(0.12) : whiteAlpha(0.07) }]}
-    >
-      <View style={styles.quickArt}>{item.art(64)}</View>
-      <Text style={styles.quickTitle} numberOfLines={2}>
-        {item.title}
-      </Text>
-      <Pressable
-        onPress={(e: any) => {
-          e?.stopPropagation?.();
-          item.onPlay();
-        }}
-        accessibilityLabel="Çal"
-        style={[styles.quickPlay, { opacity: hover ? 1 : 0 }]}
-      >
-        <PlayDot size={40} style={{ backgroundColor: colors.accent }} />
-      </Pressable>
-    </Pressable>
+    <Press onPress={item.onPress} scale="row" hoverColor={whiteAlpha(0.13)} baseColor={whiteAlpha(0.07)} style={styles.quick}>
+      {({ hovered }) => (
+        <>
+          <View style={styles.quickArt}>{item.art(72)}</View>
+          <Text style={[type.bodyStrong, { flex: 1, paddingRight: 56 }]} numberOfLines={2}>
+            {item.title}
+          </Text>
+          <CornerPlay shown={hovered} onPlay={item.onPlay} size={40} style={styles.quickPlay} />
+        </>
+      )}
+    </Press>
   );
 }
 
 export function QuickGrid({ items, width }: { items: QuickItem[]; width: number }) {
-  const cols = width >= 760 ? 4 : width >= 480 ? 3 : 2;
-  const gap = 8;
+  const cols = width >= 820 ? 3 : 2;
+  const gap = 12;
   const w = Math.floor((width - gap * (cols - 1)) / cols);
   return (
     <View style={[styles.quickGrid, { gap }]}>
@@ -166,19 +167,13 @@ export function FilterChips<T extends string>({ options, value, onChange }: { op
   return (
     <View style={styles.chips}>
       {options.map(([id, label]) => (
-        <Pressable
-          key={id}
-          onPress={() => onChange(id)}
-          style={({ hovered }: any) => [styles.chip, hovered && { backgroundColor: panel.elevatedHover }, value === id && { backgroundColor: colors.accent }]}
-        >
-          <Text style={[styles.chipText, value === id && { color: colors.onAccent }]}>{label}</Text>
-        </Pressable>
+        <Chip key={id} label={label} on={value === id} onPress={() => onChange(id)} />
       ))}
     </View>
   );
 }
 
-/** collection / playlist / mix page header: big cover, type label, huge title, meta line */
+/** collection / playlist / mix page header: big cover, type label, poster-size title, meta line */
 export function DeskPageHeader({
   cover,
   kind,
@@ -192,16 +187,20 @@ export function DeskPageHeader({
   meta?: ReactNode;
   round?: boolean;
 }) {
-  const size = title.length > 36 ? 40 : title.length > 22 ? 56 : 72;
+  const [textW, setTextW] = useState(0);
+  // poster size, shrunk so a short title stays on one line and a long one on two
+  const byLength = title.length > 36 ? 40 : title.length > 22 ? 56 : 96;
+  const fit = textW > 0 ? Math.floor(textW / (Math.min(title.length, 18) * 0.44)) : byLength;
+  const size = Math.max(40, Math.min(byLength, fit));
   return (
     <View style={styles.pageHead}>
-      <View style={[styles.pageCover, round && { borderRadius: 110 }]}>{cover}</View>
-      <View style={{ flex: 1, minWidth: 0, justifyContent: "flex-end" }}>
-        <Text style={styles.kind}>{kind}</Text>
-        <Text style={[styles.pageTitle, { fontSize: size, lineHeight: size * 1.08 }]} numberOfLines={2}>
+      <View style={[styles.pageCover, round && { borderRadius: 116 }]}>{cover}</View>
+      <View style={{ flex: 1, minWidth: 0, justifyContent: "flex-end" }} onLayout={(e) => setTextW(e.nativeEvent.layout.width)}>
+        <Text style={[type.micro, { color: colors.text, textTransform: "uppercase", letterSpacing: 1 }]}>{kind}</Text>
+        <Text style={[type.display, { fontSize: size, lineHeight: size * 1.02, letterSpacing: size > 60 ? -1.5 : -0.6, marginTop: 6 }]} numberOfLines={2}>
           {title}
         </Text>
-        {meta ? <View style={{ marginTop: 12 }}>{meta}</View> : null}
+        {meta ? <View style={{ marginTop: 14 }}>{meta}</View> : null}
       </View>
     </View>
   );
@@ -213,17 +212,14 @@ export function DeskActions({ children }: { children: ReactNode }) {
 }
 
 export function PlayCircle({ onPress, size = 56 }: { onPress: () => void; size?: number }) {
-  const [hover, setHover] = useState(false);
   return (
-    <Pressable
-      onPress={onPress}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      accessibilityLabel="Çal"
-      style={{ transform: [{ scale: hover ? 1.05 : 1 }] }}
-    >
-      <PlayDot size={size} style={{ backgroundColor: colors.accent }} />
-    </Pressable>
+    <Press onPress={onPress} haptic="light" scale="button" accessibilityLabel="Çal">
+      {({ hovered }) => (
+        <View style={[{ transform: [{ scale: hovered ? 1.05 : 1 }] }, GROW]}>
+          <PlayDisc size={size} hovered={hovered} glyph={26} />
+        </View>
+      )}
+    </Press>
   );
 }
 
@@ -234,51 +230,35 @@ export function TrackTableHeader({ showAlbum = true }: { showAlbum?: boolean }) 
       <Text style={[styles.th, { flex: 3 }]}>Başlıq</Text>
       {showAlbum ? <Text style={[styles.th, { flex: 2 }]}>Albom / Sənətçi</Text> : null}
       <View style={{ width: 70, alignItems: "flex-end", paddingRight: 8 }}>
-        <Icon name="time-outline" size={16} color={colors.secondary} />
+        <Icon name="time-outline" size={16} color={colors.tertiary} />
       </View>
       <View style={{ width: 36 }} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  playDot: { backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", paddingLeft: 2 },
-  card: { padding: 12, borderRadius: 8, backgroundColor: "transparent" },
-  cardArt: { width: "100%", height: "100%", overflow: "hidden", backgroundColor: panel.elevated },
-  cardPlay: { position: "absolute", right: 8, bottom: 8 },
-  cardTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600", marginTop: 12 },
-  cardSub: { color: colors.secondary, fontSize: fontSize.small, lineHeight: 18, marginTop: 4, minHeight: 36 },
+/** react-native-web passes css transitions through */
+const GROW = { transitionProperty: "transform", transitionDuration: "160ms", transitionTimingFunction: "cubic-bezier(0.16,1,0.3,1)" } as object;
 
-  shelf: { marginTop: 24 },
-  shelfHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8, paddingHorizontal: 12 },
-  shelfTitle: { color: colors.text, fontSize: fontSize.title, fontWeight: "700", letterSpacing: -0.4, flexShrink: 1 },
-  link: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "700" },
-  cardRow: { flexDirection: "row", marginHorizontal: -0 },
+const styles = StyleSheet.create({
+  cardArt: { width: "100%", height: "100%", overflow: "hidden", backgroundColor: panel.elevated },
+  cardPlay: { position: "absolute", right: 10, bottom: 10 },
+  cardSub: { color: colors.secondary, lineHeight: 17, marginTop: 3, minHeight: 34 },
+
+  shelf: { marginTop: 40 },
+  shelfHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12, gap: 16 },
+  cardRow: { flexDirection: "row", flexWrap: "wrap" },
 
   quickGrid: { flexDirection: "row", flexWrap: "wrap" },
-  quick: { height: 64, borderRadius: 6, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 12 },
-  quickArt: { width: 64, height: 64 },
-  quickTitle: { flex: 1, color: colors.text, fontSize: fontSize.subhead, fontWeight: "700", paddingRight: 8 },
-  quickPlay: { position: "absolute", right: 10, top: 12 },
+  quick: { height: 72, borderRadius: radius.md, overflow: "hidden", flexDirection: "row", alignItems: "center", gap: 14 },
+  quickArt: { width: 72, height: 72 },
+  quickPlay: { position: "absolute", right: 16, top: 16 },
 
   chips: { flexDirection: "row", gap: 8 },
-  chip: { height: 32, paddingHorizontal: 14, borderRadius: 16, backgroundColor: whiteAlpha(0.1), alignItems: "center", justifyContent: "center" },
-  chipText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "500" },
 
-  pageHead: { flexDirection: "row", alignItems: "flex-end", gap: 24, paddingHorizontal: 24, paddingTop: 32, paddingBottom: 24, minHeight: 280 },
-  pageCover: {
-    width: 220,
-    height: 220,
-    borderRadius: 6,
-    overflow: "hidden",
-    shadowColor: colors.black,
-    shadowOpacity: 0.5,
-    shadowRadius: 40,
-    shadowOffset: { width: 0, height: 12 },
-  },
-  kind: { color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
-  pageTitle: { color: colors.text, fontWeight: "700", letterSpacing: -1.5, marginTop: 6 },
-  actions: { flexDirection: "row", alignItems: "center", gap: 20, paddingHorizontal: 24, paddingVertical: 16 },
+  pageHead: { flexDirection: "row", alignItems: "flex-end", gap: 28, paddingHorizontal: PAGE_PAD, paddingTop: 36, paddingBottom: 24, minHeight: 292 },
+  pageCover: { width: 232, height: 232, borderRadius: radius.md, overflow: "hidden" },
+  actions: { flexDirection: "row", alignItems: "center", gap: 20, paddingHorizontal: PAGE_PAD, paddingVertical: 16 },
 
   tableHead: {
     flexDirection: "row",
@@ -290,5 +270,6 @@ const styles = StyleSheet.create({
     borderBottomColor: whiteAlpha(0.12),
     marginBottom: 8,
   },
-  th: { color: colors.secondary, fontSize: fontSize.caption, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase" },
+  th: { ...type.micro, color: colors.tertiary, textTransform: "uppercase", letterSpacing: 0.8 },
 });
+

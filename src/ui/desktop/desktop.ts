@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 import { create } from "zustand";
+import { readJson, writeJson } from "../../store/storage";
 
 // the pc layout: a panelled app window (top bar, library, page, now playing, player bar).
 // only on web and only when the window is wide.
 export const SIDEBAR_W = 0;
-export const TOP_H = 56;
-export const BAR_H = 76;
+export const TOP_H = 64;
+export const BAR_H = 88;
 export const GAP = 8;
-export const LIB_W = 280;
-export const LIB_COLLAPSED_W = 72;
-export const RIGHT_W = 320;
+export const LIB_W = 288;
+export const LIB_COLLAPSED_W = 76;
+export const RIGHT_W = 340;
 export const RIGHT_MIN_WINDOW = 1200;
 export const DESKTOP_MIN = 820;
 
@@ -123,3 +124,34 @@ export const shade = (c: [number, number, number] | null, k: number, alpha = 1) 
   const [r, g, b] = c ?? [60, 60, 70];
   return `rgba(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)},${alpha})`;
 };
+
+/** the pc player bar's volume (0..1) and mute; the web engine applies it (see EchoAudioModule.web.ts) */
+const VOLUME_KEY = "desk.volume";
+const savedVolume = readJson<{ volume: number; muted: boolean }>(VOLUME_KEY, { volume: 1, muted: false });
+export const useVolume = create<{
+  volume: number;
+  muted: boolean;
+  setVolume: (v: number) => void;
+  toggleMute: () => void;
+}>((set, get) => ({
+  volume: Math.max(0, Math.min(1, savedVolume.volume)),
+  muted: savedVolume.muted,
+  setVolume: (volume) => {
+    set({ volume, muted: false });
+    writeJson(VOLUME_KEY, { volume, muted: false });
+  },
+  toggleMute: () => {
+    const muted = !get().muted;
+    set({ muted });
+    writeJson(VOLUME_KEY, { volume: get().volume, muted });
+  },
+}));
+
+/** a greeting for the home page */
+export function greeting(date = new Date()) {
+  const h = date.getHours();
+  if (h < 5) return "Gecən xeyrə";
+  if (h < 12) return "Sabahın xeyir";
+  if (h < 18) return "Günün xeyir";
+  return "Axşamın xeyir";
+}

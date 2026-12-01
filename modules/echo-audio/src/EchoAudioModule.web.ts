@@ -38,6 +38,8 @@ class WebEchoAudio implements EchoAudioApi {
   private reverbMix = 0;
   private pitchCents = 0;
   private rate = 1;
+  private master: GainNode | null = null;
+  private vol = 1;
 
   constructor() {
     if (typeof Audio === "undefined") return;
@@ -90,8 +92,13 @@ class WebEchoAudio implements EchoAudioApi {
     });
     for (let i = 1; i < this.eq.length; i++) this.eq[i - 1].connect(this.eq[i]);
     const last = this.eq[this.eq.length - 1];
-    last.connect(this.dry).connect(context.destination);
-    last.connect(this.convolver).connect(this.wet).connect(context.destination);
+    this.master = context.createGain();
+    this.master.gain.value = this.vol;
+    this.master.connect(context.destination);
+    last.connect(this.dry).connect(this.master);
+    last.connect(this.convolver).connect(this.wet).connect(this.master);
+    // from here the master gain carries the volume, the elements stay at full
+    for (const { audio } of this.decks) audio.volume = 1;
     this.decks.forEach((deck, i) => {
       deck.gain = context.createGain();
       deck.gain.gain.value = i === this.live ? 1 : 0;
@@ -100,6 +107,13 @@ class WebEchoAudio implements EchoAudioApi {
     this.context = context;
     this.applyEq();
     this.applyReverb();
+  }
+
+  /** output volume 0..1 (the pc player bar's slider) */
+  setVolume(volume: number) {
+    this.vol = Math.max(0, Math.min(1, volume));
+    if (this.master) this.master.gain.value = this.vol;
+    else for (const { audio } of this.decks) audio.volume = this.vol;
   }
 
   private applyReverb() {

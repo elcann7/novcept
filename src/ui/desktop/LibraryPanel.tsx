@@ -1,15 +1,21 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "../Text";
+import { Press } from "../Press";
 import { router } from "expo-router";
 import { Icon } from "../components";
+import { AppIcon } from "../icons";
 import { LikedCover, PlaylistCover } from "../PlaylistCover";
 import { MixCover } from "../HomeTiles";
-import { colors, panel, fontSize, coverTints, radius } from "../theme";
+import { colors, coverTints, panel, radius, type, whiteAlpha } from "../theme";
 import { useLibrary } from "../../store/library";
 import { useMixes } from "../../store/mixes";
 import { usePlaylists } from "../../store/playlists";
+import { CLEAR, Chip, IconBtn, Tip } from "./deskKit";
 import { LIB_COLLAPSED_W, LIB_W, usePanels } from "./desktop";
+
+/** the rail's tint over the window backdrop */
+const PANEL_TINT = "rgba(14,14,14,0.72)";
 
 type Filter = "playlists" | "mixes" | null;
 
@@ -61,48 +67,64 @@ export function useLibraryEntries(filter: Filter): Entry[] {
   }, [filter, liked, downloads, playlists, mixes]);
 }
 
-function tip(text: string) {
-  return (el: any) => {
-    if (el && el.setAttribute) el.setAttribute("title", text);
-  };
-}
-
 function Row({ entry, active, collapsed }: { entry: Entry; active: boolean; collapsed: boolean }) {
-  const [hover, setHover] = useState(false);
+  const open = () => router.navigate(entry.path as never);
+  if (collapsed)
+    return (
+      <Tip label={entry.title} side="right" style={styles.railSlot}>
+        <Press
+          onPress={open}
+          scale="tile"
+          accessibilityLabel={entry.title}
+          hoverColor={whiteAlpha(0.07)}
+          baseColor={active ? whiteAlpha(0.1) : CLEAR}
+          style={styles.railItem}
+        >
+          <View style={styles.art}>{entry.cover(48)}</View>
+        </Press>
+      </Tip>
+    );
   return (
-    <Pressable
-      ref={collapsed ? tip(entry.title) : undefined}
-      onPress={() => router.navigate(entry.path as never)}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={[styles.row, collapsed && styles.rowCollapsed, (hover || active) && { backgroundColor: active ? panel.elevated : panel.hover }]}
+    <Press
+      onPress={open}
+      scale="row"
+      hoverColor={active ? whiteAlpha(0.11) : whiteAlpha(0.05)}
+      baseColor={active ? whiteAlpha(0.08) : CLEAR}
+      style={styles.row}
     >
       <View style={styles.art}>{entry.cover(48)}</View>
-      {collapsed ? null : (
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.rowTitle} numberOfLines={1}>
-            {entry.title}
-          </Text>
-          <Text style={styles.rowSub} numberOfLines={1}>
-            {entry.subtitle}
-          </Text>
-        </View>
-      )}
-    </Pressable>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[type.bodyStrong, { fontSize: 14 }]} numberOfLines={1}>
+          {entry.title}
+        </Text>
+        <Text style={[type.caption, { color: colors.secondary, marginTop: 2 }]} numberOfLines={1}>
+          {entry.subtitle}
+        </Text>
+      </View>
+    </Press>
   );
 }
 
-function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
-  const [hover, setHover] = useState(false);
+/** Əsas: home lives in the rail (there is no floating home button) */
+function HomeEntry({ active, collapsed }: { active: boolean; collapsed: boolean }) {
+  const go = () => router.navigate("/");
+  if (collapsed)
+    return (
+      <Tip label="Əsas" side="right" style={styles.railSlot}>
+        <Press onPress={go} scale="button" accessibilityLabel="Əsas" hoverColor={whiteAlpha(0.07)} baseColor={active ? whiteAlpha(0.1) : CLEAR} style={styles.railItem}>
+          {({ hovered }) => <AppIcon name={active ? "home" : "home-outline"} size={26} color={active || hovered ? colors.white : colors.secondary} />}
+        </Press>
+      </Tip>
+    );
   return (
-    <Pressable
-      onPress={onPress}
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      style={[styles.chip, hover && { backgroundColor: panel.elevatedHover }, on && { backgroundColor: colors.accent }]}
-    >
-      <Text style={[styles.chipText, on && { color: colors.onAccent }]}>{label}</Text>
-    </Pressable>
+    <Press onPress={go} scale="row" accessibilityLabel="Əsas" hoverColor={whiteAlpha(0.06)} baseColor={active ? whiteAlpha(0.08) : CLEAR} style={styles.navRow}>
+      {({ hovered }) => (
+        <>
+          <AppIcon name={active ? "home" : "home-outline"} size={24} color={active || hovered ? colors.white : colors.secondary} />
+          <Text style={[type.bodyStrong, { color: active || hovered ? colors.white : colors.secondary }]}>Əsas</Text>
+        </>
+      )}
+    </Press>
   );
 }
 
@@ -112,28 +134,29 @@ export function LibraryPanel({ base }: { base: string }) {
   const collapsed = libCollapsed || width < 1000;
   const [filter, setFilter] = useState<Filter>(null);
   const entries = useLibraryEntries(filter);
-  const [hoverHead, setHoverHead] = useState(false);
+  const home = base === "/" || base === "/index";
+  const path = decodeURIComponent(base);
   return (
     <View style={[styles.panel, { width: collapsed ? LIB_COLLAPSED_W : LIB_W }]}>
+      <View style={styles.nav}>
+        <HomeEntry active={home} collapsed={collapsed} />
+      </View>
+      <View style={styles.rule} />
       <View style={[styles.head, collapsed && { justifyContent: "center", paddingHorizontal: 0 }]}>
-        <Pressable
-          onPress={() => usePanels.getState().toggleLib()}
-          onHoverIn={() => setHoverHead(true)}
-          onHoverOut={() => setHoverHead(false)}
-          accessibilityLabel="Kitabxana"
-          style={styles.headTitle}
-        >
-          <Icon name="library-outline" size={24} color={hoverHead ? colors.text : colors.secondary} />
-          {collapsed ? null : <Text style={[styles.headText, hoverHead && { color: colors.text }]}>Kitabxanan</Text>}
-        </Pressable>
-        {collapsed ? null : (
-          <Pressable
-            onPress={() => router.navigate("/create")}
-            accessibilityLabel="Yarat"
-            style={({ hovered }: any) => [styles.plus, hovered && { backgroundColor: panel.hover }]}
-          >
-            <Icon name="add" size={22} color={colors.secondary} />
-          </Pressable>
+        {collapsed ? (
+          <IconBtn name="library-outline" label="Kitabxananı aç" size={48} glyph={26} tip="right" onPress={() => usePanels.getState().toggleLib()} />
+        ) : (
+          <>
+            <Press onPress={() => usePanels.getState().toggleLib()} accessibilityLabel="Kitabxananı yığ" scale="button" style={styles.headTitle}>
+              {({ hovered }) => (
+                <>
+                  <AppIcon name="library-outline" size={24} color={hovered ? colors.white : colors.secondary} />
+                  <Text style={[type.bodyStrong, { color: hovered ? colors.white : colors.secondary }]}>Kitabxanan</Text>
+                </>
+              )}
+            </Press>
+            <IconBtn name="add" label="Yarat" tip="bottom" glyph={22} onPress={() => router.navigate("/create")} />
+          </>
         )}
       </View>
       {collapsed ? null : (
@@ -144,19 +167,18 @@ export function LibraryPanel({ base }: { base: string }) {
       )}
       <ScrollView contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}>
         {collapsed ? (
-          <Pressable
-            ref={tip("Yarat")}
-            onPress={() => router.navigate("/create")}
-            style={[styles.row, styles.rowCollapsed]}
-            accessibilityLabel="Yarat"
-          >
-            <View style={[styles.art, styles.plusArt]}>
-              <Icon name="add" size={22} color={colors.secondary} />
-            </View>
-          </Pressable>
+          <Tip label="Yarat" side="right" style={styles.railSlot}>
+            <Press onPress={() => router.navigate("/create")} scale="tile" accessibilityLabel="Yarat" hoverColor={whiteAlpha(0.07)} baseColor={CLEAR} style={styles.railItem}>
+              {({ hovered }) => (
+                <View style={[styles.art, styles.plusArt, hovered && { backgroundColor: panel.elevatedHover }]}>
+                  <Icon name="add" size={22} color={hovered ? colors.white : colors.secondary} />
+                </View>
+              )}
+            </Press>
+          </Tip>
         ) : null}
         {entries.map((entry) => (
-          <Row key={entry.key} entry={entry} collapsed={collapsed} active={base === entry.path || decodeURIComponent(base) === entry.path} />
+          <Row key={entry.key} entry={entry} collapsed={collapsed} active={path === entry.path} />
         ))}
       </ScrollView>
     </View>
@@ -164,18 +186,16 @@ export function LibraryPanel({ base }: { base: string }) {
 }
 
 const styles = StyleSheet.create({
-  panel: { borderRadius: 8, backgroundColor: panel.bg, overflow: "hidden" },
-  head: { height: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
-  headTitle: { flexDirection: "row", alignItems: "center", gap: 12 },
-  headText: { color: colors.secondary, fontSize: fontSize.md, fontWeight: "700" },
-  plus: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  panel: { borderRadius: radius.md, backgroundColor: PANEL_TINT, overflow: "hidden" },
+  nav: { paddingHorizontal: 8, paddingTop: 8 },
+  navRow: { height: 44, flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 12, borderRadius: radius.md },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: whiteAlpha(0.1), marginHorizontal: 16, marginTop: 8 },
+  head: { height: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 20, paddingRight: 12 },
+  headTitle: { flexDirection: "row", alignItems: "center", gap: 12, height: 36 },
   chips: { flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 12, paddingTop: 2 },
-  chip: { height: 32, paddingHorizontal: 12, borderRadius: 16, backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  chipText: { color: colors.text, fontSize: fontSize.small, fontWeight: "500" },
-  row: { height: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 8, borderRadius: 6 },
-  rowCollapsed: { justifyContent: "center", paddingHorizontal: 0 },
-  art: { width: 48, height: 48, borderRadius: 4, overflow: "hidden" },
+  row: { height: 56, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 8, borderRadius: radius.md },
+  railSlot: { alignItems: "center" },
+  railItem: { width: 56, height: 56, alignItems: "center", justifyContent: "center", borderRadius: radius.md },
+  art: { width: 48, height: 48, borderRadius: radius.sm, overflow: "hidden" },
   plusArt: { backgroundColor: panel.elevated, alignItems: "center", justifyContent: "center" },
-  rowTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
-  rowSub: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2 },
 });
