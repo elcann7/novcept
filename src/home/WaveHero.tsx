@@ -3,9 +3,9 @@ import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, Text, View
 import { router } from "expo-router";
 import { Icon } from "../ui/components";
 import { colors, fontSize, radius, space, type } from "../ui/theme";
-import { WAVE_GRID, normalizeCover } from "../halftone/core";
-import { useHalftone } from "../halftone/useHalftone";
-import { WaveField } from "../halftone/WaveField";
+import { WAVE_GRID, normalizeCover } from "../cover/core";
+import { useCoverCells } from "../cover/useCover";
+import { WaveField } from "../cover/WaveField";
 import { usePlayer } from "../store/player";
 import { useWave, useWaveActive } from "../store/wave";
 
@@ -27,14 +27,14 @@ function useReduceMotion() {
 
 /**
  * "Dalğa", the endless personal radio. the card's background is a slowly rippling
- * halftone of the top taste artist's picture; it holds still with reduced motion.
+ * set of rings coloured from the top taste artist's picture; it holds still with reduced motion.
  */
 export function WaveHero({ art }: { art: string }) {
   const { width: window } = useWindowDimensions();
   const width = window - space(4) * 2;
   const still = useReduceMotion();
   const sources = useMemo(() => (art ? [normalizeCover(art)] : []), [art]);
-  const cells = useHalftone("wave", sources, WAVE_GRID);
+  const cells = useCoverCells("wave", sources, WAVE_GRID);
   const active = useWaveActive();
   const playing = usePlayer((state) => state.playing);
   const loading = useWave((state) => state.loading);

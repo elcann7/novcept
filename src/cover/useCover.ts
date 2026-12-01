@@ -40,7 +40,7 @@ function compute(id: string, sources: string[], spec: GridSpec): Promise<Cells |
  * background (2 at a time) and saved. null while computing, and for good if a
  * picture cannot be read (the caller then shows the plain cover).
  */
-export function useHalftone(id: string, sources: string[], spec: GridSpec): Cells | null {
+export function useCoverCells(id: string, sources: string[], spec: GridSpec): Cells | null {
   const signature = sources.join("|");
   const [cells, setCells] = useState<Cells | null>(() => (sources.length ? cachedCells(id, sources, spec) : null));
   useEffect(() => {

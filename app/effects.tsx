@@ -8,8 +8,8 @@ import { EQ_PRESETS, NORMAL_EFFECTS, usePlayer } from "../src/store/player";
 import { Icon } from "../src/ui/components";
 import { SidePanel } from "../src/ui/desktop/Panels";
 import { useSheetDragLock } from "../src/ui/dragLock";
-import { EqBand } from "../src/ui/EqBand";
-import { Ruler } from "../src/ui/Ruler";
+import { EffectSlider } from "../src/ui/EffectSlider";
+import { EqCurve } from "../src/ui/EqCurve";
 import { colors, radius, space, type, whiteAlpha, fontSize } from "../src/ui/theme";
 
 const ROOMS: { label: string; preset: number }[] = [
@@ -20,8 +20,8 @@ const ROOMS: { label: string; preset: number }[] = [
   { label: "Kafedral", preset: ReverbPreset.cathedral },
 ];
 
-function Card({ children }: { children: ReactNode }) {
-  return <View style={styles.card}>{children}</View>;
+function Section({ children, first }: { children: ReactNode; first?: boolean }) {
+  return <View style={[styles.section, !first && styles.divided]}>{children}</View>;
 }
 
 function Toggle({ value, onChange, disabled }: { value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
@@ -38,18 +38,29 @@ function Toggle({ value, onChange, disabled }: { value: boolean; onChange: (valu
   );
 }
 
-function Head({ title, hint, right, badge }: { title: string; hint?: string; right?: ReactNode; badge?: ReactNode }) {
+/** a labelled row: the name on the left, the value (or a switch) on the right */
+function Row({ title, hint, value, changed, onValuePress, right }: { title: string; hint?: string; value?: string; changed?: boolean; onValuePress?: () => void; right?: ReactNode }) {
   return (
-    <View style={styles.headRow}>
+    <View style={styles.row}>
       <View style={{ flex: 1 }}>
-        <View style={styles.titleLine}>
-          <Text style={styles.cardTitle}>{title}</Text>
-          {badge}
-        </View>
+        <Text style={styles.title}>{title}</Text>
         {hint ? <Text style={styles.hint}>{hint}</Text> : null}
       </View>
+      {value !== undefined ? (
+        <Pressable onPress={onValuePress} disabled={!onValuePress} hitSlop={10}>
+          <Text style={[styles.value, changed && { color: colors.text }]}>{value}</Text>
+        </Pressable>
+      ) : null}
       {right}
     </View>
+  );
+}
+
+function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={[styles.chip, on && styles.chipOn]}>
+      <Text style={[styles.chipText, on && { color: colors.onAccent }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -64,7 +75,7 @@ function EffectsContent() {
   // no sheet swipe / scroll while a slider is under the finger
   const dragging = useSheetDragLock();
   const { reverb: hasReverb, pitch: hasPitch, equalizer: hasEq } = EchoAudio.capabilities;
-  const nativeOnly = "Expo Go-da yoxdur: Echo-nun öz mühərrikindədir, IPA versiyasında açılır";
+  const nativeOnly = "Expo Go-da yoxdur: Novcept-in öz mühərrikindədir, IPA versiyasında açılır";
 
   return (
     <ScrollView
@@ -74,7 +85,7 @@ function EffectsContent() {
       bounces={false}
       alwaysBounceVertical={false}
       overScrollMode="never"
-      contentContainerStyle={{ gap: space(3), paddingHorizontal: space(4), paddingBottom: insets.bottom + space(6) }}
+      contentContainerStyle={{ paddingHorizontal: space(4), paddingBottom: insets.bottom + space(6) }}
     >
       <View style={styles.top}>
         <Text style={type.title}>Effektlər</Text>
@@ -82,119 +93,74 @@ function EffectsContent() {
           <Text style={styles.done}>Hazır</Text>
         </Pressable>
       </View>
-        <Card>
-          <Head title="Sürət" />
-          <Ruler
-            value={effects.rate}
-            min={0.5}
-            max={1.5}
-            step={0.05}
-            dragStep={0.01}
-            neutral={1}
-            format={(rate) => `x${rate.toFixed(2)}`}
-            onChange={(rate) => set({ rate })}
-          />
-        </Card>
 
-        <Card>
-          <Head
-            title="Səs tonu sürətə bağlı"
-            hint={effects.linked ? "Plak kimi: yavaşlayanda səs qalınlaşır (slowed)" : "Sürət dəyişir, səs tonu eyni qalır"}
-            right={<Toggle value={effects.linked} onChange={(linked) => set({ linked })} />}
-          />
-          {!effects.linked ? (
-            hasPitch ? (
-              <Ruler
-                value={effects.semitones}
-                min={-6}
-                max={6}
-                step={0.5}
-                dragStep={0.1}
-                neutral={0}
-                format={(st) => `${st > 0 ? "+" : ""}${st.toFixed(1)} ton`}
-                onChange={(semitones) => set({ semitones })}
-              />
-            ) : (
-              <Text style={styles.hint}>Ayrıca səs tonu: {nativeOnly}</Text>
-            )
-          ) : null}
-        </Card>
+      <Section first>
+        <Row title="Sürət" value={`x${effects.rate.toFixed(2)}`} changed={Math.abs(effects.rate - 1) > 0.001} onValuePress={() => set({ rate: 1 })} />
+        <EffectSlider label="Sürət" value={effects.rate} min={0.5} max={1.5} step={0.01} neutral={1} onChange={(rate) => set({ rate })} />
+      </Section>
 
-        <Card>
-          <Head
-            title="Yankı"
-            hint={hasReverb ? "Atmosferik məkan və dərinlik" : nativeOnly}
-            right={
-              <Toggle
-                disabled={!hasReverb}
-                value={hasReverb && effects.reverb > 0}
-                onChange={(on) => set({ reverb: on ? effects.reverb || 35 : 0 })}
-              />
-            }
-          />
-          {hasReverb && effects.reverb > 0 ? (
+      <Section>
+        <Row
+          title="Səs tonu sürətə bağlı"
+          hint={effects.linked ? "Plak kimi: yavaşlayanda səs qalınlaşır (slowed)" : "Sürət dəyişir, səs tonu eyni qalır"}
+          right={<Toggle value={effects.linked} onChange={(linked) => set({ linked })} />}
+        />
+        {!effects.linked ? (
+          hasPitch ? (
             <>
-              <Ruler
-                value={effects.reverb}
-                min={0}
-                max={100}
-                step={5}
-                dragStep={1}
-                format={(mix) => `${Math.round(mix)}%`}
-                onChange={(reverb) => set({ reverb: Math.max(1, reverb) })}
+              <Row
+                title="Ton"
+                value={`${effects.semitones > 0 ? "+" : ""}${effects.semitones.toFixed(1)} ton`}
+                changed={Math.abs(effects.semitones) > 0.01}
+                onValuePress={() => set({ semitones: 0 })}
               />
-              <View style={styles.grid}>
-                {ROOMS.map((room) => (
-                  <Pressable
-                    key={room.preset}
-                    onPress={() => set({ reverbPreset: room.preset })}
-                    style={[styles.tile, effects.reverbPreset === room.preset && styles.tileOn]}
-                  >
-                    <Text style={[styles.tileText, effects.reverbPreset === room.preset && { color: colors.bg }]}>{room.label}</Text>
-                  </Pressable>
-                ))}
-              </View>
+              <EffectSlider label="Ton" value={effects.semitones} min={-6} max={6} step={0.1} neutral={0} onChange={(semitones) => set({ semitones })} />
             </>
-          ) : null}
-        </Card>
+          ) : (
+            <Text style={styles.hint}>Ayrıca səs tonu: {nativeOnly}</Text>
+          )
+        ) : null}
+      </Section>
 
-        <Card>
-          <Head
-            title="Ekvalayzer"
-            hint={hasEq ? "Səsi tezlik zolaqlarına görə formalaşdır" : nativeOnly}
-            right={<Toggle disabled={!hasEq} value={hasEq && effects.eqOn} onChange={(eqOn) => set({ eqOn })} />}
-          />
-          <View style={[styles.grid, !(hasEq && effects.eqOn) && { opacity: 0.4 }]} pointerEvents={hasEq && effects.eqOn ? "auto" : "none"}>
-            {EQ_PRESETS.map((preset) => {
-              const on = sameGains(effects.eq, preset.gains);
-              return (
-                <Pressable key={preset.id} onPress={() => set({ eq: preset.gains })} style={[styles.tile, on && styles.tileOn]}>
-                  <Text style={[styles.tileText, on && { color: colors.bg }]}>{preset.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <View style={styles.bands}>
-            {EQ_BANDS.map((frequency, i) => (
-              <EqBand
-                key={frequency}
-                frequency={frequency}
-                gain={effects.eq[i] ?? 0}
-                disabled={!(hasEq && effects.eqOn)}
-                onChange={(gain) => {
-                  const eq = [...effects.eq];
-                  eq[i] = gain;
-                  set({ eq });
-                }}
-              />
+      <Section>
+        <Row
+          title="Yankı"
+          hint={hasReverb ? "Atmosferik məkan və dərinlik" : nativeOnly}
+          right={<Toggle disabled={!hasReverb} value={hasReverb && effects.reverb > 0} onChange={(on) => set({ reverb: on ? effects.reverb || 35 : 0 })} />}
+        />
+        {hasReverb && effects.reverb > 0 ? (
+          <>
+            <Row title="Miqdar" value={`${Math.round(effects.reverb)}%`} />
+            <EffectSlider label="Yankı miqdarı" value={effects.reverb} min={0} max={100} step={1} onChange={(reverb) => set({ reverb: Math.max(1, reverb) })} />
+            <View style={styles.chips}>
+              {ROOMS.map((room) => (
+                <Chip key={room.preset} label={room.label} on={effects.reverbPreset === room.preset} onPress={() => set({ reverbPreset: room.preset })} />
+              ))}
+            </View>
+          </>
+        ) : null}
+      </Section>
+
+      <Section>
+        <Row
+          title="Ekvalayzer"
+          hint={hasEq ? undefined : nativeOnly}
+          right={<Toggle disabled={!hasEq} value={hasEq && effects.eqOn} onChange={(eqOn) => set({ eqOn })} />}
+        />
+        <View style={!(hasEq && effects.eqOn) && { opacity: 0.4 }} pointerEvents={hasEq && effects.eqOn ? "auto" : "none"}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presets} style={styles.presetBleed}>
+            {EQ_PRESETS.map((preset) => (
+              <Chip key={preset.id} label={preset.label} on={sameGains(effects.eq, preset.gains)} onPress={() => set({ eq: preset.gains })} />
             ))}
-          </View>
-        </Card>
+          </ScrollView>
+        </View>
+        <EqCurve bands={EQ_BANDS} gains={effects.eq} disabled={!(hasEq && effects.eqOn)} onChange={(eq) => set({ eq })} />
+      </Section>
 
-        <Pressable onPress={() => set(NORMAL_EFFECTS)} style={styles.reset}>
-          <Icon name="refresh" size={16} color={colors.secondary} />
-          <Text style={styles.resetText}>Hamısını sıfırla</Text>
-        </Pressable>
+      <Pressable onPress={() => set(NORMAL_EFFECTS)} style={styles.reset}>
+        <Icon name="refresh" size={16} color={colors.secondary} />
+        <Text style={styles.resetText}>Hamısını sıfırla</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -214,23 +180,18 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(1), paddingTop: space(6), paddingBottom: space(1) },
   done: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
-  card: { backgroundColor: whiteAlpha(0.06), borderRadius: radius.lg, padding: space(4), gap: space(4) },
-  headRow: { flexDirection: "row", alignItems: "center", gap: space(3) },
-  titleLine: { flexDirection: "row", alignItems: "center", gap: space(1.5) },
-  cardTitle: { color: colors.text, fontSize: fontSize.md, fontWeight: "700" },
-  hint: { color: colors.secondary, fontSize: fontSize.small, marginTop: 3, lineHeight: 18 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: space(2) },
-  tile: {
-    width: "31.6%",
-    height: 34,
-    borderRadius: radius.sm + 2,
-    backgroundColor: whiteAlpha(0.07),
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tileOn: { backgroundColor: colors.text },
-  tileText: { color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
-  bands: { flexDirection: "row", justifyContent: "space-between", paddingTop: space(1) },
+  section: { paddingVertical: space(3.5), paddingHorizontal: space(1), gap: space(2) },
+  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  row: { flexDirection: "row", alignItems: "center", gap: space(3) },
+  title: { color: colors.text, fontSize: fontSize.md, fontWeight: "600" },
+  hint: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2, lineHeight: 18 },
+  value: { color: colors.secondary, fontSize: fontSize.md, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space(2), paddingTop: space(1) },
+  presets: { gap: space(2), paddingHorizontal: space(1) },
+  presetBleed: { marginHorizontal: -space(5), paddingHorizontal: space(4), flexGrow: 0 },
+  chip: { height: 34, paddingHorizontal: space(3.5), borderRadius: radius.pill, backgroundColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
+  chipOn: { backgroundColor: colors.text },
+  chipText: { color: colors.text, fontSize: fontSize.small, fontWeight: "600" },
   reset: { flexDirection: "row", alignSelf: "center", alignItems: "center", gap: space(1.5), padding: space(2) },
   resetText: { color: colors.secondary, fontSize: fontSize.body, fontWeight: "600" },
 });

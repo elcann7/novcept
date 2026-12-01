@@ -7,9 +7,9 @@ import { Artwork } from "./components";
 import { AppIcon } from "./icons";
 import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
 import { usePlayer } from "../store/player";
-import { MIX_GRID, MIX_GRID_SMALL, coverSources, isVideoThumb } from "../halftone/core";
-import { Dots } from "../halftone/Dots";
-import { useHalftone } from "../halftone/useHalftone";
+import { MIX_GRID, MIX_GRID_SMALL, coverSources, isVideoThumb } from "../cover/core";
+import { Rings } from "../cover/Rings";
+import { useCoverCells } from "../cover/useCover";
 
 // spotify's "quick picks": two columns of compact tiles at the top of home
 export const QuickTile = memo(function QuickTile({ track, onPress }: { track: Track; onPress: () => void }) {
@@ -38,20 +38,20 @@ export function QuickGrid({ tracks, onPlay }: { tracks: Track[]; onPlay: (track:
   );
 }
 
-// the mix cover: a duotone halftone of its lead cover (a dotted print on the app background).
-// the plain cover shows while the dots are computed, or when the picture can't be read.
+// the mix cover: concentric rings coloured from its lead cover (a ripple that started off frame).
+// the plain cover shows while the rings are computed, or when the picture can't be read.
 export const MixCover = memo(function MixCover({ mix, size }: { mix: Mix; size: number }) {
   const sources = useMemo(() => coverSources(mix.covers), [mix.covers]);
   const small = size <= 72;
-  const cells = useHalftone(small ? `${mix.id}.s` : mix.id, sources, small ? MIX_GRID_SMALL : MIX_GRID);
+  const cells = useCoverCells(small ? `${mix.id}.s` : mix.id, sources, small ? MIX_GRID_SMALL : MIX_GRID);
   const uri = sources[0];
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [uri]);
-  // never a blank square: dots when computed, else the plain picture, else a note icon
+  // never a blank square: rings when computed, else the plain picture, else a note icon
   return (
     <View style={[styles.cover, { width: size, height: size }]}>
       {cells ? (
-        <Dots cells={cells} width={size} height={size} />
+        <Rings cells={cells} id={mix.id} size={size} />
       ) : uri && !broken ? (
         <Image
           source={{ uri }}
