@@ -39,11 +39,11 @@
         "expo-font",
         {
           "fonts": [
-            "./assets/fonts/HostGrotesk-Regular.ttf",
-            "./assets/fonts/HostGrotesk-Medium.ttf",
-            "./assets/fonts/HostGrotesk-SemiBold.ttf",
-            "./assets/fonts/HostGrotesk-Bold.ttf",
-            "./assets/fonts/HostGrotesk-ExtraBold.ttf",
+            "./assets/fonts/NovceptText-Regular.ttf",
+            "./assets/fonts/NovceptText-Medium.ttf",
+            "./assets/fonts/NovceptText-SemiBold.ttf",
+            "./assets/fonts/NovceptText-Bold.ttf",
+            "./assets/fonts/NovceptText-ExtraBold.ttf",
             "./assets/fonts/NovceptDisplay-Bold.ttf",
             "./assets/fonts/NovceptDisplay-ExtraBold.ttf"
           ]
