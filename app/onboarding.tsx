@@ -17,7 +17,8 @@ import { useForYou } from "../src/store/forYou";
 import { useT } from "../src/i18n";
 
 const MIN_PICKS = 3;
-const COLUMNS = 3;
+/** phones get 3 columns; wider pages (pc) fit as many ~150px artists as there is room for */
+const columnsFor = (width: number) => (width < 600 ? 3 : Math.min(8, Math.max(4, Math.floor(width / 160))));
 
 /** one of the artist's top songs: their mix and "for you" radios start from it */
 async function seedOf(card: ArtistPick): Promise<Track | undefined> {
@@ -59,7 +60,11 @@ function ArtistCell({ card, size, selected, onPress }: { card: CollectionCard; s
 export default function OnboardingScreen() {
   const t = useT();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const window = useWindowDimensions();
+  // the page measures itself: on pc it sits in a panel narrower than the window
+  const [pageWidth, setPageWidth] = useState(0);
+  const width = pageWidth || window.width;
+  const columns = columnsFor(width);
   const [suggested, setSuggested] = useState<CollectionCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -105,7 +110,7 @@ export default function OnboardingScreen() {
   }, [query]);
 
   const count = Object.keys(picked).length;
-  const size = Math.floor((width - space(4) * 2) / COLUMNS) - space(4);
+  const size = Math.floor((width - space(4) * 2) / columns) - space(4);
   // a returning user sees their earlier choice first
   const list = useMemo(() => {
     if (found) return found;
@@ -154,7 +159,7 @@ export default function OnboardingScreen() {
   const ready = count >= MIN_PICKS && !busy;
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onLayout={(e) => setPageWidth(e.nativeEvent.layout.width)}>
       <View style={[styles.top, { paddingTop: insets.top + space(3) }]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.title}>{t("onboarding.title")}</Text>
@@ -184,7 +189,8 @@ export default function OnboardingScreen() {
       </View>
       <FlatList
         data={searching && !found ? [] : list}
-        numColumns={COLUMNS}
+        key={columns}
+        numColumns={columns}
         keyExtractor={(card) => card.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -194,7 +200,7 @@ export default function OnboardingScreen() {
         ListFooterComponent={
           showSkeleton ? (
             <View style={styles.skeletonGrid}>
-              {Array.from({ length: list.length ? COLUMNS : COLUMNS * 4 }, (_, i) => (
+              {Array.from({ length: list.length ? columns : columns * 4 }, (_, i) => (
                 <View key={i} style={[styles.cell, { width: size + space(4) }]}>
                   <Skeleton width={size} height={size} round />
                   <Skeleton width={size * 0.6} height={12} style={{ marginTop: space(2) }} />
@@ -258,7 +264,7 @@ const styles = StyleSheet.create({
     borderColor: colors.bg,
   },
   name: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "600", textAlign: "center", marginTop: space(2) },
-  bar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space(4), paddingTop: space(3), backgroundColor: colors.bg },
-  cta: { height: 52, borderRadius: radius.pill, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  bar: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingHorizontal: space(4), paddingTop: space(3), backgroundColor: colors.bg },
+  cta: { width: "100%", maxWidth: 420, height: 52, borderRadius: radius.pill, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   ctaText: { color: colors.onAccent, fontSize: fontSize.md, fontWeight: "700" },
 });

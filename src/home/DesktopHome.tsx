@@ -22,6 +22,7 @@ import { usePageArtwork } from "../ui/desktop/desktop";
 import { usePlaylists } from "../store/playlists";
 import { colors, screenBg } from "../ui/theme";
 import { useLibrary } from "../store/library";
+import { usePicks } from "../store/picks";
 import { useMixes } from "../store/mixes";
 import { useForYou } from "../store/forYou";
 import { usePlayer } from "../store/player";
@@ -93,6 +94,14 @@ export function DesktopHome() {
   const forYou = useForYou((state) => state.tracks);
   const [filter, setFilter] = useState<"all" | "songs" | "mixes">("all");
   const [pageW, setPageW] = useState(0);
+
+  // a new listener: ask who they listen to first, as the phone does (mixes and ripple come from it)
+  const artistPlays = useLibrary((state) => state.artistPlays);
+  const onboarded = usePicks((state) => state.done);
+  const needsOnboarding = !onboarded && !recent.length && !liked.length && !Object.keys(artistPlays).length;
+  useEffect(() => {
+    if (needsOnboarding) router.replace("/onboarding");
+  }, [needsOnboarding]);
 
   useEffect(() => {
     void useMixes.getState().refresh();
