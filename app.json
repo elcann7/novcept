@@ -43,9 +43,13 @@
           "microphonePermission": false,
           "enableBackgroundPlayback": true
         }
-      ]
+      ],
+      "./plugins/withAndroidSigning"
     ],
-    "scheme": ["novcept", "echo"],
+    "scheme": [
+      "novcept",
+      "echo"
+    ],
     "backgroundColor": "#121212",
     "experiments": {
       "typedRoutes": false
