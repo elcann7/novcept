@@ -5,7 +5,8 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
-  # tag builds are off for now (ios only); re-add `push: tags: ['v*']` to publish the apk with releases
+  push:
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -13,7 +14,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       # public by design (row level security protects the data); inlined into the js bundle
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
@@ -62,7 +63,7 @@ jobs:
         run: |
           (while true; do sleep 45; echo "--- $(date +%T)"; free -m | sed -n 2,3p; df -h / | tail -1; done) &
           # nice keeps the runner agent responsive while cmake/ninja saturate the cpus
-          nice -n 15 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m" -Pkotlin.daemon.jvmargs=-Xmx1g
+          nice -n 15 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=3 -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m" -Pkotlin.daemon.jvmargs=-Xmx1g
 
       - name: Name the APK
         run: |
