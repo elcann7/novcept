@@ -3,11 +3,11 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { Text } from "./Text";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { AppIcon, type IconName } from "./icons";

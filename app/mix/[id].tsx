@@ -1,4 +1,5 @@
-import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Text } from "../../src/ui/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AmbientBackground } from "../../src/ui/AmbientBackground";

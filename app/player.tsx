@@ -4,10 +4,10 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
+import { Text } from "../src/ui/Text";
 import { AmbientBackground } from "../src/ui/AmbientBackground";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

@@ -1,7 +1,11 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true
+    "strict": true,
+    // phosphor's per-icon entry points are .tsx sources; type them from the package's own .d.ts
+    "paths": {
+      "phosphor-react-native/src/icons/*": ["./node_modules/phosphor-react-native/lib/typescript/icons/*"]
+    }
   },
   "exclude": [
     "scripts",

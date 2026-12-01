@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "../ui/Text";
 import { ProfileButton } from "../ui/ProfileButton";
 import { colors, fontSize, radius, space } from "../ui/theme";
 

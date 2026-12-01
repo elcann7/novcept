@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Artwork, IconButton } from "./components";

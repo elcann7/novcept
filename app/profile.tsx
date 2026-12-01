@@ -1,5 +1,6 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import NativeSegmentedControl, { type SegmentedControlProps } from "@react-native-segmented-control/segmented-control";

@@ -1,5 +1,6 @@
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Text } from "../ui/Text";
 import { Skeleton } from "../ui/Skeleton";
 import { usePlayer } from "../store/player";
 import { colors, fontSize, radius, space } from "../ui/theme";

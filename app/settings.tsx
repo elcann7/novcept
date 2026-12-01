@@ -1,6 +1,7 @@
 import { Logo } from "../src/ui/Logo";
 import { useMemo, type ComponentType, type ReactNode } from "react";
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
 import Constants from "expo-constants";
 import NativeSegmentedControl, { type SegmentedControlProps } from "@react-native-segmented-control/segmented-control";

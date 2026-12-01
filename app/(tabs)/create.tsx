@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { detectService, importPlaylist } from "../../src/services/importer";

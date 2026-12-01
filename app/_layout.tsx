@@ -2,6 +2,9 @@ import { DarkTheme, Stack, ThemeProvider } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { useFonts } from "expo-font";
+import * as SplashScreen from "expo-splash-screen";
+import { fontFiles } from "../src/ui/fonts";
 import "../src/store/wave";
 import { startPlayTracking } from "../src/services/playTracker";
 import { initAuth } from "../src/backend/auth";
@@ -27,11 +30,20 @@ const floating = {
   contentStyle: { backgroundColor: "transparent" },
 };
 
+// keep the splash up until the typefaces are in, so no screen flashes in a fallback font
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(fontFiles);
+  const fontsReady = fontsLoaded || Boolean(fontError);
+  useEffect(() => {
+    if (fontsReady) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsReady]);
   const desktop = useDesktop();
   useEffect(() => startPlayTracking(), []);
   // the optional account: restores the session (does nothing without a backend)
   useEffect(() => initAuth(), []);
+  if (!fontsReady) return null;
   const stack = (
     <Stack
       screenOptions={{

@@ -3,6 +3,9 @@
 // (tidal / apple music style). was: spotify-like dark structure with a single accent used only for functional states
 // (primary play/pause, active tab, liked heart, toggles on, progress fill, selected segment).
 import { Platform } from "react-native";
+import { fonts } from "./fonts";
+
+export { fonts };
 
 /** pc build: web and a wide window at load time (the electron app) */
 export const IS_PC = Platform.OS === "web" && typeof window !== "undefined" && window.innerWidth >= 820;
@@ -87,16 +90,19 @@ export const lineHeight = {
   display: 40,
 } as const;
 
+// headlines are set in the condensed display face (poster-like, the brand's voice); everything a
+// person reads in a list or a control stays in Host Grotesk. condensed type needs more size than a
+// regular grotesk to carry the same weight, hence 44/34/28 instead of 34/28/22.
 export const type = {
-  display: { fontSize: 34, fontWeight: "700" as const, letterSpacing: -0.8, color: colors.text },
-  largeTitle: { fontSize: 28, fontWeight: "700" as const, letterSpacing: -0.5, color: colors.text },
-  title: { fontSize: 22, fontWeight: "700" as const, letterSpacing: -0.3, color: colors.text },
+  display: { fontFamily: fonts.display, fontSize: 44, fontWeight: "800" as const, letterSpacing: -0.4, lineHeight: 46, color: colors.text },
+  largeTitle: { fontFamily: fonts.display, fontSize: 34, fontWeight: "800" as const, letterSpacing: -0.3, lineHeight: 36, color: colors.text },
+  title: { fontFamily: fonts.display, fontSize: 28, fontWeight: "700" as const, letterSpacing: -0.2, lineHeight: 30, color: colors.text },
   headline: { fontSize: 17, fontWeight: "600" as const, letterSpacing: -0.2, color: colors.text },
-  body: { fontSize: 15, fontWeight: "400" as const, color: colors.text },
-  bodyStrong: { fontSize: 15, fontWeight: "600" as const, color: colors.text },
+  body: { fontSize: 15, fontWeight: "400" as const, letterSpacing: -0.1, color: colors.text },
+  bodyStrong: { fontSize: 15, fontWeight: "600" as const, letterSpacing: -0.1, color: colors.text },
   subhead: { fontSize: 14, fontWeight: "400" as const, color: colors.secondary },
   caption: { fontSize: 12, fontWeight: "500" as const, color: colors.tertiary },
-  micro: { fontSize: 11, fontWeight: "600" as const, letterSpacing: 0.2, color: colors.secondary },
+  micro: { fontSize: 11, fontWeight: "600" as const, letterSpacing: 0.4, color: colors.secondary },
 };
 
 export const formatTime = (seconds: number) => {

@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Text } from "../Text";
 import { router } from "expo-router";
 import { Icon } from "../components";
 import { LikedCover, PlaylistCover } from "../PlaylistCover";

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Text } from "../ui/Text";
 import { router } from "expo-router";
 import { Icon } from "../ui/components";
 import { colors, fontSize, radius, space, type } from "../ui/theme";

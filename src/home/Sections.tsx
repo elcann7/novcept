@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Text } from "../ui/Text";
 import { router } from "expo-router";
 import type { Mix } from "../services/mixes";
 import { artistLine, type CollectionCard, type Track } from "../services/types";

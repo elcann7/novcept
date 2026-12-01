@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, FlatList, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, FlatList, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Text, TextInput } from "../../src/ui/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AmbientBackground } from "../../src/ui/AmbientBackground";

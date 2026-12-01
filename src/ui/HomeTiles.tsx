@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Text } from "./Text";
 import { Image } from "expo-image";
 import type { Mix } from "../services/mixes";
 import type { Track } from "../services/types";

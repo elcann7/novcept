@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { Pressable, StyleSheet, useColorScheme, View } from "react-native";
+import { Text } from "./Text";
 import { router } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { Artwork, IconButton } from "./components";

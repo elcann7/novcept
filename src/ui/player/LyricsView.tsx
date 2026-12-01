@@ -4,11 +4,11 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type LayoutChangeEvent,
   type ScrollViewInstance,
 } from "react-native";
+import { Text } from "../Text";
 import { lyricsFor, activeLine, type Lyrics } from "../../services/lyrics";
 import type { Track } from "../../services/types";
 import { usePlayer } from "../../store/player";

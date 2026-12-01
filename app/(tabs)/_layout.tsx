@@ -1,5 +1,6 @@
 import { useRef } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "../../src/ui/Text";
 import { Tabs, usePathname } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { BlurView } from "expo-blur";

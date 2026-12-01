@@ -35,7 +35,20 @@
       "expo-router",
       "expo-status-bar",
       "expo-image",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/HostGrotesk-Regular.ttf",
+            "./assets/fonts/HostGrotesk-Medium.ttf",
+            "./assets/fonts/HostGrotesk-SemiBold.ttf",
+            "./assets/fonts/HostGrotesk-Bold.ttf",
+            "./assets/fonts/HostGrotesk-ExtraBold.ttf",
+            "./assets/fonts/NovceptDisplay-Bold.ttf",
+            "./assets/fonts/NovceptDisplay-ExtraBold.ttf"
+          ]
+        }
+      ],
       "expo-sqlite",
       [
         "expo-audio",
@@ -44,7 +57,8 @@
           "enableBackgroundPlayback": true
         }
       ],
-      "./plugins/withAndroidSigning"
+      "./plugins/withAndroidSigning",
+      "expo-splash-screen"
     ],
     "scheme": [
       "novcept",
