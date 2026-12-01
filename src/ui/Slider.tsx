@@ -19,6 +19,7 @@ export function Slider({
   track = whiteAlpha(0.22),
   height = 4,
   hoverColor,
+  dragKnob,
 }: {
   value: number;
   min?: number;
@@ -30,6 +31,8 @@ export function Slider({
   height?: number;
   /** pc: the fill turns this colour and a knob shows while the pointer is over the bar */
   hoverColor?: string;
+  /** phone: a knob shows under the finger while dragging */
+  dragKnob?: boolean;
 }) {
   const [hover, setHover] = useState(false);
   const [hot, setHot] = useState(false);
@@ -108,7 +111,7 @@ export function Slider({
   const knobStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: Math.max(0, Math.min(width.value - 12, width.value * ratio.value - 6)) }],
   }));
-  const showKnob = Boolean(hoverColor) && (hover || hot);
+  const showKnob = (Boolean(hoverColor) && (hover || hot)) || (Boolean(dragKnob) && hot);
 
   return (
     <GestureDetector gesture={gesture}>

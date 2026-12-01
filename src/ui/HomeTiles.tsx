@@ -1,12 +1,13 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Image } from "expo-image";
 import type { Mix } from "../services/mixes";
 import type { Track } from "../services/types";
 import { Artwork } from "./components";
 import { AppIcon } from "./icons";
-import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
+import { Press } from "./Press";
+import { colors, radius, space, whiteAlpha, type } from "./theme";
 import { usePlayer } from "../store/player";
 import { MIX_GRID, MIX_GRID_SMALL, coverSources, isVideoThumb } from "../cover/core";
 import { Rings } from "../cover/Rings";
@@ -17,13 +18,13 @@ export const QuickTile = memo(function QuickTile({ track, onPress }: { track: Tr
   const active = usePlayer((state) => state.queue[state.index]?.id === track.id);
   const playing = usePlayer((state) => state.playing);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.quick, pressed && { opacity: 0.75 }]}>
+    <Press scale="row" haptic="select" onPress={onPress} baseColor={whiteAlpha(0.1)} hoverColor={whiteAlpha(0.16)} style={styles.quick}>
       <Artwork uri={track.artwork} size={56} style={{ borderRadius: 0 }} />
       <Text style={[styles.quickTitle, active && { color: colors.accent }]} numberOfLines={2}>
         {track.title}
       </Text>
       {active && playing ? <View style={styles.dot} /> : null}
-    </Pressable>
+    </Press>
   );
 });
 
@@ -71,7 +72,7 @@ export const MixCover = memo(function MixCover({ mix, size }: { mix: Mix; size: 
 
 export function MixTile({ mix, size = 160, onPress }: { mix: Mix; size?: number; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width: size, opacity: pressed ? 0.75 : 1 }]}>
+    <Press scale="tile" haptic="select" onPress={onPress} style={{ width: size }}>
       <MixCover mix={mix} size={size} />
       <Text style={styles.mixTitle} numberOfLines={1}>
         {mix.title}
@@ -79,7 +80,7 @@ export function MixTile({ mix, size = 160, onPress }: { mix: Mix; size?: number;
       <Text style={styles.mixSubtitle} numberOfLines={2}>
         {mix.subtitle}
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -96,10 +97,10 @@ const styles = StyleSheet.create({
     backgroundColor: whiteAlpha(0.1),
     paddingRight: space(2),
   },
-  quickTitle: { flex: 1, color: colors.text, fontSize: fontSize.small, fontWeight: "700" },
+  quickTitle: { ...type.bodyStrong, flex: 1, fontSize: 13, fontWeight: "700" },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
   fallback: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.elevated },
   cover: { borderRadius: radius.md, overflow: "hidden", backgroundColor: colors.bg },
-  mixTitle: { color: colors.text, fontSize: fontSize.body, fontWeight: "600", marginTop: space(2) },
-  mixSubtitle: { color: colors.secondary, fontSize: fontSize.small, marginTop: 2, lineHeight: 17 },
+  mixTitle: { ...type.bodyStrong, marginTop: space(2) },
+  mixSubtitle: { ...type.subhead, fontSize: 13, marginTop: 2, lineHeight: 17 },
 });

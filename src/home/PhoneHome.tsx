@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AppState, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { playlist, search } from "../services/youtube";
@@ -12,6 +13,7 @@ import { SquareArtwork } from "../ui/SquareArtwork";
 import { BOTTOM_SPACE, openCollection } from "../ui/Shelves";
 import { useCached } from "../ui/useCached";
 import { colors, screenBg } from "../ui/theme";
+import { enterItem } from "../ui/motion";
 import { useLibrary } from "../store/library";
 import { useMixes } from "../store/mixes";
 import { useForYou } from "../store/forYou";
@@ -195,10 +197,10 @@ export function PhoneHome() {
 
         {filter !== "playlists" && mixes.length ? (
           filter === "mixes" ? (
-            <View>
+            <Animated.View entering={enterItem(1)}>
               <SectionHeader title="Sənin üçün mikslər" />
               <MixGrid mixes={mixes} />
-            </View>
+            </Animated.View>
           ) : (
             <MixShelf title="Sənin üçün mikslər" mixes={mixes} />
           )

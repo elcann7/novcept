@@ -1,11 +1,15 @@
-import { useRef } from "react";
-import { Animated, PanResponder, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, PanResponder, StyleSheet, View } from "react-native";
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Text } from "./Text";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Artwork, IconButton } from "./components";
+import { Artwork } from "./components";
+import { Press } from "./Press";
+import { HeartButton, PlayPauseIcon } from "./feedback";
+import { fadeIn } from "./motion";
 import { useSquareArt } from "../services/squareArt";
-import { colors, radius, space, whiteAlpha, blackAlpha, fontSize } from "./theme";
+import { colors, radius, space, whiteAlpha, blackAlpha, type } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
 import { useLibrary } from "../store/library";
@@ -25,6 +29,12 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
   const shift = useRef(new Animated.Value(0)).current;
   const cover = useSquareArt(track);
   const desktop = useDesktop();
+  // the progress bar glides between the position ticks instead of stepping
+  const fill = useSharedValue(0);
+  useEffect(() => {
+    fill.value = withTiming(Math.min(1, progress), { duration: 320, easing: Easing.linear });
+  }, [progress, fill]);
+  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
 
   const pan = useRef(
     PanResponder.create({
@@ -45,45 +55,52 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
 
   return (
     <View style={accessory ? styles.accessoryWrap : styles.wrap} pointerEvents="box-none">
-      <Pressable
+      <Press
+        scale={0.98}
         onPress={() => router.push("/player")}
         style={accessory ? styles.accessory : styles.card}
         {...pan.panHandlers}
       >
         {/* on the tab bar accessory the system draws the glass behind us */}
         {accessory ? null : (
-          <>
+          <Reanimated.View key={track.id} entering={fadeIn} style={StyleSheet.absoluteFill}>
             <Image source={{ uri: cover }} style={styles.tint} blurRadius={40} contentFit="cover" />
             <View style={styles.shade} />
-          </>
+          </Reanimated.View>
         )}
         <Animated.View style={[styles.content, { transform: [{ translateX: shift }] }]}>
-          <Artwork uri={cover} size={40} />
-          <View style={styles.text}>
-            <Text style={styles.title} numberOfLines={1}>
-              {track.title}
-            </Text>
-            <Text style={styles.artist} numberOfLines={1}>
-              {artistLine(track.artists)}
-            </Text>
-          </View>
+          {/* a new song fades its cover and names in */}
+          <Reanimated.View key={track.id} entering={fadeIn} style={styles.content}>
+            <Artwork uri={cover} size={40} />
+            <View style={styles.text}>
+              <Text style={styles.title} numberOfLines={1}>
+                {track.title}
+              </Text>
+              <Text style={styles.artist} numberOfLines={1}>
+                {artistLine(track.artists)}
+              </Text>
+            </View>
+          </Reanimated.View>
         </Animated.View>
-        <IconButton
-          name={liked ? "heart" : "heart-outline"}
-          color={liked ? colors.accent : colors.text}
+        <HeartButton
+          liked={liked}
+          size={22}
           onPress={() => useLibrary.getState().toggleLike(track)}
-          label="Like"
         />
-        <IconButton
-          name={loading ? "ellipsis-horizontal" : playing ? "pause" : "play"}
-          size={26}
+        <Press
+          scale="button"
+          haptic="light"
+          hitSlop={4}
           onPress={() => usePlayer.getState().toggle()}
-          label={playing ? "Pause" : "Play"}
-        />
+          accessibilityLabel={playing ? "Dayandır" : "Çal"}
+          style={styles.playButton}
+        >
+          <PlayPauseIcon playing={playing} loading={loading} size={26} />
+        </Press>
         <View style={[styles.progressTrack, accessory && { left: space(4), right: space(4) }]}>
-          <View style={[styles.progress, { width: `${Math.min(100, progress * 100)}%` }]} />
+          <Reanimated.View style={[styles.progress, fillStyle]} />
         </View>
-      </Pressable>
+      </Press>
     </View>
   );
 }
@@ -106,8 +123,9 @@ const styles = StyleSheet.create({
   shade: { ...StyleSheet.absoluteFill, backgroundColor: blackAlpha(0.45) },
   content: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(2.5), minWidth: 0 },
   text: { flex: 1, minWidth: 0 },
-  title: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
-  artist: { color: whiteAlpha(0.7), fontSize: fontSize.small, marginTop: 1 },
+  title: { ...type.bodyStrong, fontSize: 14 },
+  artist: { ...type.caption, color: whiteAlpha(0.7), fontWeight: "400", fontSize: 13, marginTop: 1 },
+  playButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   progressTrack: {
     position: "absolute",
     left: space(2),

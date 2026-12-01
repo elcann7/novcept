@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { FlatList, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated from "react-native-reanimated";
 import { Text } from "../ui/Text";
 import { router } from "expo-router";
 import type { Mix } from "../services/mixes";
@@ -8,13 +9,15 @@ import { MixCover } from "../ui/HomeTiles";
 import { PlaylistCover } from "../ui/PlaylistCover";
 import type { Playlist } from "../store/playlists";
 import { CollectionTile, IconButton, SectionHeader } from "../ui/components";
+import { Press } from "../ui/Press";
+import { enterItem } from "../ui/motion";
 import { SquareArtwork } from "../ui/SquareArtwork";
 import { Skeleton } from "../ui/Skeleton";
 import { openTrackMenu } from "../ui/TrackMenu";
 import { openCollection } from "../ui/Shelves";
 import { MOODS } from "../ui/categories";
 import { usePlayer } from "../store/player";
-import { colors, fontSize, radius, space, type } from "../ui/theme";
+import { colors, panel, radius, space, type, whiteAlpha } from "../ui/theme";
 
 const CARD = 150;
 
@@ -23,7 +26,7 @@ const CARD = 150;
 /** the card's cover is its own component, so the artwork style can change in one place */
 export const MixCard = memo(function MixCard({ mix, size = CARD, onPress }: { mix: Mix; size?: number; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width: size, opacity: pressed ? 0.75 : 1 }]}>
+    <Press scale="tile" haptic="select" onPress={onPress} style={{ width: size }}>
       <MixCover mix={mix} size={size} />
       <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
         {mix.title}
@@ -31,13 +34,13 @@ export const MixCard = memo(function MixCard({ mix, size = CARD, onPress }: { mi
       <Text style={[styles.cardSub, { marginTop: 2 }]} numberOfLines={2}>
         {mix.subtitle}
       </Text>
-    </Pressable>
+    </Press>
   );
 });
 
 export function MixShelf({ title, mixes }: { title: string; mixes: Mix[] }) {
   return (
-    <View>
+    <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
       <FlatList
         horizontal
@@ -47,7 +50,7 @@ export function MixShelf({ title, mixes }: { title: string; mixes: Mix[] }) {
         contentContainerStyle={styles.row}
         renderItem={({ item }) => <MixCard mix={item} onPress={() => router.push(`/mix/${item.id}`)} />}
       />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -68,7 +71,7 @@ export function MixGrid({ mixes }: { mixes: Mix[] }) {
 
 const TrackCard = memo(function TrackCard({ track, onPress }: { track: Track; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width: CARD, opacity: pressed ? 0.75 : 1 }]}>
+    <Press scale="tile" haptic="select" onPress={onPress} style={{ width: CARD }}>
       <SquareArtwork track={track} size={CARD} />
       <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
         {track.title}
@@ -76,13 +79,13 @@ const TrackCard = memo(function TrackCard({ track, onPress }: { track: Track; on
       <Text style={type.subhead} numberOfLines={1}>
         {artistLine(track.artists)}
       </Text>
-    </Pressable>
+    </Press>
   );
 });
 
 export function TrackShelf({ title, tracks, onPlay }: { title: string; tracks: Track[]; onPlay: (track: Track) => void }) {
   return (
-    <View>
+    <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
       <FlatList
         horizontal
@@ -93,13 +96,13 @@ export function TrackShelf({ title, tracks, onPlay }: { title: string; tracks: T
         initialNumToRender={4}
         renderItem={({ item }) => <TrackCard track={item} onPress={() => onPlay(item)} />}
       />
-    </View>
+    </Animated.View>
   );
 }
 
 export function CollectionShelf({ title, cards }: { title: string; cards: CollectionCard[] }) {
   return (
-    <View>
+    <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
       <FlatList
         horizontal
@@ -110,14 +113,14 @@ export function CollectionShelf({ title, cards }: { title: string; cards: Collec
         initialNumToRender={4}
         renderItem={({ item }) => <CollectionTile card={item} width={CARD} onPress={() => openCollection(item)} />}
       />
-    </View>
+    </Animated.View>
   );
 }
 
 /** the user's own playlists, with their collage covers */
 export function PlaylistShelf({ title, playlists }: { title: string; playlists: Playlist[] }) {
   return (
-    <View>
+    <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
       <FlatList
         horizontal
@@ -126,7 +129,7 @@ export function PlaylistShelf({ title, playlists }: { title: string; playlists: 
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
         renderItem={({ item }) => (
-          <Pressable onPress={() => router.push(`/playlist/${item.id}`)} style={({ pressed }) => [{ width: CARD, opacity: pressed ? 0.75 : 1 }]}>
+          <Press scale="tile" haptic="select" onPress={() => router.push(`/playlist/${item.id}`)} style={{ width: CARD }}>
             <PlaylistCover playlist={item} size={CARD} />
             <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
               {item.name}
@@ -134,10 +137,10 @@ export function PlaylistShelf({ title, playlists }: { title: string; playlists: 
             <Text style={type.subhead} numberOfLines={1}>
               {item.tracks.length} mahnı
             </Text>
-          </Pressable>
+          </Press>
         )}
       />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -166,7 +169,7 @@ const PICK_GAP = space(3);
 const PickRow = memo(function PickRow({ track, onPress }: { track: Track; onPress: () => void }) {
   const active = usePlayer((state) => state.queue[state.index]?.id === track.id);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.pickRow, pressed && { opacity: 0.7 }]}>
+    <Press scale="row" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.pickRow}>
       <SquareArtwork track={track} size={48} />
       <View style={styles.pickText}>
         <Text style={[type.body, { fontWeight: "600" }, active && { color: colors.accent }]} numberOfLines={1}>
@@ -176,8 +179,8 @@ const PickRow = memo(function PickRow({ track, onPress }: { track: Track; onPres
           {artistLine(track.artists)}
         </Text>
       </View>
-      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label="Daha çox" />
-    </Pressable>
+      <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={() => openTrackMenu(track)} label="Daha çox" style={{ marginRight: -space(2) }} />
+    </Press>
   );
 });
 
@@ -189,7 +192,7 @@ export function QuickPicks({ title, tracks, onPlay }: { title: string; tracks: T
   for (let i = 0; i + PICK_ROWS <= tracks.length; i += PICK_ROWS) columns.push(tracks.slice(i, i + PICK_ROWS));
   if (!columns.length) return null;
   return (
-    <View>
+    <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
       <FlatList
         horizontal
@@ -209,7 +212,7 @@ export function QuickPicks({ title, tracks, onPlay }: { title: string; tracks: T
           </View>
         )}
       />
-    </View>
+    </Animated.View>
   );
 }
 
@@ -238,7 +241,7 @@ export function QuickPicksSkeleton({ title }: { title: string }) {
 const RankRow = memo(function RankRow({ track, rank, onPress }: { track: Track; rank: number; onPress: () => void }) {
   const active = usePlayer((state) => state.queue[state.index]?.id === track.id);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.rankRow, pressed && { backgroundColor: colors.elevated }]}>
+    <Press scale="row" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.rankRow}>
       <Text style={styles.rank}>{rank}</Text>
       <SquareArtwork track={track} size={48} />
       <View style={styles.pickText}>
@@ -249,7 +252,7 @@ const RankRow = memo(function RankRow({ track, rank, onPress }: { track: Track; 
           {artistLine(track.artists)}
         </Text>
       </View>
-    </Pressable>
+    </Press>
   );
 });
 
@@ -266,15 +269,15 @@ export function RankedList({
   onMore: () => void;
 }) {
   return (
-    <View>
+    <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
       {tracks.map((track, i) => (
         <RankRow key={track.id} track={track} rank={i + 1} onPress={() => onPlay(track)} />
       ))}
-      <Pressable onPress={onMore} hitSlop={8} style={({ pressed }) => [styles.more, pressed && { opacity: 0.6 }]}>
-        <Text style={styles.moreText}>Hamısına bax</Text>
-      </Pressable>
-    </View>
+      <Press scale="button" haptic="select" onPress={onMore} hitSlop={8} style={styles.more}>
+        {({ hovered }) => <Text style={[styles.moreText, hovered && { textDecorationLine: "underline" }]}>Hamısına bax</Text>}
+      </Press>
+    </Animated.View>
   );
 }
 
@@ -303,41 +306,45 @@ export function MoodPills({ title }: { title: string }) {
   const half = Math.ceil(MOODS.length / 2);
   const rows = [MOODS.slice(0, half), MOODS.slice(half)];
   return (
-    <View>
+    <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: space(4) }}>
         <View style={{ gap: space(2) }}>
           {rows.map((row, i) => (
             <View key={i} style={styles.pillRow}>
               {row.map((mood) => (
-                <Pressable
+                <Press
                   key={mood.id}
+                  scale="button"
+                  haptic="select"
                   onPress={() => router.push(`/category/${mood.id}`)}
-                  style={({ pressed }) => [styles.pill, pressed && { opacity: 0.7 }]}
+                  baseColor={colors.elevated}
+                  hoverColor={panel.elevatedHover}
+                  style={styles.pill}
                 >
                   <Text style={styles.pillText}>{mood.title}</Text>
-                </Pressable>
+                </Press>
               ))}
             </View>
           ))}
         </View>
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   row: { paddingHorizontal: space(4), gap: space(3) },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
-  cardTitle: { fontWeight: "600", marginTop: space(2) },
-  cardSub: { color: colors.secondary, fontSize: fontSize.small, marginTop: space(2), lineHeight: 17 },
+  cardTitle: { ...type.bodyStrong, marginTop: space(2) },
+  cardSub: { ...type.subhead, fontSize: 13, marginTop: space(2), lineHeight: 17 },
   pickRow: { flexDirection: "row", alignItems: "center", height: 56, gap: space(3) },
   pickText: { flex: 1, minWidth: 0 },
-  rankRow: { flexDirection: "row", alignItems: "center", height: 64, paddingHorizontal: space(4), gap: space(3) },
-  rank: { width: 24, textAlign: "center", color: colors.secondary, fontSize: fontSize.body, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  rankRow: { flexDirection: "row", alignItems: "center", height: 64, marginHorizontal: space(2), paddingHorizontal: space(2), gap: space(3), borderRadius: radius.md },
+  rank: { ...type.bodyStrong, width: 24, textAlign: "center", color: colors.secondary, fontVariant: ["tabular-nums"] },
   more: { paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(1), alignSelf: "flex-start" },
-  moreText: { color: colors.text, fontSize: fontSize.body, fontWeight: "700" },
+  moreText: { ...type.bodyStrong, fontWeight: "700" },
   pillRow: { flexDirection: "row", gap: space(2) },
   pill: { height: 40, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
-  pillText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
+  pillText: { ...type.subhead, color: colors.text, fontWeight: "600" },
 });

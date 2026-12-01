@@ -1,10 +1,12 @@
-import { Pressable, StyleSheet, useColorScheme, View } from "react-native";
+import { StyleSheet, useColorScheme, View } from "react-native";
 import { Text } from "./Text";
 import { router } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { Artwork, IconButton } from "./components";
+import { Press } from "./Press";
+import { PlayPauseIcon } from "./feedback";
 import { useSquareArt } from "../services/squareArt";
-import { space, whiteAlpha, blackAlpha, fontSize, colors } from "./theme";
+import { space, whiteAlpha, blackAlpha, type, colors } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
 
@@ -24,7 +26,7 @@ export function AccessoryPlayer() {
   const inline = placement === "inline";
 
   return (
-    <Pressable onPress={() => router.push("/player")} style={[styles.root, inline && styles.inline]}>
+    <Press scale={0.98} onPress={() => router.push("/player")} style={[styles.root, inline && styles.inline]}>
       <Artwork uri={cover} size={inline ? 26 : 34} round={inline} />
       <View style={styles.text}>
         <Text style={[styles.title, { color: ink }]} numberOfLines={1}>
@@ -36,18 +38,13 @@ export function AccessoryPlayer() {
           </Text>
         )}
       </View>
-      <IconButton
-        name={playing || loading ? "pause" : "play"}
-        size={inline ? 18 : 21}
-        color={ink}
-        onPress={() => usePlayer.getState().toggle()}
-        label={playing ? "Pause" : "Play"}
-        style={styles.button}
-      />
+      <Press scale="button" haptic="light" onPress={() => usePlayer.getState().toggle()} accessibilityLabel={playing ? "Dayandır" : "Çal"} style={styles.button}>
+        <PlayPauseIcon playing={playing || loading} size={inline ? 18 : 21} color={ink} />
+      </Press>
       {inline ? null : (
-        <IconButton name="play-forward" size={21} color={ink} onPress={() => void usePlayer.getState().next()} label="Next" style={styles.button} />
+        <IconButton name="play-skip-forward" size={21} color={ink} onPress={() => void usePlayer.getState().next()} label="Növbəti" style={styles.button} />
       )}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -55,7 +52,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), paddingLeft: space(2.5), paddingRight: space(2) },
   inline: { gap: space(2), paddingLeft: space(1.5), paddingRight: space(1) },
   text: { flex: 1, minWidth: 0 },
-  title: { fontSize: fontSize.subhead, fontWeight: "600", letterSpacing: -0.2 },
-  artist: { fontSize: fontSize.caption, marginTop: 1 },
-  button: { width: 34, height: 34 },
+  title: { ...type.bodyStrong, fontSize: 14 },
+  artist: { ...type.caption, marginTop: 1 },
+  button: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
 });

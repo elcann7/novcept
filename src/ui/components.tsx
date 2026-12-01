@@ -1,17 +1,22 @@
 import { memo, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import Animated from "react-native-reanimated";
+import type { IconWeight } from "phosphor-react-native";
 import { Text } from "./Text";
+import { Press, haptic } from "./Press";
+import { enterItem, fadeIn } from "./motion";
+import { TextLink, PlayPauseIcon } from "./feedback";
+import { router } from "expo-router";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { AppIcon, type IconName } from "./icons";
-import { colors, panel, radius, space, type, fontSize } from "./theme";
+import { colors, panel, radius, space, type, fontSize, whiteAlpha, blackAlpha } from "./theme";
 import { useDesktop } from "./desktop/desktop";
 import type { CollectionCard, Track } from "../services/types";
 import { artistLine } from "../services/types";
@@ -34,6 +39,8 @@ export function IconButton({
   disabled,
   style,
   label,
+  weight,
+  haptic: hapticKind,
 }: {
   name: IconName;
   size?: number;
@@ -42,22 +49,26 @@ export function IconButton({
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   label?: string;
+  weight?: IconWeight;
+  haptic?: "select" | "light" | "medium" | "success";
 }) {
+  // a 40px target: a round tint behind the glyph on hover, a secondary glyph turns white
+  const box = Math.max(40, size + 16);
   return (
-    <Pressable
-      accessibilityRole="button"
+    <Press
+      scale="button"
       accessibilityLabel={label}
-      hitSlop={8}
+      hitSlop={4}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [
-        styles.iconButton,
-        { opacity: disabled ? 0.3 : pressed ? 0.55 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] },
-        style,
-      ]}
+      haptic={hapticKind}
+      hoverColor={whiteAlpha(0.08)}
+      style={[styles.iconButton, { width: box, height: box, borderRadius: box / 2 }, style]}
     >
-      <AppIcon name={name} size={size} color={color} />
-    </Pressable>
+      {({ hovered }) => (
+        <AppIcon name={name} size={size} color={hovered && color === colors.secondary ? colors.text : color} weight={weight} />
+      )}
+    </Press>
   );
 }
 
@@ -99,13 +110,13 @@ export function Artwork({
   );
 }
 
-export function SectionHeader({ title, action }: { title: string; action?: ReactNode }) {
+export function SectionHeader({ title, action, onAction }: { title: string; action?: ReactNode | string; onAction?: () => void }) {
   return (
     <View style={styles.sectionHeader}>
-      <Text style={type.title} numberOfLines={1}>
+      <Text style={[type.title, { flexShrink: 1 }]} numberOfLines={1}>
         {title}
       </Text>
-      {action}
+      {typeof action === "string" ? <TextLink label={action} onPress={onAction ?? (() => undefined)} /> : action}
     </View>
   );
 }
@@ -124,101 +135,117 @@ export const TrackRow = memo(function TrackRow({
   onPress,
   onMore,
   showArtwork = true,
+  enter,
 }: {
   track: Track;
   index?: number;
   onPress: () => void;
   onMore?: () => void;
   showArtwork?: boolean;
+  /** position among the first rows of a list: plays the entrance rise once, on mount */
+  enter?: number;
 }) {
   const playingId = usePlayer((state) => state.queue[state.index]?.id);
   const active = playingId === track.id;
   const playing = usePlayer((state) => state.playing);
   const desktop = useDesktop();
-  const [hover, setHover] = useState(false);
-  // pc: a table row (# / title / album / duration), hover highlights it
+  const entering = enter !== undefined && enter < 8 ? enterItem(enter) : undefined;
+  // pc: a table row (# / title / album / duration), hover tints it and swaps the number for a play glyph
   if (desktop)
     return (
-      <Pressable
-        onPress={onPress}
-        onHoverIn={() => setHover(true)}
-        onHoverOut={() => setHover(false)}
-        style={[styles.drow, hover && { backgroundColor: panel.hover }]}
-      >
-        {index !== undefined ? (
-          <View style={{ width: 40, alignItems: "center" }}>
-            {hover ? (
-              <AppIcon name="play" size={14} color={colors.text} />
-            ) : active ? (
-              <NowPlayingBars playing={playing} />
-            ) : (
-              <Text style={[styles.rowIndex, { width: 40 }]}>{index + 1}</Text>
-            )}
-          </View>
-        ) : null}
-        <View style={[styles.dtitle, index === undefined && { paddingLeft: 4 }]}>
-          {showArtwork ? <Artwork uri={track.artwork} size={40} /> : null}
-          <View style={styles.rowText}>
-            <View style={styles.titleLine}>
-              {active && index === undefined ? <NowPlayingBars playing={playing} /> : null}
-              <Text style={[styles.dname, { flexShrink: 1 }]} numberOfLines={1}>
-                {track.title}
+      <Animated.View entering={entering}>
+        <Press scale="row" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.drow}>
+          {({ hovered: hover }) => (
+            <>
+              {index !== undefined ? (
+                <View style={{ width: 40, alignItems: "center" }}>
+                  {hover ? (
+                    <AppIcon name="play" size={14} color={colors.text} />
+                  ) : active ? (
+                    <NowPlayingBars playing={playing} />
+                  ) : (
+                    <Text style={[styles.rowIndex, { width: 40 }]}>{index + 1}</Text>
+                  )}
+                </View>
+              ) : null}
+              <View style={[styles.dtitle, index === undefined && { paddingLeft: 4 }]}>
+                {showArtwork ? <Artwork uri={track.artwork} size={40} /> : null}
+                <View style={styles.rowText}>
+                  <View style={styles.titleLine}>
+                    {active && index === undefined ? <NowPlayingBars playing={playing} /> : null}
+                    <Text style={[styles.dname, { flexShrink: 1 }]} numberOfLines={1}>
+                      {track.title}
+                    </Text>
+                  </View>
+                  <View style={styles.rowMeta}>
+                    <DownloadBadge id={track.id} />
+                    {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
+                    <Text style={[type.subhead, hover && { color: colors.text }]} numberOfLines={1}>
+                      {artistLine(track.artists)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+              <Text style={[type.subhead, styles.dalbum]} numberOfLines={1}>
+                {track.album?.name ?? artistLine(track.artists)}
               </Text>
-            </View>
-            <View style={styles.rowMeta}>
-              <DownloadBadge id={track.id} />
-              {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
-              <Text style={[type.subhead, hover && { color: colors.text }]} numberOfLines={1}>
-                {artistLine(track.artists)}
-              </Text>
-            </View>
-          </View>
-        </View>
-        <Text style={[type.subhead, styles.dalbum]} numberOfLines={1}>
-          {track.album?.name ?? artistLine(track.artists)}
-        </Text>
-        <Text style={[type.subhead, styles.dtime]}>{track.durationMs ? formatTime(track.durationMs / 1000) : ""}</Text>
-        <View style={{ width: 36, alignItems: "center" }}>
-          {onMore ? (
-            <View style={{ opacity: hover ? 1 : 0 }}>
-              <IconButton name="ellipsis-horizontal" size={18} color={colors.secondary} onPress={onMore} label="More" />
-            </View>
-          ) : null}
-        </View>
-      </Pressable>
+              <Text style={[type.subhead, styles.dtime]}>{track.durationMs ? formatTime(track.durationMs / 1000) : ""}</Text>
+              <View style={{ width: 40, alignItems: "center" }}>
+                {onMore ? (
+                  <View style={{ opacity: hover ? 1 : 0 }}>
+                    <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label="Daha çox" />
+                  </View>
+                ) : null}
+              </View>
+            </>
+          )}
+        </Press>
+      </Animated.View>
     );
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.elevated }]}
-    >
-      {showArtwork ? (
-        <Artwork uri={track.artwork} size={48} />
-      ) : (
-        <View style={{ width: 24, alignItems: "center" }}>
-          {active ? <NowPlayingBars playing={playing} /> : <Text style={styles.rowIndex}>{(index ?? 0) + 1}</Text>}
+    <Animated.View entering={entering}>
+      <Press
+        scale="row"
+        onPress={onPress}
+        onLongPress={
+          onMore
+            ? () => {
+                haptic("medium");
+                onMore();
+              }
+            : undefined
+        }
+        hoverColor={whiteAlpha(0.06)}
+        style={styles.row}
+      >
+        {showArtwork ? (
+          <Artwork uri={track.artwork} size={48} />
+        ) : (
+          <View style={{ width: 24, alignItems: "center" }}>
+            {active ? <NowPlayingBars playing={playing} /> : <Text style={styles.rowIndex}>{(index ?? 0) + 1}</Text>}
+          </View>
+        )}
+        <View style={styles.rowText}>
+          <View style={styles.titleLine}>
+            {active && showArtwork ? <NowPlayingBars playing={playing} /> : null}
+            <Text style={[type.body, styles.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>
+              {track.title}
+            </Text>
+          </View>
+          <View style={styles.rowMeta}>
+            <DownloadBadge id={track.id} />
+            {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
+            <Text style={type.subhead} numberOfLines={1}>
+              {artistLine(track.artists)}
+              {track.durationMs ? ` · ${formatTime(track.durationMs / 1000)}` : ""}
+            </Text>
+          </View>
         </View>
-      )}
-      <View style={styles.rowText}>
-        <View style={styles.titleLine}>
-          {active && showArtwork ? <NowPlayingBars playing={playing} /> : null}
-          <Text style={[type.body, styles.rowTitle, { flexShrink: 1 }]} numberOfLines={1}>
-            {track.title}
-          </Text>
-        </View>
-        <View style={styles.rowMeta}>
-          <DownloadBadge id={track.id} />
-          {track.explicit ? <Text style={styles.explicit}>E</Text> : null}
-          <Text style={type.subhead} numberOfLines={1}>
-            {artistLine(track.artists)}
-            {track.durationMs ? ` · ${formatTime(track.durationMs / 1000)}` : ""}
-          </Text>
-        </View>
-      </View>
-      {onMore ? (
-        <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label="More" />
-      ) : null}
-    </Pressable>
+        {onMore ? (
+          <IconButton name="ellipsis-horizontal" size={20} color={colors.secondary} onPress={onMore} label="Daha çox" style={{ marginRight: -space(2) }} />
+        ) : null}
+      </Press>
+    </Animated.View>
   );
 });
 
@@ -233,7 +260,7 @@ export const CollectionTile = memo(function CollectionTile({
 }) {
   const round = card.kind === "artist";
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width, opacity: pressed ? 0.7 : 1 }]}>
+    <Press scale="tile" haptic="select" onPress={onPress} style={{ width }}>
       <Artwork uri={card.artwork} size={width} round={round} />
       <Text style={[type.body, styles.tileTitle, round && { textAlign: "center" }]} numberOfLines={1}>
         {card.title}
@@ -243,7 +270,7 @@ export const CollectionTile = memo(function CollectionTile({
           {card.subtitle}
         </Text>
       ) : null}
-    </Pressable>
+    </Press>
   );
 });
 
@@ -257,7 +284,7 @@ export const TrackTile = memo(function TrackTile({
   onPress: () => void;
 }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [{ width, opacity: pressed ? 0.7 : 1 }]}>
+    <Press scale="tile" haptic="select" onPress={onPress} style={{ width }}>
       <Artwork uri={track.artwork} size={width} />
       <Text style={[type.body, styles.tileTitle]} numberOfLines={1}>
         {track.title}
@@ -265,37 +292,124 @@ export const TrackTile = memo(function TrackTile({
       <Text style={type.subhead} numberOfLines={1}>
         {artistLine(track.artists)}
       </Text>
-    </Pressable>
+    </Press>
   );
 });
 
 export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress: () => void }) {
   return (
-    <Pressable
+    <Press
+      scale="button"
+      haptic="select"
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.chip,
-        active && { backgroundColor: colors.text },
-        pressed && { opacity: 0.7 },
-      ]}
+      baseColor={active ? colors.text : colors.elevated}
+      hoverColor={active ? colors.text : panel.elevatedHover}
+      style={[styles.chip, { backgroundColor: active ? colors.text : colors.elevated }]}
     >
       <Text style={[styles.chipText, active && { color: colors.bg }]}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
-export function EmptyState({ icon, title, body }: { icon: IconName; title: string; body?: string }) {
+/** the round back button floating over a page header (art or gradient behind it) */
+export function BackButton({ top }: { top: number }) {
   return (
-    <View style={styles.empty}>
-      <AppIcon name={icon} size={40} color={colors.tertiary} />
-      <Text style={[type.headline, { marginTop: space(3) }]}>{title}</Text>
-      {body ? <Text style={[type.subhead, { textAlign: "center", marginTop: space(1) }]}>{body}</Text> : null}
+    <View style={[styles.back, { top }]}>
+      <Press
+        scale="button"
+        haptic="select"
+        hitSlop={4}
+        accessibilityLabel="Geri"
+        onPress={() => router.back()}
+        baseColor={blackAlpha(0.35)}
+        hoverColor={blackAlpha(0.5)}
+        style={styles.backButton}
+      >
+        <AppIcon name="chevron-back" size={22} color={colors.text} />
+      </Press>
     </View>
   );
 }
 
+/** the big white round play button of a page */
+export function PlayFab({ onPress, playing, size = 56, label = "Çal" }: { onPress: () => void; playing?: boolean; size?: number; label?: string }) {
+  return (
+    <Press
+      scale="button"
+      haptic="light"
+      onPress={onPress}
+      accessibilityLabel={label}
+      baseColor={colors.accent}
+      hoverColor="#E6E6E6"
+      style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center" }}
+    >
+      <PlayPauseIcon playing={Boolean(playing)} size={26} color={colors.onAccent} />
+    </Press>
+  );
+}
+
+/** "Çal" / "Qarışdır": a pill with a glyph and a label, white when primary */
+export function PillButton({
+  label,
+  icon,
+  primary,
+  onPress,
+  style,
+}: {
+  label: string;
+  icon: IconName;
+  primary?: boolean;
+  onPress: () => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Press
+      scale="button"
+      haptic="light"
+      onPress={onPress}
+      baseColor={primary ? colors.accent : whiteAlpha(0.14)}
+      hoverColor={primary ? "#E6E6E6" : whiteAlpha(0.2)}
+      style={[styles.pill, style]}
+    >
+      <AppIcon name={icon} size={18} color={primary ? colors.onAccent : colors.text} />
+      <Text style={[type.bodyStrong, { fontWeight: "700", color: primary ? colors.onAccent : colors.text }]}>{label}</Text>
+    </Press>
+  );
+}
+
+/** a 44px round secondary button (download, share) */
+export function RoundButton({ children, onPress, disabled, label }: { children: ReactNode; onPress: () => void; disabled?: boolean; label?: string }) {
+  return (
+    <Press
+      scale="button"
+      haptic="select"
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityLabel={label}
+      baseColor={whiteAlpha(0.14)}
+      hoverColor={whiteAlpha(0.2)}
+      style={styles.round}
+    >
+      {children}
+    </Press>
+  );
+}
+
+/** page headers: names in the display face, shrunk to the large title when long (2 lines at most) */
+export const heroTitleStyle = (name: string) => (name.length > 22 ? type.largeTitle : type.display);
+
+export function EmptyState({ icon, title, body }: { icon: IconName; title: string; body?: string }) {
+  return (
+    <Animated.View entering={fadeIn} style={styles.empty}>
+      <AppIcon name={icon} size={40} color={colors.tertiary} />
+      <Text style={[type.headline, { marginTop: space(3) }]}>{title}</Text>
+      {body ? <Text style={[type.subhead, { textAlign: "center", marginTop: space(1) }]}>{body}</Text> : null}
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
-  iconButton: { alignItems: "center", justifyContent: "center", padding: 6 },
+  iconButton: { alignItems: "center", justifyContent: "center" },
   artwork: {
     overflow: "hidden",
     backgroundColor: colors.elevated,
@@ -304,20 +418,23 @@ const styles = StyleSheet.create({
   },
   sectionHeader: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "baseline",
     justifyContent: "space-between",
+    gap: space(3),
     paddingHorizontal: space(4),
-    marginTop: space(7),
+    marginTop: space(8),
     marginBottom: space(3),
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: space(4),
+    marginHorizontal: space(2),
+    paddingHorizontal: space(2),
     paddingVertical: space(2),
     gap: space(3),
+    borderRadius: radius.md,
   },
-  drow: { flexDirection: "row", alignItems: "center", height: 56, marginHorizontal: 16, paddingHorizontal: 8, borderRadius: 6 },
+  drow: { flexDirection: "row", alignItems: "center", height: 56, marginHorizontal: 16, paddingHorizontal: 8, borderRadius: radius.md },
   dtitle: { flex: 3, flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
   dname: { color: colors.text, fontSize: fontSize.body, fontWeight: "600" },
   dalbum: { flex: 2, paddingRight: 12 },
@@ -339,10 +456,14 @@ const styles = StyleSheet.create({
   tileTitle: { fontWeight: "600", marginTop: space(2) },
   chip: {
     paddingHorizontal: space(4),
-    paddingVertical: space(2),
+    height: 36,
+    justifyContent: "center",
     borderRadius: radius.pill,
-    backgroundColor: colors.elevated,
   },
-  chipText: { color: colors.text, fontSize: fontSize.subhead, fontWeight: "600" },
+  chipText: { ...type.subhead, color: colors.text, fontWeight: "600" },
   empty: { alignItems: "center", paddingVertical: space(16), paddingHorizontal: space(8) },
+  back: { position: "absolute", left: space(2) },
+  backButton: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  pill: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space(1.5), height: 44, paddingHorizontal: space(5), borderRadius: radius.pill },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 });

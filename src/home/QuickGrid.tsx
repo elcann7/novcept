@@ -1,9 +1,12 @@
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import Animated from "react-native-reanimated";
 import { Text } from "../ui/Text";
 import { Skeleton } from "../ui/Skeleton";
 import { usePlayer } from "../store/player";
-import { colors, fontSize, radius, space } from "../ui/theme";
+import { Press } from "../ui/Press";
+import { enterItem } from "../ui/motion";
+import { colors, radius, space, type, whiteAlpha } from "../ui/theme";
 
 export interface QuickItem {
   key: string;
@@ -20,15 +23,17 @@ const GAP = space(2);
 /** 4, 6 or 8 tiles: never a half-empty row */
 export const quickCount = (n: number) => (n >= 8 ? 8 : n >= 6 ? 6 : n >= 4 ? 4 : 0);
 
-const Tile = memo(function Tile({ item, width }: { item: QuickItem; width: number }) {
+const Tile = memo(function Tile({ item, width, order }: { item: QuickItem; width: number; order: number }) {
   const active = usePlayer((state) => Boolean(item.trackId) && state.queue[state.index]?.id === item.trackId);
   return (
-    <Pressable onPress={item.onPress} style={({ pressed }) => [styles.tile, { width }, pressed && { opacity: 0.75 }]}>
-      <View style={styles.art}>{item.art(TILE)}</View>
-      <Text style={[styles.title, active && { color: colors.accent }]} numberOfLines={2}>
-        {item.title}
-      </Text>
-    </Pressable>
+    <Animated.View entering={enterItem(order)}>
+      <Press scale="row" haptic="select" onPress={item.onPress} baseColor={colors.surface} hoverColor={whiteAlpha(0.1)} style={[styles.tile, { width }]}>
+        <View style={styles.art}>{item.art(TILE)}</View>
+        <Text style={[styles.title, active && { color: colors.accent }]} numberOfLines={2}>
+          {item.title}
+        </Text>
+      </Press>
+    </Animated.View>
   );
 });
 
@@ -44,8 +49,8 @@ export function QuickGrid({ items }: { items: QuickItem[] }) {
   if (!shown.length) return null;
   return (
     <View style={styles.grid}>
-      {shown.map((item) => (
-        <Tile key={item.key} item={item} width={width} />
+      {shown.map((item, i) => (
+        <Tile key={item.key} item={item} width={width} order={i} />
       ))}
     </View>
   );
@@ -66,5 +71,5 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingHorizontal: space(4), marginTop: space(4) },
   tile: { flexDirection: "row", alignItems: "center", height: TILE, borderRadius: radius.sm, overflow: "hidden", backgroundColor: colors.surface },
   art: { width: TILE, height: TILE },
-  title: { flex: 1, color: colors.text, fontSize: fontSize.small, fontWeight: "700", paddingHorizontal: space(2.5) },
+  title: { ...type.bodyStrong, flex: 1, fontSize: 13, fontWeight: "700", paddingHorizontal: space(2.5) },
 });

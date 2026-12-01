@@ -1,9 +1,11 @@
 import { FlatList, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { router } from "expo-router";
 import type { CollectionCard, Shelf, ShelfItem, Track } from "../services/types";
 import { usePlayer } from "../store/player";
 import { Artwork, CollectionTile, SectionHeader, TrackTile } from "./components";
 import { IS_PC, space } from "./theme";
+import { enterItem } from "./motion";
 import { useDesktop } from "./desktop/desktop";
 import { DeskShelfMeasured, type CardItem } from "./desktop/Cards";
 import { album, artist, playlist } from "../services/youtube";
@@ -60,7 +62,7 @@ export function ShelfRow({ shelf, size = 150 }: { shelf: Shelf; size?: number })
   // pc: one row of hover cards that fits the page width
   if (desktop) return <DeskShelfMeasured title={shelf.title} items={shelfCards(shelf)} />;
   return (
-    <View>
+    <Animated.View entering={enterItem(0)}>
       <SectionHeader title={shelf.title} />
       <FlatList<ShelfItem>
         horizontal
@@ -76,7 +78,7 @@ export function ShelfRow({ shelf, size = 150 }: { shelf: Shelf; size?: number })
           )
         }
       />
-    </View>
+    </Animated.View>
   );
 }
 

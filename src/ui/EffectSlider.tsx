@@ -5,6 +5,9 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { scheduleOnRN } from "react-native-worklets";
 import { colors, whiteAlpha } from "./theme";
 import { EMIT_MS, useDragCallbacks } from "./useDragCallbacks";
+import { haptic } from "./Press";
+
+const detent = () => haptic("select");
 
 const KNOB = 20;
 
@@ -38,6 +41,7 @@ export function EffectSlider({
   const ratio = useSharedValue((value - min) / (max - min || 1));
   const active = useSharedValue(false);
   const lastEmit = useSharedValue(0);
+  const lastValue = useSharedValue(value);
   const origin = neutral === undefined ? 0 : (neutral - min) / (max - min || 1);
 
   useEffect(() => {
@@ -64,6 +68,9 @@ export function EffectSlider({
         "worklet";
         const v = valueAtX(e.x);
         ratio.value = (v - min) / (max - min || 1);
+        // crossing the neutral value (x1.00, 0 tone) clicks
+        if (neutral !== undefined && v === neutral && lastValue.value !== neutral) scheduleOnRN(detent);
+        lastValue.value = v;
         const now = Date.now();
         if (now - lastEmit.value >= EMIT_MS) {
           lastEmit.value = now;
@@ -90,7 +97,7 @@ export function EffectSlider({
         scheduleOnRN(emit, v);
       });
     return Gesture.Race(pan, tap);
-  }, [disabled, min, max, step, emit, lock, unlock, width, ratio, active, lastEmit]);
+  }, [disabled, min, max, step, neutral, emit, lock, unlock, width, ratio, active, lastEmit, lastValue]);
 
   const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: ratio.value * (width.value - KNOB) }] }));
   const fillStyle = useAnimatedStyle(() => {

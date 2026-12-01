@@ -1,7 +1,7 @@
 import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Image } from "expo-image";
-import { colors } from "./theme";
+import { colors, fonts } from "./theme";
 import { Icon } from "./components";
 import { useSettings } from "../store/settings";
 
@@ -24,5 +24,5 @@ export function Avatar({ size }: { size: number }) {
 
 const styles = StyleSheet.create({
   root: { backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  letter: { color: colors.text, fontWeight: "700" },
+  letter: { color: colors.text, fontFamily: fonts.display, fontWeight: "700" },
 });
