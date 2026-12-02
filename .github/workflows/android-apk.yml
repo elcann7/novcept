@@ -38,8 +38,10 @@ jobs:
       - name: Free disk space and add swap
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
-          sudo fallocate -l 6G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-          free -m; df -h /
+          sudo swapoff -a || true
+          sudo rm -f /swapfile /mnt/swapfile /swapfile2
+          sudo fallocate -l 10G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 && sudo swapon /swapfile2
+          swapon --show; free -m; df -h /
 
       - name: Install JS dependencies
         run: npm ci
@@ -60,10 +62,11 @@ jobs:
           NOVCEPT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           NOVCEPT_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           NOVCEPT_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          CMAKE_BUILD_PARALLEL_LEVEL: "2"
         run: |
           (while true; do sleep 45; echo "--- $(date +%T)"; free -m | sed -n 2,3p; df -h / | tail -1; done) &
-          # nice keeps the runner agent responsive while cmake/ninja saturate the cpus
-          nice -n 15 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=3 -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m" -Pkotlin.daemon.jvmargs=-Xmx1g
+          # cap gradle + cmake parallelism so 8 GB runner never thrashes swap during reanimated/skia C++ compile
+          nice -n 15 ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=2 -Dorg.gradle.parallel=false -Dorg.gradle.jvmargs="-Xmx1536m -XX:MaxMetaspaceSize=512m" -Pkotlin.daemon.jvmargs=-Xmx768m
 
       - name: Name the APK
         run: |
