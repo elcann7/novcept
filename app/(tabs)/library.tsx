@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { FlatList, StyleSheet, useWindowDimensions, View } from "react-native";
+import { FlatList, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Text } from "../../src/ui/Text";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { colors, radius, space, type, coverTints, screenBg, whiteAlpha } from "../../src/ui/theme";
 import { SIDEBAR_W, useDesktop } from "../../src/ui/desktop/desktop";
+import { openPlaylistContextMenu, openTracksContextMenu } from "../../src/ui/desktop/PlaylistContextMenu";
 import { useLibrary } from "../../src/store/library";
 import { useMixes } from "../../src/store/mixes";
 import { usePlaylists } from "../../src/store/playlists";
@@ -26,6 +27,7 @@ interface Entry {
   subtitle: string;
   cover: (size: number) => ReactNode;
   open: () => void;
+  onContextMenu?: (e: any) => void;
   pinned?: boolean;
 }
 
@@ -47,7 +49,8 @@ export default function LibraryScreen() {
   const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>("all");
   const [grid, setGrid] = useState<boolean>(() => readJson(VIEW_KEY, false));
-  const liked = useLibrary((s) => s.liked.length);
+  const likedList = useLibrary((s) => s.liked);
+  const liked = likedList.length;
   const downloads = useLibrary((s) => Object.keys(s.downloads).length);
   const playlists = usePlaylists((s) => s.playlists);
   const mixes = useMixes((s) => s.mixes);
@@ -60,6 +63,7 @@ export default function LibraryScreen() {
         subtitle: `${t("common.playlist")} · ${t("common.songs", { count: liked })}`,
         cover: (size) => <LikedCover size={size} />,
         open: () => router.push("/list/liked"),
+        onContextMenu: (e) => openTracksContextMenu(e, { title: t("lib.likedSongs"), tracks: likedList, onOpen: () => router.push("/list/liked") }),
         pinned: true,
       },
       {
@@ -79,6 +83,7 @@ export default function LibraryScreen() {
         subtitle: `${t("common.playlist")} · ${t("common.songs", { count: playlist.tracks.length })}`,
         cover: (size) => <PlaylistCover playlist={playlist} size={size} />,
         open: () => router.push(`/playlist/${playlist.id}`),
+        onContextMenu: (e) => openPlaylistContextMenu(e, playlist),
       }));
     const made: Entry[] = mixes.map((mix) => ({
       key: mix.id,
@@ -86,11 +91,12 @@ export default function LibraryScreen() {
       subtitle: `${t("common.mix")} · ${mixSubtitle(mix, t)}`,
       cover: (size) => <MixCover mix={mix} size={size} />,
       open: () => router.push(`/mix/${mix.id}`),
+      onContextMenu: (e) => openTracksContextMenu(e, { title: mixTitle(mix, t), tracks: mix.tracks, onOpen: () => router.push(`/mix/${mix.id}`) }),
     }));
     if (filter === "playlists") return [...pinned.slice(0, 1), ...own];
     if (filter === "mixes") return made;
     return [...pinned, ...own, ...made];
-  }, [filter, liked, downloads, playlists, mixes, t]);
+  }, [filter, liked, likedList, downloads, playlists, mixes, t]);
 
   // pc: as many ~200px tiles as fit beside the icon rail
   const desktop = useDesktop();
@@ -140,7 +146,7 @@ export default function LibraryScreen() {
         columnWrapperStyle={grid ? { gap: space(3), paddingHorizontal: pad } : undefined}
         contentContainerStyle={{ paddingBottom: BOTTOM_SPACE, gap: grid ? space(4) : 0 }}
         renderItem={({ item }) => (
-          <View>
+          <View {...(Platform.OS === "web" && item.onContextMenu ? ({ onContextMenu: item.onContextMenu } as object) : null)}>
           {grid ? (
             <Press scale="tile" haptic="select" onPress={item.open} style={{ width: tile }}>
               {item.cover(tile)}

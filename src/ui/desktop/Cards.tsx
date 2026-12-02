@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { createElement, useRef, useState, type ReactNode } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../Text";
 import { Press } from "../Press";
 import { Icon } from "../components";
@@ -21,6 +21,7 @@ export interface CardItem {
   art: (size: number) => ReactNode;
   onPress: () => void;
   onPlay: () => void;
+  onContextMenu?: (e: any) => void;
 }
 
 /** the round white play button that rises into a cover's corner; pressing it plays without opening the card */
@@ -46,74 +47,241 @@ function CornerPlay({ shown, onPlay, size = 44, style }: { shown: boolean; onPla
 
 export function DeskCard({ item, width }: { item: CardItem; width: number }) {
   return (
-    <Press onPress={item.onPress} scale="tile" style={{ width }}>
-      {({ hovered }) => (
-        <>
-          <Lift lifted={hovered}>
-            <View style={{ width, height: width }}>
-              <View style={[styles.cardArt, { borderRadius: item.round ? width / 2 : radius.md }]}>{item.art(width)}</View>
-              <CornerPlay shown={hovered} onPlay={item.onPlay} style={styles.cardPlay} />
-            </View>
-          </Lift>
-          <Text style={[type.bodyStrong, { marginTop: 12 }]} numberOfLines={1}>
-            {item.title}
-          </Text>
-          <Text style={[type.caption, styles.cardSub]} numberOfLines={2}>
-            {item.subtitle ?? " "}
-          </Text>
-        </>
-      )}
-    </Press>
+    <View
+      {...(Platform.OS === "web" && item.onContextMenu ? ({ onContextMenu: item.onContextMenu } as object) : null)}
+      style={{ width, flexShrink: 0 }}
+    >
+      <Press onPress={item.onPress} scale="tile" style={{ width }}>
+        {({ hovered }) => (
+          <>
+            <Lift lifted={hovered}>
+              <View style={{ width, height: width }}>
+                <View style={[styles.cardArt, { borderRadius: item.round ? width / 2 : radius.md }]}>{item.art(width)}</View>
+                <CornerPlay shown={hovered} onPlay={item.onPlay} style={styles.cardPlay} />
+              </View>
+            </Lift>
+            <Text style={[type.bodyStrong, { marginTop: 12 }]} numberOfLines={1}>
+              {item.title}
+            </Text>
+            <Text style={[type.caption, styles.cardSub]} numberOfLines={2}>
+              {item.subtitle ?? " "}
+            </Text>
+          </>
+        )}
+      </Press>
+    </View>
   );
 }
 
-/** a section title with its "Hamısını göstər" link: display face left, caption link right, on one baseline */
-export function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+/** a section title with optional carousel arrows + "Show all" link on one baseline */
+export function SectionTitle({
+  title,
+  action,
+  onAction,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
+}: {
+  title: string;
+  action?: string;
+  onAction?: () => void;
+  canPrev?: boolean;
+  canNext?: boolean;
+  onPrev?: () => void;
+  onNext?: () => void;
+}) {
   return (
     <View style={styles.shelfHead}>
       <Text style={[type.title, { flexShrink: 1 }]} numberOfLines={1}>
         {title}
       </Text>
-      {action && onAction ? <TextLink label={action} onPress={onAction} /> : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        {onPrev && onNext ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Press
+              onPress={onPrev}
+              disabled={!canPrev}
+              scale="button"
+              baseColor={whiteAlpha(0.06)}
+              hoverColor={whiteAlpha(0.14)}
+              accessibilityLabel="Previous"
+              style={[styles.pagerBtn, !canPrev && { opacity: 0.3 }]}
+            >
+              <Icon name="chevron-back" size={14} color={colors.white} />
+            </Press>
+            <Press
+              onPress={onNext}
+              disabled={!canNext}
+              scale="button"
+              baseColor={whiteAlpha(0.06)}
+              hoverColor={whiteAlpha(0.14)}
+              accessibilityLabel="Next"
+              style={[styles.pagerBtn, !canNext && { opacity: 0.3 }]}
+            >
+              <Icon name="chevron-forward" size={14} color={colors.white} />
+            </Press>
+          </View>
+        ) : null}
+        {action && onAction ? <TextLink label={action} onPress={onAction} /> : null}
+      </View>
     </View>
   );
 }
 
-/** one row of cards that fits the width exactly; "Hamısını göstər" unfolds the rest */
+/** Smooth desktop horizontal drag-to-scroll shelf + optional < > arrows + "Show all" full grid toggle */
 export function DeskShelf({
   title,
   items,
   width,
   max = 30,
+  onShowAll,
 }: {
   title: string;
   items: CardItem[];
   /** width of the area the shelf may use */
   width: number;
   max?: number;
+  /** optional override when clicking "Show all" (e.g. jump to a dedicated Search tab) */
+  onShowAll?: () => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [scrollInfo, setScrollInfo] = useState({ left: 0, maxScroll: 1 });
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const dragState = useRef<{ active: boolean; startX: number; startLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    startLeft: 0,
+    moved: false,
+  });
+
   const gap = 20;
   const target = 176;
   const count = Math.max(2, Math.floor((width + gap) / (target + gap)));
   const cardW = Math.floor((width - gap * (count - 1)) / count);
-  const shown = open ? items.slice(0, max) : items.slice(0, count);
-  if (!items.length) return null;
+  const capped = items.slice(0, max);
+  const hasMore = capped.length > count;
+  if (!capped.length) return null;
+
+  const syncScroll = () => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    setScrollInfo({ left: el.scrollLeft, maxScroll: Math.max(0, el.scrollWidth - el.clientWidth) });
+  };
+
+  const scrollByPage = (dir: -1 | 1) => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * Math.max(cardW * 2, width * 0.78), behavior: "smooth" });
+  };
+
   return (
     <View style={styles.shelf}>
-      <SectionTitle title={title} action={items.length > count ? (open ? t("common.showLess") : t("common.showAll")) : undefined} onAction={() => setOpen(!open)} />
-      <View style={[styles.cardRow, { gap, rowGap: 28 }]}>
-        {shown.map((item) => (
-          <DeskCard key={item.key} item={item} width={cardW} />
-        ))}
-      </View>
+      <SectionTitle
+        title={title}
+        canPrev={!open && scrollInfo.left > 4}
+        canNext={!open && (scrollInfo.maxScroll <= 1 ? hasMore : scrollInfo.left < scrollInfo.maxScroll - 4)}
+        onPrev={hasMore && !open ? () => scrollByPage(-1) : undefined}
+        onNext={hasMore && !open ? () => scrollByPage(1) : undefined}
+        action={
+          hasMore
+            ? open
+              ? t("common.showLess")
+              : `${t("common.showAll")} (${capped.length})`
+            : undefined
+        }
+        onAction={
+          hasMore
+            ? () => {
+                if (onShowAll && !open) {
+                  onShowAll();
+                  return;
+                }
+                setOpen((v) => !v);
+              }
+            : undefined
+        }
+      />
+      {!open && Platform.OS === "web" ? (
+        createElement(
+          "div",
+          {
+            ref: (node: HTMLDivElement | null) => {
+              scrollerRef.current = node;
+              if (node) {
+                const maxS = Math.max(0, node.scrollWidth - node.clientWidth);
+                if (Math.abs(maxS - scrollInfo.maxScroll) > 8) {
+                  setScrollInfo({ left: node.scrollLeft, maxScroll: maxS });
+                }
+              }
+            },
+            className: "nv-drag-rail",
+            onScroll: syncScroll,
+            onDragStart: (e: any) => e.preventDefault(),
+            onMouseDown: (e: any) => {
+              if (e.button !== 0 || !scrollerRef.current) return;
+              e.preventDefault();
+              dragState.current = {
+                active: true,
+                startX: e.clientX,
+                startLeft: scrollerRef.current.scrollLeft,
+                moved: false,
+              };
+              setDragging(true);
+              const onMove = (ev: MouseEvent) => {
+                if (!dragState.current.active || !scrollerRef.current) return;
+                const dx = ev.clientX - dragState.current.startX;
+                if (Math.abs(dx) > 6) dragState.current.moved = true;
+                scrollerRef.current.scrollLeft = dragState.current.startLeft - dx;
+              };
+              const onUp = () => {
+                dragState.current.active = false;
+                setDragging(false);
+                window.removeEventListener("mousemove", onMove);
+                window.removeEventListener("mouseup", onUp);
+                setTimeout(() => {
+                  dragState.current.moved = false;
+                }, 40);
+              };
+              window.addEventListener("mousemove", onMove);
+              window.addEventListener("mouseup", onUp);
+            },
+            onClickCapture: (e: any) => {
+              if (dragState.current.moved) {
+                e.stopPropagation();
+                e.preventDefault();
+              }
+            },
+            style: {
+              display: "flex",
+              flexDirection: "row",
+              gap,
+              overflowX: "auto",
+              overflowY: "hidden",
+              cursor: hasMore ? (dragging ? "grabbing" : "grab") : "default",
+              userSelect: "none",
+              WebkitOverflowScrolling: "touch",
+              paddingBottom: 4,
+              paddingTop: 2,
+            },
+          },
+          capped.map((item) => createElement(DeskCard, { key: item.key, item, width: cardW })),
+        )
+      ) : (
+        <View style={[styles.cardRow, { gap, rowGap: 28 }]}>
+          {(open ? capped : capped.slice(0, count)).map((item) => (
+            <DeskCard key={item.key} item={item} width={cardW} />
+          ))}
+        </View>
+      )}
     </View>
   );
 }
 
 /** a shelf that measures the page width itself; pass `index` to stagger its first appearance */
-export function DeskShelfMeasured(props: { title: string; items: CardItem[]; max?: number; index?: number }) {
+export function DeskShelfMeasured(props: { title: string; items: CardItem[]; max?: number; index?: number; onShowAll?: () => void }) {
   const [w, setW] = useState(0);
   const { index, ...rest } = props;
   return (
@@ -133,21 +301,24 @@ export interface QuickItem {
   art: (size: number) => ReactNode;
   onPress: () => void;
   onPlay: () => void;
+  onContextMenu?: (e: any) => void;
 }
 
 export function QuickTile({ item }: { item: QuickItem }) {
   return (
-    <Press onPress={item.onPress} scale="row" hoverColor={whiteAlpha(0.13)} baseColor={whiteAlpha(0.07)} style={styles.quick}>
-      {({ hovered }) => (
-        <>
-          <View style={styles.quickArt}>{item.art(72)}</View>
-          <Text style={[type.bodyStrong, { flex: 1, paddingRight: 56 }]} numberOfLines={2}>
-            {item.title}
-          </Text>
-          <CornerPlay shown={hovered} onPlay={item.onPlay} size={40} style={styles.quickPlay} />
-        </>
-      )}
-    </Press>
+    <View {...(Platform.OS === "web" && item.onContextMenu ? ({ onContextMenu: item.onContextMenu } as object) : null)}>
+      <Press onPress={item.onPress} scale="row" hoverColor={whiteAlpha(0.13)} baseColor={whiteAlpha(0.07)} style={styles.quick}>
+        {({ hovered }) => (
+          <>
+            <View style={styles.quickArt}>{item.art(72)}</View>
+            <Text style={[type.bodyStrong, { flex: 1, paddingRight: 56 }]} numberOfLines={2}>
+              {item.title}
+            </Text>
+            <CornerPlay shown={hovered} onPlay={item.onPlay} size={40} style={styles.quickPlay} />
+          </>
+        )}
+      </Press>
+    </View>
   );
 }
 
@@ -252,8 +423,9 @@ const styles = StyleSheet.create({
   cardPlay: { position: "absolute", right: 10, bottom: 10 },
   cardSub: { color: colors.secondary, lineHeight: 17, marginTop: 3, minHeight: 34 },
 
-  shelf: { marginTop: 40 },
-  shelfHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12, gap: 16 },
+  shelf: { marginTop: 34 },
+  shelfHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14, gap: 16 },
+  pagerBtn: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   cardRow: { flexDirection: "row", flexWrap: "wrap" },
 
   quickGrid: { flexDirection: "row", flexWrap: "wrap" },

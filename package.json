@@ -1,6 +1,6 @@
 {
-  "name": "echo",
-  "version": "1.0.0",
+  "name": "novcept-mobile",
+  "version": "3.0.0",
   "main": "index.ts",
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",

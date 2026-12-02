@@ -10,7 +10,7 @@ export function Avatar({ size }: { size: number }) {
   const name = useSettings((state) => state.displayName);
   const uri = useSettings((state) => state.avatarUri);
   return (
-    <View style={[styles.root, { width: size, height: size, borderRadius: size / 2 }]}>
+    <View style={[styles.root, { width: size, height: size, borderRadius: Math.round(size * 0.26) }]}>
       {uri ? (
         <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : name.trim() ? (

@@ -36,9 +36,13 @@ class WebEchoAudio implements EchoAudioApi {
   private timer: ReturnType<typeof setInterval> | null = null;
   private fadeTimer: ReturnType<typeof setTimeout> | null = null;
   private reverbMix = 0;
+  private reverbRoom = 3.2;
+  private reverbDecay = 2.4;
   private pitchCents = 0;
   private rate = 1;
   private master: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private freqBins: Uint8Array<ArrayBuffer> | null = null;
   private vol = 1;
 
   constructor() {
@@ -82,7 +86,7 @@ class WebEchoAudio implements EchoAudioApi {
     this.dry = context.createGain();
     this.wet = context.createGain();
     this.convolver = context.createConvolver();
-    this.convolver.buffer = impulse(context, 3.2, 2.4);
+    this.convolver.buffer = impulse(context, this.reverbRoom, this.reverbDecay);
     this.eq = EQ_BANDS.map((frequency, i) => {
       const filter = context.createBiquadFilter();
       filter.type = i === 0 ? "lowshelf" : i === EQ_BANDS.length - 1 ? "highshelf" : "peaking";
@@ -94,7 +98,12 @@ class WebEchoAudio implements EchoAudioApi {
     const last = this.eq[this.eq.length - 1];
     this.master = context.createGain();
     this.master.gain.value = this.vol;
-    this.master.connect(context.destination);
+    this.analyser = context.createAnalyser();
+    this.analyser.fftSize = 128;
+    this.analyser.smoothingTimeConstant = 0.84;
+    this.freqBins = new Uint8Array(new ArrayBuffer(this.analyser.frequencyBinCount));
+    this.master.connect(this.analyser);
+    this.analyser.connect(context.destination);
     last.connect(this.dry).connect(this.master);
     last.connect(this.convolver).connect(this.wet).connect(this.master);
     // from here the master gain carries the volume, the elements stay at full
@@ -114,6 +123,19 @@ class WebEchoAudio implements EchoAudioApi {
     this.vol = Math.max(0, Math.min(1, volume));
     if (this.master) this.master.gain.value = this.vol;
     else for (const { audio } of this.decks) audio.volume = this.vol;
+  }
+
+  /** live normalized frequency spectrum levels (0..1) for the pc studio visualizer */
+  getFrequencyLevels(bars = 18): number[] | null {
+    if (!this.analyser || !this.freqBins) return null;
+    this.analyser.getByteFrequencyData(this.freqBins);
+    const out: number[] = new Array(bars);
+    const maxBin = Math.min(this.freqBins.length - 1, 30);
+    for (let i = 0; i < bars; i++) {
+      const idx = Math.min(maxBin, Math.floor((i / bars) * maxBin) + 1);
+      out[i] = this.freqBins[idx]! / 255;
+    }
+    return out;
   }
 
   private applyReverb() {
@@ -256,6 +278,18 @@ class WebEchoAudio implements EchoAudioApi {
     this.applyReverb();
   }
 
+  /** reshape the hall convolver impulse response in real time (roomSize: 0.6..6.0s, decay: 0.8..5.0) */
+  setReverbShape(roomSize: number, decay: number) {
+    const nextRoom = Math.max(0.6, Math.min(6.0, roomSize));
+    const nextDecay = Math.max(0.8, Math.min(5.0, decay));
+    if (Math.abs(nextRoom - this.reverbRoom) < 0.05 && Math.abs(nextDecay - this.reverbDecay) < 0.05) return;
+    this.reverbRoom = nextRoom;
+    this.reverbDecay = nextDecay;
+    if (this.context && this.convolver) {
+      this.convolver.buffer = impulse(this.context, this.reverbRoom, this.reverbDecay);
+    }
+  }
+
   private applyEq() {
     this.eq.forEach((filter, i) => (filter.gain.value = this.eqOn ? this.eqGains[i] ?? 0 : 0));
   }
@@ -280,14 +314,39 @@ class WebEchoAudio implements EchoAudioApi {
     // the app asks early so the stream has time to open; hold the ready song until only
     // `seconds` of the old one are left, so none of its ending is lost
     const remaining = () => (outgoing.audio.duration - outgoing.audio.currentTime) / (outgoing.audio.playbackRate || 1);
-    while (Number.isFinite(remaining()) && remaining() > seconds + 0.25) {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+    while (Number.isFinite(remaining()) && !outgoing.audio.paused && remaining() > seconds + 0.2) {
+      await new Promise((resolve) => setTimeout(resolve, 150));
       if (generation !== this.generation) return -1;
     }
     await context.resume();
-    // plain value, not an automation event: the fade curve below must not overlap one
-    spare.gain.gain.cancelScheduledValues(0);
-    spare.gain.gain.value = 0;
+    spare.audio.currentTime = 0;
+
+    const left = outgoing.audio.paused
+      ? 0
+      : (outgoing.audio.duration - outgoing.audio.currentTime) / (outgoing.audio.playbackRate || 1);
+
+    // If the outgoing track already ended (or has <0.4s left), hand off immediately without dead air
+    if (!Number.isFinite(left) || left <= 0.4) {
+      const now = context.currentTime;
+      outgoing.gain.gain.cancelScheduledValues(now);
+      outgoing.gain.gain.setValueAtTime(0, now);
+      outgoing.audio.pause();
+      spare.gain.gain.cancelScheduledValues(now);
+      spare.gain.gain.setValueAtTime(1, now);
+      await spare.audio.play();
+      if (generation !== this.generation) {
+        spare.audio.pause();
+        return -1;
+      }
+      this.live = 1 - this.live;
+      this.startTimer();
+      return spare.audio.duration || 0;
+    }
+
+    const fadeDur = Math.max(0.4, Math.min(seconds, left - 0.1));
+    const nowStart = context.currentTime;
+    spare.gain.gain.cancelScheduledValues(nowStart);
+    spare.gain.gain.setValueAtTime(0, nowStart);
     await spare.audio.play();
     if (generation !== this.generation) {
       spare.audio.pause();
@@ -302,16 +361,20 @@ class WebEchoAudio implements EchoAudioApi {
       fadeIn[i] = Math.sin((t * Math.PI) / 2);
       fadeOut[i] = Math.cos((t * Math.PI) / 2);
     }
-    // the stream can take a few seconds to open: fit the blend into what is left of the
-    // old song so it fades all the way out instead of being cut off at its end
-    const left = (outgoing.audio.duration - outgoing.audio.currentTime) / (outgoing.audio.playbackRate || 1);
-    if (Number.isFinite(left) && left > 0.5) seconds = Math.min(seconds, left);
-    const now = context.currentTime;
-    const from = outgoing.gain.gain.value;
-    outgoing.gain.gain.cancelScheduledValues(0);
-    outgoing.gain.gain.value = from;
-    outgoing.gain.gain.setValueCurveAtTime(fadeOut.map((v) => v * from), now, seconds);
-    spare.gain.gain.setValueCurveAtTime(fadeIn, now, seconds);
+
+    const now = context.currentTime + 0.02;
+    const from = Math.max(0.01, outgoing.gain.gain.value || 1);
+    outgoing.gain.gain.cancelScheduledValues(now);
+    spare.gain.gain.cancelScheduledValues(now);
+    try {
+      outgoing.gain.gain.setValueCurveAtTime(fadeOut.map((v) => v * from), now, fadeDur);
+      spare.gain.gain.setValueCurveAtTime(fadeIn, now, fadeDur);
+    } catch {
+      outgoing.gain.gain.setValueAtTime(from, now);
+      outgoing.gain.gain.linearRampToValueAtTime(0.0001, now + fadeDur);
+      spare.gain.gain.setValueAtTime(0.0001, now);
+      spare.gain.gain.linearRampToValueAtTime(1, now + fadeDur);
+    }
 
     // the app follows the new song from now on
     this.live = 1 - this.live;
@@ -319,7 +382,11 @@ class WebEchoAudio implements EchoAudioApi {
     this.fadeTimer = setTimeout(() => {
       this.fadeTimer = null;
       outgoing.audio.pause();
-    }, seconds * 1000 + 100);
+      if (outgoing.gain && this.context) {
+        outgoing.gain.gain.cancelScheduledValues(this.context.currentTime);
+        outgoing.gain.gain.setValueAtTime(0, this.context.currentTime);
+      }
+    }, fadeDur * 1000 + 180);
     return spare.audio.duration || 0;
   }
 

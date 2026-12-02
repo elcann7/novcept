@@ -24,6 +24,8 @@ const FONT: Record<LyricsSize, { size: number; line: number }> = {
 };
 /** lines show a hair early so the eye is there when the voice starts */
 const LEAD_MS = 200;
+/** a gap this long between two synced lines starts a new stanza */
+const STANZA_GAP_MS = 4500;
 
 export function useLyrics(track: Track | null) {
   const [state, setState] = useState<{
@@ -76,6 +78,19 @@ function OffsetBar({
   onChange: (ms: number) => void;
 }) {
   const t = useT();
+  const [open, setOpen] = useState(false);
+  const expanded = open || value !== 0;
+
+  if (!expanded) {
+    return (
+      <View style={styles.offsetRowRight}>
+        <Pressable onPress={() => setOpen(true)} style={styles.syncToggle} hitSlop={6}>
+          <Text style={styles.syncToggleText}>{t("lyrics.synced")}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   const step = (delta: number, label: string) => (
     <Pressable
       onPress={() => onChange(value + delta)}
@@ -90,7 +105,10 @@ function OffsetBar({
       {step(-500, "−0.5")}
       {step(-100, "−0.1")}
       <Pressable
-        onPress={() => onChange(0)}
+        onPress={() => {
+          if (value !== 0) onChange(0);
+          else setOpen(false);
+        }}
         style={[styles.offsetValue, value !== 0 && styles.offsetActive]}
       >
         <Text style={[styles.offsetText, value !== 0 && { color: colors.bg }]}>
@@ -178,17 +196,23 @@ export function LyricsView({ track }: { track: Track }) {
                   .getState()
                   .seek(Math.max(0, (line.timeMs + offset) / 1000))
               }
-              style={styles.lineBox}
+              style={[
+                styles.lineBox,
+                // a long instrumental gap between two lines = a new stanza: let it breathe
+                i > 0 && line.timeMs - lines[i - 1]!.timeMs >= STANZA_GAP_MS ? styles.stanza : null,
+              ]}
             >
               <Text
                 style={[
                   styles.line,
-                  { fontSize: font.size, lineHeight: font.line },
+                  i === current
+                    ? { fontSize: Math.round(font.size * 1.06), lineHeight: Math.round(font.line * 1.06) }
+                    : { fontSize: font.size, lineHeight: font.line },
                   i === current
                     ? styles.active
-                    : i < current
-                      ? styles.past
-                      : styles.future,
+                    : Math.abs(i - current) === 1
+                      ? styles.near
+                      : styles.far,
                 ]}
               >
                 {line.text || "♪"}
@@ -218,12 +242,33 @@ const styles = StyleSheet.create({
   missing: { color: whiteAlpha(0.6), fontSize: fontSize.headline, fontWeight: "600" },
   content: {
     paddingHorizontal: space(6),
-    paddingTop: space(6),
-    paddingBottom: space(40),
+    paddingTop: space(12),
+    paddingBottom: space(52),
   },
-  lineBox: { marginBottom: space(4.5) },
+  lineBox: { marginBottom: 22 },
+  stanza: { marginTop: 18 },
   line: { fontWeight: "700", letterSpacing: -0.4, color: colors.text },
-  active: { color: colors.text },
+  active: { color: "#F5F5F7", fontWeight: "800", opacity: 1 },
+  near: { opacity: 0.44 },
+  far: { opacity: 0.2 },
+  offsetRowRight: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingHorizontal: space(6),
+    paddingTop: space(1),
+  },
+  syncToggle: {
+    paddingHorizontal: space(3),
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: whiteAlpha(0.08),
+    justifyContent: "center",
+  },
+  syncToggleText: {
+    color: whiteAlpha(0.55),
+    fontSize: fontSize.caption,
+    fontWeight: "600",
+  },
   offsetBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -255,8 +300,6 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
-  past: { color: whiteAlpha(0.28) },
-  future: { color: whiteAlpha(0.38) },
   plain: { color: whiteAlpha(0.85), fontWeight: "700" },
   source: {
     color: whiteAlpha(0.35),

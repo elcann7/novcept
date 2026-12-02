@@ -34,13 +34,15 @@ export const pressScale = { row: 0.985, tile: 0.965, button: 0.92 } as const;
 
 const MAX_STAGGERED = 8;
 
-/** list / grid items on first appearance: a short rise, staggered for the first few */
+/** list / grid items on first appearance: disabled on web where Reanimated layout entering causes stacked rows */
 export const enterItem = (index = 0) =>
-  FadeInDown.duration(duration.slow)
-    .delay(Math.min(index, MAX_STAGGERED) * 35)
-    .easing(easing.out)
-    .withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] })
-    .reduceMotion(ReduceMotion.System);
+  Platform.OS === "web"
+    ? undefined
+    : FadeInDown.duration(duration.slow)
+        .delay(Math.min(index, MAX_STAGGERED) * 35)
+        .easing(easing.out)
+        .withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] })
+        .reduceMotion(ReduceMotion.System);
 
 export const fadeIn = FadeIn.duration(duration.base).easing(easing.out).reduceMotion(ReduceMotion.System);
 export const fadeOut = FadeOut.duration(duration.quick).reduceMotion(ReduceMotion.System);

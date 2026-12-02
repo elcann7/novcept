@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { ScrollView, Share, StyleSheet, View } from "react-native";
+import { Platform, ScrollView, Share, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { Text } from "../src/ui/Text";
 import { router } from "expo-router";
@@ -15,10 +15,12 @@ import { SquareArtwork } from "../src/ui/SquareArtwork";
 import { openTrackMenu } from "../src/ui/TrackMenu";
 import { colors, panel, radius, screenBg, space, type, whiteAlpha } from "../src/ui/theme";
 import { useDesktop } from "../src/ui/desktop/desktop";
+import { openPlaylistContextMenu } from "../src/ui/desktop/PlaylistContextMenu";
 import { useArtistPhoto } from "../src/services/artistPhoto";
 import { searchSongs } from "../src/services/youtube";
 import type { Track } from "../src/services/types";
 import { useListening, type PlayEntry, type Range, type TopArtist } from "../src/store/plays";
+import { useLibrary } from "../src/store/library";
 import { usePlayer } from "../src/store/player";
 import { usePlaylists } from "../src/store/playlists";
 import { useSettings } from "../src/store/settings";
@@ -120,6 +122,86 @@ function Expander({ open, onPress }: { open: boolean; onPress: () => void }) {
   );
 }
 
+/** the Favorite Song spotlight: one pinned song with 1-tap play, picked from liked / recent songs */
+function AnthemCard() {
+  const anthem = useSettings((state) => state.pinnedAnthem);
+  const liked = useLibrary((state) => state.liked);
+  const recent = useLibrary((state) => state.recent);
+  const [picking, setPicking] = useState(false);
+
+  const candidates = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Track[] = [];
+    for (const track of [...liked, ...recent]) {
+      if (seen.has(track.id)) continue;
+      seen.add(track.id);
+      list.push(track);
+      if (list.length === 24) break;
+    }
+    return list;
+  }, [liked, recent]);
+
+  const pin = (track: Track | null) => {
+    useSettings.getState().set({ pinnedAnthem: track });
+    setPicking(false);
+  };
+
+  return (
+    <View style={styles.anthem}>
+      <Text style={styles.anthemLabel}>Favorite song</Text>
+      {anthem ? (
+        <View style={styles.anthemRow}>
+          <SquareArtwork track={anthem} size={64} />
+          <View style={styles.rowText}>
+            <Text style={styles.rowTitle} numberOfLines={1}>
+              {anthem.title}
+            </Text>
+            <Text style={type.subhead} numberOfLines={1}>
+              {anthem.artists[0]?.name}
+            </Text>
+          </View>
+          <Press
+            scale="button"
+            haptic="select"
+            onPress={() => void usePlayer.getState().playTrack(anthem)}
+            baseColor={colors.accent}
+            hoverColor="#E6E6E6"
+            style={styles.anthemPlay}
+            accessibilityLabel={`Play ${anthem.title}`}
+          >
+            <Text style={styles.anthemPlayTxt}>Play</Text>
+          </Press>
+        </View>
+      ) : (
+        <Text style={styles.anthemEmpty}>Pin one song that says who you are.</Text>
+      )}
+      <View style={styles.anthemActions}>
+        {candidates.length || anthem ? (
+          <TextLink label={picking ? "Close" : anthem ? "Change" : "Pick a song"} onPress={() => setPicking(!picking)} />
+        ) : (
+          <Text style={styles.anthemEmpty}>Like or play a song first.</Text>
+        )}
+        {anthem ? <TextLink label="Clear" onPress={() => pin(null)} /> : null}
+      </View>
+      {picking ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shelf}>
+          {candidates.map((track) => (
+            <Press key={track.id} scale="tile" haptic="select" onPress={() => pin(track)} style={styles.cover}>
+              <SquareArtwork track={track} size={96} />
+              <Text style={styles.coverTitle} numberOfLines={1}>
+                {track.title}
+              </Text>
+              <Text style={styles.coverArtist} numberOfLines={1}>
+                {track.artists[0]?.name}
+              </Text>
+            </Press>
+          ))}
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
 // the listener: who, how much, what. data comes from the listening log (src/store/plays.ts)
 export default function ProfileScreen() {
   const t = useT();
@@ -161,8 +243,170 @@ export default function ProfileScreen() {
 
   const share = () => {
     const top = listening.artists.slice(0, 3).map((artist) => artist.artist);
-    void Share.share({ message: top.length ? t("profile.share", { artists: top.join(", ") }) : t("profile.shareEmpty") });
+    const msg = top.length ? t("profile.share", { artists: top.join(", ") }) : t("profile.shareEmpty");
+    if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(msg);
+      return;
+    }
+    void Share.share({ message: msg });
   };
+
+  const likedCount = useLibrary((s) => s.liked.length);
+  const libRecent = useLibrary((s) => s.recent);
+  const desktopRecent = recent.length ? recent : libRecent.slice(0, 12);
+  const shownPlaylists = pinned.length ? pinned : playlists.slice(0, 8);
+
+  if (desktop) {
+    return (
+      <View style={styles.root}>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 64, paddingHorizontal: 28, paddingTop: 22 }}>
+          <View style={styles.deskWrap}>
+            {/* Top Profile Banner */}
+            <View style={styles.deskBanner}>
+              <Avatar size={84} />
+              <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                <Text style={styles.deskName} numberOfLines={1}>
+                  {name.trim() || "Novcept Listener"}
+                </Text>
+                <Text style={styles.deskHandle} numberOfLines={1}>
+                  {handle ? `@${handle}` : "Personal music profile"} · {playlists.length} playlists · {likedCount} liked
+                </Text>
+              </View>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <PillButton label={t("profile.edit")} onPress={() => router.navigate("/settings" as never)} />
+                <PillButton label={t("common.share")} onPress={share} />
+              </View>
+            </View>
+
+            <AnthemCard />
+
+            {/* Range Selector + KPI Strip */}
+            <View style={styles.deskMetaBar}>
+              <View style={styles.deskRangeBar}>
+                {RANGES.map((r) => {
+                  const on = range === r.id;
+                  return (
+                    <Press
+                      key={r.id}
+                      scale="button"
+                      onPress={() => setRange(r.id)}
+                      baseColor={on ? colors.text : "transparent"}
+                      hoverColor={on ? colors.text : whiteAlpha(0.08)}
+                      style={styles.deskRangeBtn}
+                    >
+                      <Text style={[styles.deskRangeTxt, on && { color: colors.bg, fontWeight: "700" }]}>{t(r.label)}</Text>
+                    </Press>
+                  );
+                })}
+              </View>
+
+              <View style={styles.kpiRow}>
+                <View style={styles.kpiChip}>
+                  <Text style={styles.kpiVal}>{hasData ? duration(listening.totalMs, t) : "0 min"}</Text>
+                  <Text style={styles.kpiLbl}>Listening time</Text>
+                </View>
+                <View style={styles.kpiChip}>
+                  <Text style={styles.kpiVal}>{listening.plays}</Text>
+                  <Text style={styles.kpiLbl}>Plays</Text>
+                </View>
+                <View style={styles.kpiChip}>
+                  <Text style={styles.kpiVal}>{likedCount}</Text>
+                  <Text style={styles.kpiLbl}>Liked songs</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* 2-Column Bento: Top Tracks + Top Artists */}
+            <View style={styles.bentoRow}>
+              <View style={styles.bentoCard}>
+                <View style={styles.bentoHead}>
+                  <Text style={styles.bentoTitle}>{t("profile.topSongs")}</Text>
+                  {hasData ? <Text style={styles.bentoSub}>{duration(listening.totalMs, t)}</Text> : null}
+                </View>
+                {shownTracks.length ? (
+                  <View style={{ gap: 2 }}>
+                    {shownTracks.map((track, i) => (
+                      <TrackLine key={track.id} rank={i + 1} track={track} onPlay={() => play(tracks, i)} />
+                    ))}
+                    {tracks.length > FEW ? <Expander open={allTracks} onPress={() => setAllTracks(!allTracks)} /> : null}
+                  </View>
+                ) : (
+                  <Text style={styles.bentoEmpty}>Play a few tracks to build your Top Songs chart.</Text>
+                )}
+              </View>
+
+              <View style={styles.bentoCard}>
+                <View style={styles.bentoHead}>
+                  <Text style={styles.bentoTitle}>{t("profile.topArtists")}</Text>
+                </View>
+                {shownArtists.length ? (
+                  <View style={{ gap: 2 }}>
+                    {shownArtists.map((artist, i) => (
+                      <ArtistLine key={artist.artist} rank={i + 1} artist={artist} onOpen={() => openArtist(artist)} />
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={styles.bentoEmpty}>Your most-played artists will appear here automatically.</Text>
+                )}
+              </View>
+            </View>
+
+            {/* Playlists Bento */}
+            {shownPlaylists.length ? (
+              <View style={styles.bentoCard}>
+                <View style={styles.bentoHead}>
+                  <Text style={styles.bentoTitle}>{pinned.length ? t("profile.pinned") : "Your playlists"}</Text>
+                  <Press scale="button" onPress={() => router.push("/create")}>
+                    <Text style={styles.bentoLink}>+ New playlist</Text>
+                  </Press>
+                </View>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+                  {shownPlaylists.map((playlist) => (
+                    <View
+                      key={playlist.id}
+                      {...(Platform.OS === "web" ? ({ onContextMenu: (e: any) => openPlaylistContextMenu(e, playlist) } as object) : null)}
+                    >
+                      <Press scale="tile" onPress={() => router.push(`/playlist/${playlist.id}`)} style={{ width: 146 }}>
+                        <PlaylistCover playlist={playlist} size={146} />
+                        <Text style={styles.coverTitle} numberOfLines={1}>
+                          {playlist.name}
+                        </Text>
+                        <Text style={styles.coverArtist} numberOfLines={1}>
+                          {t("common.songs", { count: playlist.tracks.length })}
+                        </Text>
+                      </Press>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+
+            {/* Recent Plays Bento */}
+            {desktopRecent.length ? (
+              <View style={styles.bentoCard}>
+                <View style={styles.bentoHead}>
+                  <Text style={styles.bentoTitle}>{t("home.recent")}</Text>
+                </View>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 14 }}>
+                  {desktopRecent.slice(0, 12).map((track, i) => (
+                    <Press key={track.id} scale="tile" onPress={() => play(desktopRecent, i)} style={{ width: 132 }}>
+                      <SquareArtwork track={track} size={132} />
+                      <Text style={styles.coverTitle} numberOfLines={1}>
+                        {track.title}
+                      </Text>
+                      <Text style={styles.coverArtist} numberOfLines={1}>
+                        {track.artists[0]?.name}
+                      </Text>
+                    </Press>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -186,6 +430,8 @@ export default function ProfileScreen() {
             <PillButton label={t("common.share")} onPress={share} />
           </View>
         </View>
+
+        <AnthemCard />
 
         <View style={styles.segmentedBox}>
           <SegmentedControl
@@ -267,6 +513,67 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: screenBg },
+  deskWrap: { width: "100%", maxWidth: 1020, alignSelf: "center", gap: 20 },
+  deskBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 20,
+    padding: 22,
+    borderRadius: 18,
+    backgroundColor: whiteAlpha(0.05),
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.09),
+  },
+  deskName: { fontSize: 30, fontWeight: "800", letterSpacing: -0.8, color: colors.text },
+  deskHandle: { fontSize: 13.5, color: colors.secondary },
+  deskMetaBar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  deskRangeBar: { flexDirection: "row", padding: 3, borderRadius: 11, backgroundColor: whiteAlpha(0.065), gap: 3 },
+  deskRangeBtn: { height: 32, paddingHorizontal: 14, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  deskRangeTxt: { fontSize: 12.5, fontWeight: "600", color: colors.secondary },
+  kpiRow: { flexDirection: "row", gap: 10 },
+  kpiChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: whiteAlpha(0.05),
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.08),
+    alignItems: "flex-start",
+  },
+  kpiVal: { fontSize: 16, fontWeight: "800", color: colors.text, letterSpacing: -0.3 },
+  kpiLbl: { fontSize: 11, color: colors.tertiary, marginTop: 1 },
+  bentoRow: { flexDirection: "row", flexWrap: "wrap", gap: 18 },
+  bentoCard: {
+    flex: 1,
+    minWidth: 360,
+    padding: 18,
+    borderRadius: 18,
+    backgroundColor: whiteAlpha(0.045),
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.085),
+    gap: 12,
+  },
+  bentoHead: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+  bentoTitle: { fontSize: 18, fontWeight: "800", letterSpacing: -0.4, color: colors.text },
+  bentoSub: { fontSize: 13, fontWeight: "700", color: colors.secondary },
+  bentoLink: { fontSize: 12.5, fontWeight: "700", color: colors.secondary },
+  bentoEmpty: { fontSize: 13, color: colors.tertiary, paddingVertical: 14 },
+  anthem: {
+    marginHorizontal: MARGIN,
+    marginTop: space(6),
+    padding: space(4),
+    gap: space(3),
+    borderRadius: radius.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  anthemLabel: { ...type.micro, textTransform: "uppercase", letterSpacing: 0.6, color: colors.tertiary },
+  anthemRow: { flexDirection: "row", alignItems: "center", gap: space(3) },
+  anthemPlay: { height: 36, paddingHorizontal: space(5), borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  anthemPlayTxt: { color: colors.onAccent, fontSize: 14, fontWeight: "700" },
+  anthemEmpty: { ...type.subhead, color: colors.tertiary },
+  anthemActions: { flexDirection: "row", alignItems: "center", gap: space(5) },
   top: { paddingHorizontal: space(2), paddingBottom: space(1), alignItems: "flex-start" },
   header: { alignItems: "center", paddingHorizontal: MARGIN, paddingTop: space(2) },
   name: { marginTop: space(4), maxWidth: "100%" },

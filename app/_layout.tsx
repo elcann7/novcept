@@ -48,30 +48,40 @@ export default function RootLayout() {
   // the optional account: restores the session (does nothing without a backend)
   useEffect(() => initAuth(), []);
   if (!fontsReady) return null;
+  const desktopCardBg = {
+    backgroundColor: "#09090B",
+    ...(Platform.OS === "web"
+      ? ({
+          backgroundImage:
+            "radial-gradient(ellipse 84% 58% at 14% -8%, rgba(var(--nv-rgb, 118, 124, 152), 0.30), transparent 62%), radial-gradient(ellipse 68% 52% at 88% 12%, rgba(var(--nv-rgb2, 72, 82, 116), 0.18), transparent 60%)",
+        } as object)
+      : null),
+  };
+
   const stack = (
     <Stack
       screenOptions={{
         headerShown: false,
-        // pc: transparent so the shell's song-colored backdrop shows through
-        contentStyle: { backgroundColor: desktop ? "transparent" : colors.bg },
+        // pc: opaque dark studio canvas tinted via --nv-rgb CSS vars so inactive stack screens NEVER bleed through
+        contentStyle: desktop ? desktopCardBg : { backgroundColor: colors.bg },
         ...(desktop ? { animation: "fade" as const } : null),
       }}
     >
       <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="collection/[kind]/[id]" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="mix/[id]" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="collection/[kind]/[id]" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
+      <Stack.Screen name="mix/[id]" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
       <Stack.Screen name="onboarding" options={{ animation: "fade", gestureEnabled: false }} />
-      <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="language" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="settings" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
+      <Stack.Screen name="language" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
       <Stack.Screen name="stats" options={{ animation: "none" }} />
-      <Stack.Screen name="profile" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="account/sign-in" options={{ animation: "slide_from_bottom" }} />
-      <Stack.Screen name="account/code" options={{ animation: "slide_from_right" }} />
+      <Stack.Screen name="profile" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
+      <Stack.Screen name="account/sign-in" options={{ animation: desktop ? "fade" : "slide_from_bottom" }} />
+      <Stack.Screen name="account/code" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
       <Stack.Screen name="edit-profile" options={desktop ? floating : sheet([0.7, 1])} />
-      <Stack.Screen name="list/[kind]" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="playlist/[id]" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="category/[id]" options={{ animation: "slide_from_right" }} />
-      <Stack.Screen name="add-songs/[addTo]" options={{ animation: "slide_from_bottom" }} />
+      <Stack.Screen name="list/[kind]" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
+      <Stack.Screen name="playlist/[id]" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
+      <Stack.Screen name="category/[id]" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
+      <Stack.Screen name="add-songs/[addTo]" options={{ animation: desktop ? "fade" : "slide_from_bottom" }} />
       <Stack.Screen
         name="menu"
         options={{ presentation: "transparentModal", animation: "fade", contentStyle: { backgroundColor: "transparent" } }}

@@ -11,22 +11,21 @@ export { fonts };
 export const IS_PC = Platform.OS === "web" && typeof window !== "undefined" && window.innerWidth >= 820;
 
 export const colors = {
-  bg: "#121212",
-  surface: "#1C1C1C",
-  elevated: "#282828",
-  line: "rgba(255,255,255,0.08)",
-  text: "#FFFFFF",
-  secondary: "#B3B3B3",
-  /** never on `elevated` (4.27:1) */
-  tertiary: "#8A8A8A",
-  accent: "#FFFFFF",
-  onAccent: "#121212",
+  bg: "#09090B",
+  surface: "#131316",
+  elevated: "#18181C",
+  line: "rgba(255,255,255,0.06)",
+  text: "#F5F5F7",
+  secondary: "rgba(245,245,247,0.62)",
+  tertiary: "rgba(245,245,247,0.38)",
+  accent: "#F5F5F7",
+  onAccent: "#0B0B0D",
   accentSoft: "rgba(255,255,255,0.12)",
-  danger: "#FF6B6B",
+  danger: "#E5484D",
   overlay: "rgba(0,0,0,0.55)",
-  scrim: "rgba(18,18,18,0.72)",
-  /** pure black: the pc window behind the panels, the full-bleed player */
-  black: "#000000",
+  scrim: "rgba(9,9,11,0.72)",
+  /** the pc window behind the panels, the full-bleed player (Quiet Obsidian: same as bg) */
+  black: "#09090B",
   white: "#FFFFFF",
 };
 
@@ -44,7 +43,7 @@ export const panel = {
 /** translucent white/black layers over artwork, borders and hovers */
 export const whiteAlpha = (a: number) => `rgba(255,255,255,${a})`;
 export const blackAlpha = (a: number) => `rgba(0,0,0,${a})`;
-export const bgAlpha = (a: number) => `rgba(18,18,18,${a})`;
+export const bgAlpha = (a: number) => `rgba(9,9,11,${a})`;
 
 /** cover fills for liked / downloads / recent / empty: neutral, the only color on screen is artwork */
 export const coverTints = {
@@ -55,10 +54,10 @@ export const coverTints = {
 };
 
 export const radius = {
-  sm: 4,
-  md: 8,
-  lg: 12,
-  xl: 16,
+  sm: 6,
+  md: 10,
+  lg: 14,
+  xl: 18,
   pill: 999,
 };
 

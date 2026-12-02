@@ -7,9 +7,9 @@ import { tr } from "../../i18n";
 // the pc layout: a panelled app window (top bar, library, page, now playing, player bar).
 // only on web and only when the window is wide.
 export const SIDEBAR_W = 0;
-export const TOP_H = 64;
-export const BAR_H = 88;
-export const GAP = 8;
+export const TOP_H = 54;
+export const BAR_H = 84;
+export const GAP = 0;
 export const LIB_W = 288;
 export const LIB_COLLAPSED_W = 76;
 export const RIGHT_W = 340;
@@ -34,7 +34,7 @@ export const usePanels = create<{
   setRight: (on: boolean) => void;
   toggleLib: () => void;
 }>((set) => ({
-  rightOpen: true,
+  rightOpen: false,
   libCollapsed: false,
   toggleRight: () => set((s) => ({ rightOpen: !s.rightOpen })),
   setRight: (on) => set({ rightOpen: on }),

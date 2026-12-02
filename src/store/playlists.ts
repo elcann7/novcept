@@ -22,6 +22,7 @@ interface PlaylistsState {
   byId: (id: string) => Playlist | undefined;
   create: (name: string, tracks?: Track[], source?: Playlist["source"]) => Playlist;
   rename: (id: string, name: string) => void;
+  setDescription: (id: string, description: string) => void;
   togglePin: (id: string) => void;
   remove: (id: string) => void;
   addTracks: (id: string, tracks: Track[]) => number;
@@ -56,6 +57,7 @@ export const usePlaylists = create<PlaylistsState>((set, get) => {
       return playlist;
     },
     rename: (id, name) => update(id, (playlist) => ({ ...playlist, name: name.trim() || playlist.name })),
+    setDescription: (id, description) => update(id, (playlist) => ({ ...playlist, description: description.trim() || undefined })),
     togglePin: (id) => update(id, (playlist) => ({ ...playlist, pinned: !playlist.pinned })),
     remove: (id) => save(get().playlists.filter((playlist) => playlist.id !== id)),
     addTracks: (id, tracks) => {

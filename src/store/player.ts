@@ -13,6 +13,7 @@ import { onSquareArt, squareArtOf } from "../services/squareArt";
 import { readJson, writeJson } from "./storage";
 import { useSettings } from "./settings";
 import { useRadioPolicy } from "./radioPolicy";
+import { getTrackHighlight, type PeakWindow } from "../services/highlights";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -25,6 +26,10 @@ export interface Effects {
   semitones: number;
   /** 0 ... 100 */
   reverb: number;
+  /** hall length in seconds (0.6 ... 6.0) */
+  reverbRoom?: number;
+  /** tail decay curve (0.8 ... 5.0) */
+  reverbDecay?: number;
   reverbPreset: number;
   eqOn: boolean;
   /** dB per band, EQ_BANDS */
@@ -36,6 +41,8 @@ export const NORMAL_EFFECTS: Effects = {
   linked: true,
   semitones: 0,
   reverb: 0,
+  reverbRoom: 3.2,
+  reverbDecay: 2.4,
   reverbPreset: ReverbPreset.largeHall,
   eqOn: false,
   eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -70,6 +77,10 @@ interface PlayerState {
   repeat: RepeatMode;
   shuffle: boolean;
   effects: Effects;
+  /** Highlights / Best Parts mode: jumps to each track's most replayed chorus/drop */
+  bestParts: boolean;
+  peakWindow: PeakWindow | null;
+  keepEffects: boolean;
 
   current: () => Track | null;
   playTracks: (tracks: Track[], index?: number, options?: { radio?: boolean }) => Promise<void>;
@@ -79,6 +90,7 @@ interface PlayerState {
   /** "bəyənmədim": remember it, take it (and its kind) out of what's coming up */
   dislike: (track: Track) => void;
   removeFromQueue: (index: number) => void;
+  clearUpcoming: () => void;
   jumpTo: (index: number) => Promise<void>;
   toggle: () => void;
   next: () => Promise<void>;
@@ -87,6 +99,8 @@ interface PlayerState {
   setRepeat: (mode: RepeatMode) => void;
   setShuffle: (on: boolean) => void;
   setEffects: (patch: Partial<Effects>) => void;
+  setBestParts: (on: boolean) => void;
+  setKeepEffects: (on: boolean) => void;
 }
 
 const EFFECTS_KEY = "player.effects";
@@ -135,6 +149,10 @@ function applyEffects(effects: Effects) {
   const cents = effects.linked ? 1200 * Math.log2(effects.rate) : effects.semitones * 100;
   void EchoAudio.setPitch(cents);
   void EchoAudio.setReverb(effects.reverb, effects.reverbPreset);
+  (EchoAudio as unknown as { setReverbShape?: (room: number, decay: number) => void }).setReverbShape?.(
+    effects.reverbRoom ?? 3.2,
+    effects.reverbDecay ?? 2.4,
+  );
   void EchoAudio.setEqualizer(effects.eqOn, effects.eq);
 }
 
@@ -179,20 +197,37 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const load = async (autoplay = true, startAt = 0) => {
     const track = get().current();
     if (!track) return;
+    if (!get().keepEffects) {
+      const reset = { ...get().effects, rate: NORMAL_EFFECTS.rate, semitones: 0, reverb: 0 };
+      set({ effects: reset });
+      applyEffects(reset);
+    }
     const token = ++loadToken;
     crossfadingFrom = -1;
     trustedDuration = 0;
-    set({ loading: true, error: null, position: startAt, duration: track.durationMs / 1000 });
+    let targetStart = startAt;
+    let peak: PeakWindow | null = null;
+    if (get().bestParts && startAt === 0) {
+      peak = await getTrackHighlight(track, track.durationMs / 1000);
+      if (token !== loadToken) return;
+      targetStart = peak.start;
+    }
+    set({ loading: true, error: null, position: targetStart, duration: track.durationMs / 1000, peakWindow: peak });
     pushNowPlaying(track);
     try {
       const source = await sourceFor(track);
       if (token !== loadToken) return;
-      const duration = await EchoAudio.load(source, startAt, autoplay);
+      const duration = await EchoAudio.load(source, targetStart, autoplay);
       if (token !== loadToken || duration < 0) return;
       nativeGeneration = (await EchoAudio.getState()).generation;
       trustedDuration = lengthOf(track);
-      set({ loading: false, duration: trustedDuration || duration || get().duration });
-      useLibrary.getState().played(track);
+      const finalDur = trustedDuration || duration || get().duration;
+      if (get().bestParts && !peak && finalDur > 55) {
+        const computed = await getTrackHighlight(track, finalDur);
+        if (token === loadToken) set({ peakWindow: computed });
+      }
+      set({ loading: false, duration: finalDur });
+      // `recent` is written by the play tracker once the song was really listened to
       void prefetchNext();
       void refillRadio();
     } catch (error) {
@@ -297,7 +332,6 @@ export const usePlayer = create<PlayerState>((set, get) => {
       set({ index: index + 1, duration: trustedDuration || duration || next.durationMs / 1000, position: 0, error: null });
       persistQueue();
       pushNowPlaying(next);
-      useLibrary.getState().played(next);
       void prefetchNext();
       void refillRadio();
     } catch {
@@ -320,6 +354,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
       duration: length || get().duration,
       playing: state.playing,
     });
+    // Best Parts (Highlights) mode: advance cleanly when the peak chorus clip finishes
+    const peak = get().peakWindow;
+    if (get().bestParts && peak && state.playing && !get().loading && !blending && state.position >= peak.end - 0.3 && endedToken !== loadToken) {
+      endedToken = loadToken;
+      void advance(true);
+      return;
+    }
     // the song is over at its real length, whatever the player thinks
     if (trustedDuration > 0 && state.playing && !get().loading && !blending && state.position >= trustedDuration - 0.3 && endedToken !== loadToken) {
       endedToken = loadToken;
@@ -345,7 +386,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       !loading &&
       crossfadingFrom !== index &&
       !blending &&
-      length > seconds * 3
+      length > seconds + 4
     ) {
       const remaining = (length - state.position) / effects.rate;
       if (remaining <= seconds + CROSSFADE_LEAD_S) void crossfadeNext();
@@ -383,6 +424,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     repeat: "off",
     shuffle: false,
     effects: savedEffects,
+    bestParts: false,
+    peakWindow: null,
+    keepEffects: useSettings.getState().keepEffects,
 
     current: () => get().queue[get().index] ?? null,
 
@@ -441,6 +485,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
       persistQueue();
     },
 
+    clearUpcoming: () => {
+      const { queue, index } = get();
+      if (index + 1 >= queue.length) return;
+      set({ queue: queue.slice(0, index + 1) });
+      persistQueue();
+    },
+
     jumpTo: async (at) => {
       if (at < 0 || at >= get().queue.length) return;
       set({ index: at });
@@ -485,10 +536,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
         ++loadToken;
         blending = false;
       }
-      // scrubbed into the last seconds: no blend for this song, it plays to its real
-      // end and the next one starts cleanly. scrubbing back out allows it again.
+      // Only skip crossfade if the user scrubbed literally onto the final second;
+      // scrubbing into the crossfade window (e.g. 11s left with 12s crossfade) allows immediate smooth blending.
       const fade = useSettings.getState().crossfade;
-      crossfadingFrom = fade > 0 && length > 0 && length - target <= fade + CROSSFADE_LEAD_S + 1 ? get().index : -1;
+      crossfadingFrom = fade > 0 && length > 0 && length - target < 1.2 ? get().index : -1;
       set({ position: target });
       void EchoAudio.seek(target);
     },
@@ -501,6 +552,23 @@ export const usePlayer = create<PlayerState>((set, get) => {
       writeJson(EFFECTS_KEY, effects);
       set({ effects });
       applyEffects(effects);
+    },
+
+    setBestParts: (bestParts) => {
+      set({ bestParts, peakWindow: bestParts ? get().peakWindow : null });
+      const cur = get().current();
+      if (bestParts && cur) {
+        void getTrackHighlight(cur, get().duration || cur.durationMs / 1000).then((peak) => {
+          if (!get().bestParts || get().current()?.id !== cur.id) return;
+          set({ peakWindow: peak });
+          if (get().playing) get().seek(peak.start);
+        });
+      }
+    },
+
+    setKeepEffects: (keepEffects) => {
+      set({ keepEffects });
+      useSettings.getState().set({ keepEffects });
     },
   };
 });

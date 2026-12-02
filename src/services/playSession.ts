@@ -24,16 +24,23 @@ export interface PlaySink {
 /** a delta bigger than this is a seek or a jump, not listening */
 export const MAX_STEP_S = 2.5;
 export const MIN_KEEP_MS = 30_000;
-export const MIN_SKIP_MS = 5_000;
+/** songs shorter than this count after 45 % of their length instead of 30 s */
+export const SHORT_TRACK_MS = 65_000;
+export const SHORT_TRACK_SHARE = 0.45;
 const PENDING_EVERY_MS = 10_000;
 
 /** same rule as player.ts: heard 60 % (at most 2.5 min) = a full listen, leaving earlier = a skip */
 export const neededSeconds = (lengthS: number) => Math.min(150, lengthS * 0.6);
 
+/** real active listening that counts as a play: 30 s, or 45 % for songs under 65 s */
+export function qualifies(listenedMs: number, durationMs: number): boolean {
+  if (durationMs > 0 && durationMs < SHORT_TRACK_MS) return listenedMs >= durationMs * SHORT_TRACK_SHARE;
+  return listenedMs >= MIN_KEEP_MS;
+}
+
 /** does a finished session earn a row? (shared by live tracking and crash recovery) */
 export function worthWriting(row: PlayRow): boolean {
-  if (row.listenedMs >= MIN_KEEP_MS) return true;
-  return row.skipped === 1 && row.listenedMs >= MIN_SKIP_MS;
+  return qualifies(row.listenedMs, row.durationMs);
 }
 
 interface Session {
@@ -43,6 +50,8 @@ interface Session {
   listenedMs: number;
   lastPos: number;
   lastSaved: number;
+  /** the play threshold was crossed (onQualified has fired) */
+  qualified: boolean;
 }
 
 export class PlaySessionTracker {
@@ -52,11 +61,13 @@ export class PlaySessionTracker {
   constructor(
     private sink: PlaySink,
     private now: () => number = Date.now,
+    /** fires once per session, the moment real listening crosses the play threshold */
+    private onQualified?: (track: Track) => void,
   ) {}
 
   private open(track: Track, key: string, position: number): Session {
     const at = this.now();
-    return (this.s = { key, track, startedAt: at, listenedMs: 0, lastPos: position, lastSaved: at });
+    return (this.s = { key, track, startedAt: at, listenedMs: 0, lastPos: position, lastSaved: at, qualified: false });
   }
 
   private row(s: Session): PlayRow {
@@ -110,6 +121,14 @@ export class PlaySessionTracker {
     const delta = position - s.lastPos;
     if (playing && delta > 0 && delta <= MAX_STEP_S) s.listenedMs += delta * 1000;
     s.lastPos = position;
+    if (!s.qualified && qualifies(s.listenedMs, track.durationMs)) {
+      s.qualified = true;
+      try {
+        this.onQualified?.(s.track);
+      } catch {
+        // recent/history is a bonus: never break playback over it
+      }
+    }
     if (this.background && this.now() - s.lastSaved >= PENDING_EVERY_MS) this.savePending(s);
   }
 

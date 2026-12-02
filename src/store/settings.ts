@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { readJson, writeJson } from "./storage";
+import type { Track } from "../services/types";
 
+export type CacheMode = "off" | "favorites" | "all";
 export type LyricsSize = "small" | "medium" | "large";
 /** how much of Dalga is artists the user has not heard yet: ~10 %, ~40 %, ~70 % */
 export type WaveNovelty = "known" | "balanced" | "fresh";
@@ -22,6 +24,10 @@ export interface Settings {
   /** a photo the user picked, copied into the app's document folder (null = a neutral person glyph) */
   avatarUri: string | null;
   waveNovelty: WaveNovelty;
+  /** which streamed songs are kept on the phone for offline: none, only liked ones, or everything played */
+  cacheMode: CacheMode;
+  /** the Favorite Song spotlight on the profile (null = none picked) */
+  pinnedAnthem: Track | null;
 }
 
 export const DEFAULTS: Settings = {
@@ -34,6 +40,8 @@ export const DEFAULTS: Settings = {
   handle: "",
   avatarUri: null,
   waveNovelty: "balanced",
+  cacheMode: "favorites",
+  pinnedAnthem: null,
 };
 
 const KEY = "settings.v1";

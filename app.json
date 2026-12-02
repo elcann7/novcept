@@ -2,13 +2,13 @@
   "expo": {
     "name": "Novcept",
     "slug": "novcept",
-    "version": "1.1.0",
+    "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.elcann7.echo",
+      "bundleIdentifier": "com.novcept.mobile",
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
@@ -18,7 +18,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#121212",
+        "backgroundColor": "#09090B",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -62,10 +62,9 @@
       "expo-localization"
     ],
     "scheme": [
-      "novcept",
-      "echo"
+      "novcept"
     ],
-    "backgroundColor": "#121212",
+    "backgroundColor": "#09090B",
     "experiments": {
       "typedRoutes": false
     }

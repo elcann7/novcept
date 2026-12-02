@@ -65,5 +65,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", paddingStart: space(4) },
   rowBody: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(3), minHeight: 52, paddingVertical: space(3), paddingEnd: space(4) },
   divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
-  name: { ...type.body, fontSize: 16, flex: 1, color: colors.text },
+  name: { ...type.body, fontSize: 16, flex: 1, color: colors.text, textAlign: "left", writingDirection: "ltr" },
 });

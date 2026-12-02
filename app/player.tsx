@@ -162,8 +162,17 @@ function DesktopPlayer({ track }: { track: NonNullable<ReturnType<typeof usePlay
   const effectsOn =
     effects.rate !== NORMAL_EFFECTS.rate || effects.reverb > 0 || effects.eqOn || (!effects.linked && effects.semitones !== 0);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") router.back();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: "#09090B", ...( { position: "fixed", top: 0, left: 0, right: 0, bottom: 0, zIndex: 200 } as object) }]}>
       <AmbientBackground uri={cover} dim={0.32} fadeTo={blackAlpha(0.85)} />
       <View style={styles.dTop}>
         <IconButton name="chevron-down" size={26} onPress={() => router.back()} label={t("common.close")} />

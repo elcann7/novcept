@@ -3,6 +3,7 @@
 import { AppState } from "react-native";
 import { EchoAudio } from "../../modules/echo-audio";
 import { usePlayer } from "../store/player";
+import { useLibrary } from "../store/library";
 import { playSink, recoverPending } from "../store/plays";
 import { PlaySessionTracker } from "./playSession";
 
@@ -12,7 +13,8 @@ export function startPlayTracking() {
   if (started) return;
   started = true;
   recoverPending();
-  const tracker = new PlaySessionTracker(playSink);
+  // "recent" only gets a song once it was really listened to (30 s, or 45 % of a short track)
+  const tracker = new PlaySessionTracker(playSink, Date.now, (track) => useLibrary.getState().played(track));
   const keyOf = () => {
     const { queue, index } = usePlayer.getState();
     const track = queue[index];

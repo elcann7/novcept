@@ -12,8 +12,9 @@ import { Text, TextInput } from "../../src/ui/Text";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useDesktop, useDeskSearch } from "../../src/ui/desktop/desktop";
-import { DeskShelfMeasured } from "../../src/ui/desktop/Cards";
+import { DeskShelfMeasured, FilterChips } from "../../src/ui/desktop/Cards";
 import { search } from "../../src/services/youtube";
+import { isRealArtistCard } from "../../src/services/cleanFilter";
 import type { SearchResults, Track } from "../../src/services/types";
 import { artistLine } from "../../src/services/types";
 import { Artwork, CollectionTile, EmptyState, Icon, IconButton, SectionHeader, TrackRow } from "../../src/ui/components";
@@ -36,8 +37,7 @@ import { useT } from "../../src/i18n";
 function CategoryTile({ category, wide, order }: { category: Category; wide: boolean; order: number }) {
   const t = useT();
   const art = useCategoryArt(category);
-  return (
-    <Animated.View entering={enterItem(order)} style={[styles.categoryCell, wide && { width: "23.6%" }]}>
+  const tile = (
     <Press
       scale="tile"
       haptic="select"
@@ -49,6 +49,12 @@ function CategoryTile({ category, wide, order }: { category: Category; wide: boo
       {art ? <Image source={{ uri: art }} style={styles.categoryArt} contentFit="cover" /> : null}
       <Text style={styles.categoryTitle}>{t(category.label)}</Text>
     </Press>
+  );
+  // Avoid Reanimated layout entering on web/desktop (prevents stacked cards when clearing search)
+  if (wide) return <View style={[styles.categoryCell, { width: "23.6%" }]}>{tile}</View>;
+  return (
+    <Animated.View entering={enterItem(order)} style={styles.categoryCell}>
+      {tile}
     </Animated.View>
   );
 }
@@ -67,19 +73,25 @@ export default function SearchScreen() {
   const [query, setQuery] = useState("");
   const [submitted, setSubmitted] = useState("");
   const [results, setResults] = useState<SearchResults | null>(null);
+  const [tab, setTab] = useState<"all" | "songs" | "artists" | "albums" | "playlists">("all");
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState<HistoryItem[]>(() => readJson(HISTORY_KEY, []));
   const latest = useRef(0);
 
-  // pc: the search pill in the top bar owns the text; this page follows it
+  // pc: the search pill in the top bar owns the text; this page follows it cleanly
   const deskQuery = useDeskSearch((state) => state.query);
   useEffect(() => {
     if (!desktop) return;
+    const trimmed = deskQuery.trim();
     setQuery(deskQuery);
-    setFocused(deskQuery.trim().length > 0 || Boolean(addTo));
-    if (!deskQuery.trim()) {
+    setFocused(trimmed.length > 0 || Boolean(addTo));
+    if (!trimmed) {
+      // Cancel any in-flight searches so stale results never pop back in after clearing
+      latest.current += 1;
+      setLoading(false);
       setSubmitted("");
       setResults(null);
+      setTab("all");
     }
   }, [deskQuery, desktop]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -88,16 +100,25 @@ export default function SearchScreen() {
     setSubmitted(value);
     setLoading(true);
     void search(value)
-      .then((found) => id === latest.current && setResults(found))
-      .catch(() => id === latest.current && setResults(null))
-      .finally(() => id === latest.current && setLoading(false));
+      .then((found) => {
+        if (id !== latest.current) return;
+        setResults(found);
+      })
+      .catch(() => {
+        if (id !== latest.current) return;
+        setResults(null);
+      })
+      .finally(() => {
+        if (id !== latest.current) return;
+        setLoading(false);
+      });
   };
 
-  // results while typing
+  // debounced search while typing (minimum 2 characters to prevent noisy churn)
   useEffect(() => {
     const text = query.trim();
-    if (!text || text === submitted) return;
-    const timer = setTimeout(() => fetchResults(text), 400);
+    if (text.length < 2 || text === submitted) return;
+    const timer = setTimeout(() => fetchResults(text), 420);
     return () => clearTimeout(timer);
   }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -232,7 +253,14 @@ export default function SearchScreen() {
                 ) : null}
               </View>
               {item.track ? (
-                <IconButton name="add-circle-outline" size={24} color={colors.secondary} onPress={() => usePlayer.getState().addToQueue(item.track!)} label={t("trackMenu.addToQueue")} haptic="success" />
+                <IconButton
+                  name={target ? (added(item.track) ? "checkmark-circle" : "add-circle-outline") : "add-circle-outline"}
+                  size={24}
+                  color={target && added(item.track) ? "#4ade80" : colors.secondary}
+                  onPress={() => (target ? playOrAdd(item.track!) : usePlayer.getState().addToQueue(item.track!))}
+                  label={target ? (added(item.track) ? "Added" : t("common.add")) : t("trackMenu.addToQueue")}
+                  haptic="success"
+                />
               ) : null}
               <IconButton
                 name="close"
@@ -254,7 +282,23 @@ export default function SearchScreen() {
         </View>
       ) : results ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: BOTTOM_SPACE }}>
-          {results.top && !target ? (
+          {!target ? (
+            <View style={{ paddingHorizontal: desktop ? 24 : space(4), paddingTop: 4, paddingBottom: 14 }}>
+              <FilterChips
+                options={[
+                  ["all", t("common.all")],
+                  ["songs", t("common.songsTitle")],
+                  ["artists", t("common.artists")],
+                  ["albums", t("common.albums")],
+                  ["playlists", t("common.playlists")],
+                ]}
+                value={tab}
+                onChange={setTab}
+              />
+            </View>
+          ) : null}
+
+          {tab === "all" && results.top && !target ? (
             <>
               <SectionHeader title={t("search.topResult")} />
               <Press
@@ -284,58 +328,64 @@ export default function SearchScreen() {
             </>
           ) : null}
 
-          {results.songs.length ? <SectionHeader title={t("common.songsTitle")} /> : null}
-          {results.songs.slice(0, target ? 20 : 8).map((track) =>
-            target ? (
-              <View key={track.id} style={styles.addRow}>
-                <View style={{ flex: 1 }}>
-                  <TrackRow track={track} onPress={() => playOrAdd(track)} />
-                </View>
-                <IconButton
-                  name={added(track) ? "checkmark-circle" : "add-circle-outline"}
-                  size={26}
-                  color={added(track) ? colors.secondary : colors.text}
-                  onPress={() => playOrAdd(track)}
-                  style={{ marginRight: space(3) }}
-                  haptic="success"
-                  label={t("common.add")}
-                />
-              </View>
-            ) : (
-              <TrackRow key={track.id} track={track} enter={results.songs.indexOf(track)} onPress={() => playOrAdd(track)} onMore={() => openTrackMenu(track)} />
-            ),
-          )}
+          {(tab === "all" || tab === "songs") && results.songs.length ? <SectionHeader title={t("common.songsTitle")} /> : null}
+          {(tab === "all" || tab === "songs")
+            ? results.songs.slice(0, target || tab === "songs" ? 30 : 8).map((track) =>
+                target ? (
+                  <View key={track.id} style={styles.addRow}>
+                    <View style={{ flex: 1 }}>
+                      <TrackRow track={track} onPress={() => playOrAdd(track)} />
+                    </View>
+                    <IconButton
+                      name={added(track) ? "checkmark-circle" : "add-circle-outline"}
+                      size={26}
+                      color={added(track) ? colors.secondary : colors.text}
+                      onPress={() => playOrAdd(track)}
+                      style={{ marginRight: space(3) }}
+                      haptic="success"
+                      label={t("common.add")}
+                    />
+                  </View>
+                ) : (
+                  <TrackRow key={track.id} track={track} enter={desktop ? undefined : results.songs.indexOf(track)} onPress={() => playOrAdd(track)} onMore={() => openTrackMenu(track)} />
+                ),
+              )
+            : null}
 
           {!target
             ? (
                 [
-                  [t("common.artists"), results.artists],
-                  [t("common.albums"), results.albums],
-                  [t("common.playlists"), results.playlists],
+                  ["artists", t("common.artists"), results.artists.filter(isRealArtistCard)],
+                  ["albums", t("common.albums"), results.albums],
+                  ["playlists", t("common.playlists"), results.playlists],
                 ] as const
-              ).map(([title, cards]) =>
-                cards.length ? (
-                  desktop ? (
-                    <DeskShelfMeasured
-                      key={title}
-                      title={title}
-                      items={shelfCards({ title, items: cards.map((collection) => ({ type: "collection" as const, collection })) })}
-                    />
-                  ) : (
-                  <View key={title}>
-                    <SectionHeader title={title} />
-                    <FlatList
-                      horizontal
-                      data={cards}
-                      keyExtractor={(card) => card.id}
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={{ paddingHorizontal: space(4), gap: space(3) }}
-                      renderItem={({ item }) => <CollectionTile card={item} width={140} onPress={() => openCollection(item)} />}
-                    />
-                  </View>
-                  )
-                ) : null,
               )
+                .filter(([kind]) => tab === "all" || tab === kind)
+                .map(([kind, title, cards]) =>
+                  cards.length ? (
+                    desktop ? (
+                      <DeskShelfMeasured
+                        key={title}
+                        title={title}
+                        max={tab === "all" ? 12 : 30}
+                        onShowAll={tab === "all" ? () => setTab(kind) : undefined}
+                        items={shelfCards({ title, items: cards.map((collection) => ({ type: "collection" as const, collection })) })}
+                      />
+                    ) : (
+                      <View key={title}>
+                        <SectionHeader title={title} />
+                        <FlatList
+                          horizontal
+                          data={cards}
+                          keyExtractor={(card) => card.id}
+                          showsHorizontalScrollIndicator={false}
+                          contentContainerStyle={{ paddingHorizontal: space(4), gap: space(3) }}
+                          renderItem={({ item }) => <CollectionTile card={item} width={140} onPress={() => openCollection(item)} />}
+                        />
+                      </View>
+                    )
+                  ) : null,
+                )
             : null}
         </ScrollView>
       ) : (

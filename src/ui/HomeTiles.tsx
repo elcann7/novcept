@@ -1,5 +1,5 @@
-import { memo, useEffect, useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { createElement, memo, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Image } from "expo-image";
 import { mixSubtitle, mixTitle, type Mix } from "../services/mixes";
@@ -13,6 +13,24 @@ import { usePlayer } from "../store/player";
 import { MIX_GRID, MIX_GRID_SMALL, coverSources, isVideoThumb } from "../cover/core";
 import { Rings } from "../cover/Rings";
 import { useCoverCells } from "../cover/useCover";
+import { NovceptLogo } from "./desktop/NovceptBrand";
+
+const MIX_PALETTES = [
+  "76, 168, 118",
+  "174, 96, 198",
+  "214, 82, 74",
+  "198, 146, 84",
+  "196, 76, 134",
+  "72, 136, 204",
+];
+
+function mixIndexOf(id: string): number {
+  const num = parseInt(id.replace(/\D+/g, ""), 10);
+  if (Number.isFinite(num) && num > 0) return num;
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return (Math.abs(h) % 6) + 1;
+}
 
 // spotify's "quick picks": two columns of compact tiles at the top of home
 export const QuickTile = memo(function QuickTile({ track, onPress }: { track: Track; onPress: () => void }) {
@@ -41,26 +59,198 @@ export function QuickGrid({ tracks, onPlay }: { tracks: Track[]; onPlay: (track:
   );
 }
 
-// the mix cover: concentric rings coloured from its lead cover (a ripple that started off frame).
-// the plain cover shows while the rings are computed, or when the picture can't be read.
+// On PC/web: Novcept Editorial Duotone + Fine Micro-Grid cover with Aperture N badge & bold index.
+// On native mobile: preserves existing Rings cover until iOS/Android pass.
 export const MixCover = memo(function MixCover({ mix, size }: { mix: Mix; size: number }) {
-  const sources = useMemo(() => coverSources(mix.covers), [mix.covers]);
+  const sources = useMemo(() => {
+    const raw = [...coverSources(mix.covers), ...mix.tracks.map((tr) => tr.artwork).filter(Boolean)];
+    const seen = new Set<string>();
+    return raw.filter((u) => {
+      if (!u || seen.has(u)) return false;
+      seen.add(u);
+      return true;
+    });
+  }, [mix.covers, mix.tracks]);
   const small = size <= 72;
-  const cells = useCoverCells(small ? `${mix.id}.s` : mix.id, sources, small ? MIX_GRID_SMALL : MIX_GRID);
-  const uri = sources[0];
-  const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [uri]);
+  const isWeb = Platform.OS === "web";
+  const cells = useCoverCells(isWeb ? "" : small ? `${mix.id}.s` : mix.id, isWeb ? [] : sources, small ? MIX_GRID_SMALL : MIX_GRID);
+  const [imgIdx, setImgIdx] = useState(0);
+  useEffect(() => setImgIdx(0), [mix.id, sources.length]);
+  const uri = sources[imgIdx];
+
+  if (isWeb) {
+    const idx = mixIndexOf(mix.id);
+    const rgb = MIX_PALETTES[(idx - 1) % MIX_PALETTES.length]!;
+    const numStr = String(idx).padStart(2, "0");
+    return createElement(
+      "div",
+      {
+        className: "nv-mix-card",
+        style: {
+          position: "relative",
+          width: size,
+          height: size,
+          borderRadius: small ? 8 : 13,
+          overflow: "hidden",
+          background: "#141418",
+          border: "1px solid rgba(255,255,255,0.09)",
+          boxSizing: "border-box",
+        } satisfies CSSProperties,
+      },
+      uri
+        ? createElement(
+            "div",
+            {
+              className: "nv-mix-zoom",
+              style: {
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+              } satisfies CSSProperties,
+            },
+            createElement("img", {
+              src: uri,
+              alt: "",
+              onError: () => setImgIdx((n) => n + 1),
+              style: {
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                filter: "grayscale(100%) contrast(1.14) brightness(0.84)",
+                transform: isVideoThumb(uri) ? "scale(1.34)" : undefined,
+              } satisfies CSSProperties,
+            }),
+          )
+        : createElement(
+            "div",
+            {
+              style: {
+                position: "absolute",
+                inset: 0,
+                display: "grid",
+                placeItems: "center",
+                background: "#1b1b22",
+              } satisfies CSSProperties,
+            },
+            createElement(AppIcon, { name: "musical-notes", size: size * 0.3, color: colors.tertiary }),
+          ),
+      createElement("div", {
+        style: {
+          position: "absolute",
+          inset: 0,
+          background: `linear-gradient(155deg, rgba(${rgb}, 0.74) 0%, rgba(${rgb}, 0.24) 55%, rgba(8, 8, 11, 0.90) 100%)`,
+          mixBlendMode: "multiply",
+          pointerEvents: "none",
+        } satisfies CSSProperties,
+      }),
+      createElement("div", {
+        style: {
+          position: "absolute",
+          inset: 0,
+          background: `radial-gradient(circle at 22% 18%, rgba(${rgb}, 0.42), transparent 64%)`,
+          mixBlendMode: "screen",
+          opacity: 0.72,
+          pointerEvents: "none",
+        } satisfies CSSProperties,
+      }),
+      !small
+        ? createElement("div", {
+            style: {
+              position: "absolute",
+              inset: 0,
+              backgroundImage: "radial-gradient(rgba(255,255,255,0.32) 0.9px, transparent 0.9px)",
+              backgroundSize: "6px 6px",
+              maskImage: "linear-gradient(135deg, rgba(0,0,0,0.55) 0%, transparent 62%)",
+              WebkitMaskImage: "linear-gradient(135deg, rgba(0,0,0,0.55) 0%, transparent 62%)",
+              pointerEvents: "none",
+            } satisfies CSSProperties,
+          })
+        : null,
+      !small
+        ? createElement(
+            "div",
+            {
+              style: {
+                position: "absolute",
+                top: 10,
+                left: 10,
+                width: 22,
+                height: 22,
+                borderRadius: 6,
+                background: "rgba(9,9,11,0.58)",
+                backdropFilter: "blur(8px)",
+                display: "grid",
+                placeItems: "center",
+                pointerEvents: "none",
+              } satisfies CSSProperties,
+            },
+            createElement(NovceptLogo, { size: 13, color: "#FFFFFF" }),
+          )
+        : null,
+      !small
+        ? createElement(
+            "div",
+            {
+              style: {
+                position: "absolute",
+                left: 11,
+                right: 11,
+                bottom: 10,
+                display: "flex",
+                alignItems: "baseline",
+                justifyContent: "space-between",
+                pointerEvents: "none",
+              } satisfies CSSProperties,
+            },
+            createElement(
+              "span",
+              {
+                style: {
+                  fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
+                  fontWeight: 800,
+                  fontSize: Math.max(15, Math.round(size * 0.105)),
+                  letterSpacing: "-0.03em",
+                  color: "#fff",
+                  textTransform: "uppercase",
+                  lineHeight: 1,
+                } satisfies CSSProperties,
+              },
+              "MIX",
+            ),
+            createElement(
+              "span",
+              {
+                className: "nv-mix-num",
+                style: {
+                  fontFamily: "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
+                  fontWeight: 800,
+                  fontSize: Math.max(18, Math.round(size * 0.13)),
+                  letterSpacing: "-0.04em",
+                  color: "#ffffff",
+                  lineHeight: 1,
+                } satisfies CSSProperties,
+              },
+              numStr,
+            ),
+          )
+        : null,
+    );
+  }
+
   // never a blank square: rings when computed, else the plain picture, else a note icon
   return (
     <View style={[styles.cover, { width: size, height: size }]}>
       {cells ? (
         <Rings cells={cells} id={mix.id} size={size} />
-      ) : uri && !broken ? (
+      ) : uri ? (
         <Image
           source={{ uri }}
           style={[StyleSheet.absoluteFill, isVideoThumb(uri) && { transform: [{ scale: 1.34 }] }]}
           contentFit="cover"
-          onError={() => setBroken(true)}
+          onError={() => setImgIdx((n) => n + 1)}
         />
       ) : (
         <View style={styles.fallback}>
