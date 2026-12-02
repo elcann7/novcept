@@ -91,7 +91,7 @@ export function Artwork({
   return (
     <View
       style={[
-        { width: size, height: size, borderRadius: round ? size / 2 : size > 100 ? radius.md : radius.sm },
+        { width: size, height: size, borderRadius: round ? size / 2 : size > 100 ? radius.lg : radius.md },
         styles.artwork,
         style,
       ]}
@@ -304,9 +304,9 @@ export function Chip({ label, active, onPress }: { label: string; active?: boole
       scale="button"
       haptic="select"
       onPress={onPress}
-      baseColor={active ? colors.text : colors.elevated}
-      hoverColor={active ? colors.text : panel.elevatedHover}
-      style={[styles.chip, { backgroundColor: active ? colors.text : colors.elevated }]}
+      baseColor={active ? colors.text : colors.surface}
+      hoverColor={active ? colors.text : colors.elevated}
+      style={[styles.chip, { backgroundColor: active ? colors.text : colors.surface }, active && { borderColor: colors.text }]}
     >
       <Text style={[styles.chipText, active && { color: colors.bg }]}>{label}</Text>
     </Press>
@@ -437,6 +437,8 @@ const styles = StyleSheet.create({
     paddingVertical: space(2),
     gap: space(3),
     borderRadius: radius.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: whiteAlpha(0.06),
   },
   drow: { flexDirection: "row", alignItems: "center", height: 56, marginHorizontal: 16, paddingHorizontal: 8, borderRadius: radius.md },
   dtitle: { flex: 3, flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
@@ -460,9 +462,11 @@ const styles = StyleSheet.create({
   tileTitle: { fontWeight: "600", marginTop: space(2) },
   chip: {
     paddingHorizontal: space(4),
-    height: 36,
+    height: 34,
     justifyContent: "center",
-    borderRadius: radius.pill,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.08),
   },
   chipText: { ...type.subhead, color: colors.text, fontWeight: "600" },
   empty: { alignItems: "center", paddingVertical: space(16), paddingHorizontal: space(8) },

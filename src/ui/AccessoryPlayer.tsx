@@ -29,7 +29,7 @@ export function AccessoryPlayer() {
 
   return (
     <Press scale={0.98} onPress={() => router.push("/player")} style={[styles.root, inline && styles.inline]}>
-      <Artwork uri={cover} size={inline ? 26 : 34} round={inline} />
+      <Artwork uri={cover} size={inline ? 26 : 38} style={{ borderRadius: inline ? 7 : 10 }} />
       <View style={styles.text}>
         <Text style={[styles.title, { color: ink }]} numberOfLines={1}>
           {track.title}

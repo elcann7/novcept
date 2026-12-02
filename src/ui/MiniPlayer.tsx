@@ -2,14 +2,13 @@ import { useEffect, useRef } from "react";
 import { Animated, PanResponder, StyleSheet, View } from "react-native";
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { Text } from "./Text";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Artwork } from "./components";
 import { Press } from "./Press";
 import { HeartButton, PlayPauseIcon } from "./feedback";
 import { fadeIn } from "./motion";
 import { useSquareArt } from "../services/squareArt";
-import { colors, radius, space, whiteAlpha, blackAlpha, type } from "./theme";
+import { colors, space, whiteAlpha, type } from "./theme";
 import { artistLine } from "../services/types";
 import { usePlayer } from "../store/player";
 import { useLibrary } from "../store/library";
@@ -63,17 +62,11 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
         style={accessory ? styles.accessory : styles.card}
         {...pan.panHandlers}
       >
-        {/* on the tab bar accessory the system draws the glass behind us */}
-        {accessory ? null : (
-          <Reanimated.View key={track.id} entering={fadeIn} style={StyleSheet.absoluteFill}>
-            <Image source={{ uri: cover }} style={styles.tint} blurRadius={40} contentFit="cover" />
-            <View style={styles.shade} />
-          </Reanimated.View>
-        )}
+        {/* on the tab bar accessory the system draws the glass behind us; the card is a flat matte bar */}
         <Animated.View style={[styles.content, { transform: [{ translateX: shift }] }]}>
           {/* a new song fades its cover and names in */}
           <Reanimated.View key={track.id} entering={fadeIn} style={styles.content}>
-            <Artwork uri={cover} size={40} />
+            <Artwork uri={cover} size={42} style={styles.art} />
             <View style={styles.text}>
               <Text style={styles.title} numberOfLines={1}>
                 {track.title}
@@ -95,9 +88,11 @@ export function MiniPlayer({ variant = "card" }: { variant?: "card" | "accessory
           hitSlop={4}
           onPress={() => usePlayer.getState().toggle()}
           accessibilityLabel={playing ? t("common.pause") : t("common.play")}
-          style={styles.playButton}
+          baseColor={accessory ? "transparent" : colors.accent}
+          hoverColor={accessory ? whiteAlpha(0.1) : "#E6E6E8"}
+          style={accessory ? styles.playButton : styles.playCrisp}
         >
-          <PlayPauseIcon playing={playing} loading={loading} size={26} />
+          <PlayPauseIcon playing={playing} loading={loading} size={accessory ? 26 : 22} color={accessory ? undefined : colors.onAccent} />
         </Press>
         <View style={[styles.progressTrack, accessory && { left: space(4), right: space(4) }]}>
           <Reanimated.View style={[styles.progress, fillStyle]} />
@@ -112,17 +107,19 @@ const styles = StyleSheet.create({
   accessoryWrap: { flex: 1 },
   accessory: { flex: 1, flexDirection: "row", alignItems: "center", paddingLeft: space(3), paddingRight: space(1.5) },
   card: {
-    height: 58,
-    borderRadius: radius.md,
+    height: 60,
+    borderRadius: 16,
     overflow: "hidden",
     flexDirection: "row",
     alignItems: "center",
     paddingLeft: space(2),
-    paddingRight: space(1),
-    backgroundColor: colors.elevated,
+    paddingRight: space(2),
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.1),
   },
-  tint: { ...StyleSheet.absoluteFill, transform: [{ scale: 2.5 }] },
-  shade: { ...StyleSheet.absoluteFill, backgroundColor: blackAlpha(0.45) },
+  art: { borderRadius: 10 },
+  playCrisp: { width: 38, height: 38, borderRadius: 12, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center", marginLeft: space(1) },
   content: { flex: 1, flexDirection: "row", alignItems: "center", gap: space(2.5), minWidth: 0 },
   text: { flex: 1, minWidth: 0 },
   title: { ...type.bodyStrong, fontSize: 14 },
@@ -130,12 +127,11 @@ const styles = StyleSheet.create({
   playButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   progressTrack: {
     position: "absolute",
-    left: space(2),
-    right: space(2),
+    left: 0,
+    right: 0,
     bottom: 0,
     height: 2,
-    backgroundColor: whiteAlpha(0.2),
-    borderRadius: 1,
+    backgroundColor: whiteAlpha(0.1),
   },
-  progress: { height: 2, backgroundColor: colors.text, borderRadius: 1 },
+  progress: { height: 2, backgroundColor: colors.text },
 });

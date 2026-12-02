@@ -162,8 +162,8 @@ export default function SearchScreen() {
             <Press
               scale="row"
               onPress={() => setFocused(true)}
-              baseColor={whiteAlpha(0.1)}
-              hoverColor={whiteAlpha(0.14)}
+              baseColor={colors.surface}
+              hoverColor={colors.elevated}
               style={styles.fakeField}
             >
               <Icon name="search" size={22} color={colors.secondary} />
@@ -405,11 +405,11 @@ const styles = StyleSheet.create({
     marginHorizontal: space(4),
     marginTop: space(4),
     height: 48,
-    borderRadius: radius.sm + 2,
+    borderRadius: 14,
     paddingHorizontal: space(3.5),
-    backgroundColor: whiteAlpha(0.12),
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: whiteAlpha(0.16),
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.1),
   },
   fakeText: { ...type.body, color: colors.secondary, fontSize: 16, fontWeight: "600" },
   browseTitle: { paddingHorizontal: space(4), marginTop: space(8), marginBottom: space(3) },
@@ -418,30 +418,35 @@ const styles = StyleSheet.create({
   category: {
     width: "100%",
     height: 96,
-    borderRadius: radius.md,
+    borderRadius: 14,
     overflow: "hidden",
     padding: space(3.5),
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.08),
   },
-  categoryArt: { position: "absolute", right: -14, bottom: -12, width: 68, height: 68, borderRadius: radius.sm, transform: [{ rotate: "24deg" }], backgroundColor: colors.elevated },
-  categoryTitle: { ...type.headline, fontWeight: "700", maxWidth: "85%" },
+  // desaturated and dim: the artwork hints at the genre, it never paints the tile
+  categoryArt: { position: "absolute", right: -14, bottom: -12, width: 68, height: 68, borderRadius: 10, opacity: 0.45, transform: [{ rotate: "24deg" }], backgroundColor: colors.elevated },
+  categoryTitle: { ...type.headline, fontWeight: "600", maxWidth: "85%" },
   addingTo: { ...type.subhead, fontSize: 13, fontWeight: "700", paddingHorizontal: space(4), marginBottom: space(2) },
   searchRow: { flexDirection: "row", alignItems: "center", gap: space(3), paddingHorizontal: space(4) },
   field: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    gap: space(2),
-    paddingHorizontal: space(3),
-    height: 42,
-    borderRadius: radius.pill,
-    backgroundColor: colors.elevated,
+    gap: space(3),
+    paddingHorizontal: space(3.5),
+    height: 46,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.1),
   },
-  input: { ...type.body, flex: 1, fontSize: 16, paddingVertical: 0 },
+  input: { ...type.body, flex: 1, fontSize: 16, paddingVertical: 0, paddingLeft: 0 },
   cancel: { ...type.bodyStrong },
   recentTitle: { paddingHorizontal: space(4), marginTop: space(5), marginBottom: space(3) },
-  historyRow: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md },
-  queryIcon: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
-  top: { flexDirection: "row", alignItems: "center", gap: space(4), marginHorizontal: space(4), padding: space(4), borderRadius: radius.lg, backgroundColor: colors.surface },
+  historyRow: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: whiteAlpha(0.06) },
+  queryIcon: { width: 52, height: 52, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
+  top: { flexDirection: "row", alignItems: "center", gap: space(4), marginHorizontal: space(4), padding: space(4), borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08) },
   addRow: { flexDirection: "row", alignItems: "center" },
 });

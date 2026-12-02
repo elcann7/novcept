@@ -59,7 +59,7 @@ const songItem = (track: Track, play: (track: Track) => void): QuickItem => ({
   key: `t-${track.id}`,
   title: track.title,
   trackId: track.id,
-  art: (size) => <SquareArtwork track={track} size={size} style={{ borderRadius: 0 }} />,
+  art: (size) => <SquareArtwork track={track} size={size} style={{ borderRadius: 8 }} />,
   onPress: () => play(track),
 });
 
@@ -147,7 +147,7 @@ export function PhoneHome() {
       items.push({
         key: mix.id,
         title: mixTitle(mix, t),
-        art: (size) => <Artwork uri={mix.covers[0]} size={size} style={{ borderRadius: 0 }} />,
+        art: (size) => <Artwork uri={mix.covers[0]} size={size} style={{ borderRadius: 8 }} />,
         onPress: () => router.push(`/mix/${mix.id}`),
       }),
     );
@@ -196,7 +196,7 @@ export function PhoneHome() {
           <QuickGridSkeleton />
         ) : null}
 
-        {filter === "all" && hasTaste && waveArt ? <WaveHero art={waveArt} /> : null}
+        {filter === "all" ? <WaveHero art={waveArt} /> : null}
 
         {filter !== "playlists" && mixes.length ? (
           filter === "mixes" ? (

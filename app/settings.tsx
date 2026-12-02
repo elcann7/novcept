@@ -134,7 +134,7 @@ const CACHE_HINT: Record<CacheMode, string> = {
   favorites: "Keep liked songs ready for offline",
   all: "Keep everything you play ready for offline",
 };
-const APP_VERSION = "3.0.0";
+const APP_VERSION = "3.1.0";
 
 const SHORTCUTS: { keys: string[]; desc: string }[] = [
   { keys: ["Space"], desc: "Play / Pause current track" },
@@ -650,10 +650,12 @@ export default function SettingsScreen() {
 
   return (
     <View style={styles.root}>
-      <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
-        <IconButton name="chevron-back" size={26} onPress={() => router.back()} label={t("common.back")} haptic="select" />
+      <View style={styles.header}>
+        <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
+          <IconButton name="chevron-back" size={26} onPress={() => router.back()} label={t("common.back")} haptic="select" />
+        </View>
+        <Text style={styles.heading}>{t("settings.title")}</Text>
       </View>
-      <Text style={styles.heading}>{t("settings.title")}</Text>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space(10) }}>
         {account.enabled && account.ready ? (
           <Group title={t("settings.account")}>
@@ -930,8 +932,10 @@ const styles = StyleSheet.create({
   kbdKeyTxt: { fontSize: 11.5, fontWeight: "700", color: colors.text },
 
   // mobile
+  // solid bar: scrolling rows stop at its hairline instead of bleeding behind the title
+  header: { backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.08)", zIndex: 2 },
   top: { flexDirection: "row", alignItems: "center", paddingHorizontal: space(2) },
-  heading: { ...type.largeTitle, paddingHorizontal: space(4), marginTop: space(1), marginBottom: space(2) },
+  heading: { ...type.largeTitle, paddingHorizontal: space(4), marginTop: space(1), marginBottom: space(3) },
   group: { marginTop: space(6), paddingHorizontal: space(4) },
   groupTitle: { ...type.micro, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: space(2), marginLeft: space(4) },
   card: { backgroundColor: colors.surface, borderRadius: radius.md + 2, overflow: "hidden" },

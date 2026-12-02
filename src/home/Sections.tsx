@@ -18,7 +18,7 @@ import { openTrackMenu } from "../ui/TrackMenu";
 import { openCollection } from "../ui/Shelves";
 import { MOODS } from "../ui/categories";
 import { usePlayer } from "../store/player";
-import { colors, panel, radius, space, type, whiteAlpha } from "../ui/theme";
+import { colors, space, type, whiteAlpha } from "../ui/theme";
 
 const CARD = 150;
 
@@ -29,7 +29,9 @@ export const MixCard = memo(function MixCard({ mix, size = CARD, onPress }: { mi
   const t = useT();
   return (
     <Press scale="tile" haptic="select" onPress={onPress} style={{ width: size }}>
-      <MixCover mix={mix} size={size} />
+      <View style={styles.cover}>
+        <MixCover mix={mix} size={size} />
+      </View>
       <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
         {mixTitle(mix, t)}
       </Text>
@@ -74,7 +76,7 @@ export function MixGrid({ mixes }: { mixes: Mix[] }) {
 const TrackCard = memo(function TrackCard({ track, onPress }: { track: Track; onPress: () => void }) {
   return (
     <Press scale="tile" haptic="select" onPress={onPress} style={{ width: CARD }}>
-      <SquareArtwork track={track} size={CARD} />
+      <SquareArtwork track={track} size={CARD} style={styles.cover} />
       <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
         {track.title}
       </Text>
@@ -133,7 +135,9 @@ export function PlaylistShelf({ title, playlists }: { title: string; playlists: 
         contentContainerStyle={styles.row}
         renderItem={({ item }) => (
           <Press scale="tile" haptic="select" onPress={() => router.push(`/playlist/${item.id}`)} style={{ width: CARD }}>
-            <PlaylistCover playlist={item} size={CARD} />
+            <View style={styles.cover}>
+              <PlaylistCover playlist={item} size={CARD} />
+            </View>
             <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
               {item.name}
             </Text>
@@ -154,7 +158,7 @@ export function ShelfSkeleton({ title }: { title: string }) {
       <View style={styles.row}>
         {[0, 1, 2].map((i) => (
           <View key={i} style={{ width: CARD }}>
-            <Skeleton width={CARD} height={CARD} radiusValue={radius.md} />
+            <Skeleton width={CARD} height={CARD} radiusValue={12} />
             <Skeleton width={CARD * 0.8} height={12} style={{ marginTop: space(2.5) }} />
             <Skeleton width={CARD * 0.5} height={12} style={{ marginTop: space(1.5) }} />
           </View>
@@ -174,7 +178,7 @@ const PickRow = memo(function PickRow({ track, onPress }: { track: Track; onPres
   const active = usePlayer((state) => state.queue[state.index]?.id === track.id);
   return (
     <Press scale="row" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.pickRow}>
-      <SquareArtwork track={track} size={48} />
+      <SquareArtwork track={track} size={48} style={styles.thumb} />
       <View style={styles.pickText}>
         <Text style={[type.body, { fontWeight: "600" }, active && { color: colors.accent }]} numberOfLines={1}>
           {track.title}
@@ -228,7 +232,7 @@ export function QuickPicksSkeleton({ title }: { title: string }) {
       <View style={{ paddingHorizontal: space(4) }}>
         {Array.from({ length: PICK_ROWS }, (_, i) => (
           <View key={i} style={styles.pickRow}>
-            <Skeleton width={48} height={48} />
+            <Skeleton width={48} height={48} radiusValue={10} />
             <View style={styles.pickText}>
               <Skeleton width={(width - space(4) * 2) * 0.5} height={14} />
               <Skeleton width={(width - space(4) * 2) * 0.3} height={12} style={{ marginTop: space(1.5) }} />
@@ -242,12 +246,12 @@ export function QuickPicksSkeleton({ title }: { title: string }) {
 
 // -------------------------------------------------------------- ranking --
 
-const RankRow = memo(function RankRow({ track, rank, onPress }: { track: Track; rank: number; onPress: () => void }) {
+const RankRow = memo(function RankRow({ track, rank, last, onPress }: { track: Track; rank: number; last?: boolean; onPress: () => void }) {
   const active = usePlayer((state) => state.queue[state.index]?.id === track.id);
   return (
-    <Press scale="row" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={styles.rankRow}>
+    <Press scale="row" onPress={onPress} hoverColor={whiteAlpha(0.06)} style={[styles.rankRow, !last && styles.rankDivider]}>
       <Text style={styles.rank}>{rank}</Text>
-      <SquareArtwork track={track} size={48} />
+      <SquareArtwork track={track} size={48} style={styles.thumb} />
       <View style={styles.pickText}>
         <Text style={[type.body, { fontWeight: "600" }, active && { color: colors.accent }]} numberOfLines={1}>
           {track.title}
@@ -276,9 +280,11 @@ export function RankedList({
   return (
     <Animated.View entering={enterItem(1)}>
       <SectionHeader title={title} />
-      {tracks.map((track, i) => (
-        <RankRow key={track.id} track={track} rank={i + 1} onPress={() => onPlay(track)} />
-      ))}
+      <View style={styles.rankCard}>
+        {tracks.map((track, i) => (
+          <RankRow key={track.id} track={track} rank={i + 1} last={i === tracks.length - 1} onPress={() => onPlay(track)} />
+        ))}
+      </View>
       <Press scale="button" haptic="select" onPress={onMore} hitSlop={8} style={styles.more}>
         {({ hovered }) => <Text style={[styles.moreText, hovered && { textDecorationLine: "underline" }]}>{t("common.seeAll")}</Text>}
       </Press>
@@ -291,9 +297,9 @@ export function RankedSkeleton({ title }: { title: string }) {
     <View>
       <SectionHeader title={title} />
       {Array.from({ length: 6 }, (_, i) => (
-        <View key={i} style={styles.rankRow}>
+        <View key={i} style={[styles.rankRow, { marginHorizontal: space(4) }]}>
           <Skeleton width={24} height={14} />
-          <Skeleton width={48} height={48} />
+          <Skeleton width={48} height={48} radiusValue={10} />
           <View style={styles.pickText}>
             <Skeleton width="60%" height={14} />
             <Skeleton width="35%" height={12} style={{ marginTop: space(1.5) }} />
@@ -324,8 +330,8 @@ export function MoodPills({ title }: { title: string }) {
                   scale="button"
                   haptic="select"
                   onPress={() => router.push(`/category/${mood.id}`)}
-                  baseColor={colors.elevated}
-                  hoverColor={panel.elevatedHover}
+                  baseColor={colors.surface}
+                  hoverColor={colors.elevated}
                   style={styles.pill}
                 >
                   <Text style={styles.pillText}>{t(mood.label)}</Text>
@@ -346,11 +352,15 @@ const styles = StyleSheet.create({
   cardSub: { ...type.subhead, fontSize: 13, marginTop: space(2), lineHeight: 17 },
   pickRow: { flexDirection: "row", alignItems: "center", height: 56, gap: space(3) },
   pickText: { flex: 1, minWidth: 0 },
-  rankRow: { flexDirection: "row", alignItems: "center", height: 64, marginHorizontal: space(2), paddingHorizontal: space(2), gap: space(3), borderRadius: radius.md },
+  cover: { borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: whiteAlpha(0.08) },
+  thumb: { borderRadius: 10 },
+  rankCard: { marginHorizontal: space(4), borderRadius: 14, overflow: "hidden", backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08) },
+  rankRow: { flexDirection: "row", alignItems: "center", height: 64, paddingHorizontal: space(3), gap: space(3) },
+  rankDivider: { borderBottomWidth: 1, borderBottomColor: whiteAlpha(0.06) },
   rank: { ...type.bodyStrong, width: 24, textAlign: "center", color: colors.secondary, fontVariant: ["tabular-nums"] },
   more: { paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(1), alignSelf: "flex-start" },
   moreText: { ...type.bodyStrong, fontWeight: "700" },
   pillRow: { flexDirection: "row", gap: space(2) },
-  pill: { height: 40, paddingHorizontal: space(4), borderRadius: radius.pill, backgroundColor: colors.elevated, alignItems: "center", justifyContent: "center" },
+  pill: { height: 38, paddingHorizontal: space(4), borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
   pillText: { ...type.subhead, color: colors.text, fontWeight: "600" },
 });

@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Text } from "../src/ui/Text";
 import { AmbientBackground } from "../src/ui/AmbientBackground";
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Artwork, IconButton } from "../src/ui/components";
@@ -279,23 +280,54 @@ function PlayerContent() {
 
   return (
     <View style={styles.root}>
-      <AmbientBackground uri={cover} dim={0.32} fadeTo={blackAlpha(0.85)} />
+      {/* Quiet Obsidian: a flat #09090B canvas, the cover only whispers through at 14% */}
+      {cover ? <Image source={{ uri: cover }} style={styles.tint} blurRadius={50} contentFit="cover" /> : null}
 
       <View style={[styles.top, { paddingTop: insets.top + space(1) }]}>
         <IconButton name="chevron-down" size={28} onPress={() => router.back()} label={t("common.close")} />
-        <View style={styles.grabber} />
+        <Text style={styles.context} numberOfLines={1}>
+          {artistLine(track.artists)}
+        </Text>
         <IconButton name="ellipsis-horizontal" size={22} onPress={() => openTrackMenu(track)} label={t("common.more")} />
+      </View>
+
+      <View style={styles.switcher}>
+        {(
+          [
+            ["art", t("common.song")],
+            ["lyrics", t("common.lyrics")],
+            ["queue", t("common.queue")],
+          ] as [View_, string][]
+        ).map(([id, label]) => {
+          const active = mode === id;
+          return (
+            <Press
+              key={id}
+              scale="button"
+              haptic="select"
+              onPress={() => setMode(id)}
+              accessibilityState={{ selected: active }}
+              baseColor={active ? colors.elevated : "transparent"}
+              hoverColor={colors.elevated}
+              style={[styles.segment, active && styles.segmentActive]}
+            >
+              <Text style={[styles.segmentText, active && { color: colors.text }]} numberOfLines={1}>
+                {label}
+              </Text>
+            </Press>
+          );
+        })}
       </View>
 
       {mode === "art" ? (
         <View style={styles.artArea}>
           <Animated.View style={[styles.artShadow, { transform: [{ scale }] }]}>
-            <Artwork uri={cover} size={art} style={{ borderRadius: 14 }} />
+            <Artwork uri={cover} size={art} style={styles.artFrame} />
           </Animated.View>
         </View>
       ) : (
         <View style={styles.compactHead}>
-          <Artwork uri={cover} size={54} />
+          <Artwork uri={cover} size={54} style={{ borderRadius: 12 }} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.compactTitle} numberOfLines={1}>
               {track.title}
@@ -338,7 +370,6 @@ function PlayerContent() {
                 </Text>
               </Press>
             </View>
-            <HeartButton liked={liked} size={26} onPress={() => useLibrary.getState().toggleLike(track)} />
           </View>
         ) : null}
 
@@ -347,13 +378,7 @@ function PlayerContent() {
         <Controls big={mode === "art"} />
 
         <View style={styles.tools}>
-          <IconButton
-            name="chatbubble-ellipses-outline"
-            size={22}
-            color={mode === "lyrics" ? colors.accent : whiteAlpha(0.8)}
-            onPress={() => setMode(mode === "lyrics" ? "art" : "lyrics")}
-            label={t("common.lyrics")}
-          />
+          <HeartButton liked={liked} size={24} onPress={() => useLibrary.getState().toggleLike(track)} />
           <IconButton
             name={saved ? "arrow-down-circle" : "arrow-down-circle-outline"}
             size={22}
@@ -375,13 +400,6 @@ function PlayerContent() {
               {effectsOn ? (effects.reverb > 0 ? `x${effects.rate.toFixed(2)} · ${t("effects.reverbShort")}` : `x${effects.rate.toFixed(2)}`) : t("effects.title")}
             </Text>
           </Press>
-          <IconButton
-            name="list"
-            size={22}
-            color={mode === "queue" ? colors.accent : whiteAlpha(0.8)}
-            onPress={() => setMode(mode === "queue" ? "art" : "queue")}
-            label={t("common.queue")}
-          />
         </View>
       </View>
 
@@ -398,7 +416,22 @@ const styles = StyleSheet.create({
   dLeft: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space(8), paddingBottom: space(6) },
   dRight: { flex: 1.15, paddingLeft: space(8) },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(3) },
-  grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: whiteAlpha(0.35) },
+  tint: { ...StyleSheet.absoluteFillObject, opacity: 0.14, transform: [{ scale: 2 }] },
+  context: { ...type.subhead, flex: 1, textAlign: "center", marginHorizontal: space(2), fontWeight: "600", color: colors.secondary },
+  switcher: {
+    flexDirection: "row",
+    alignSelf: "center",
+    marginTop: space(2),
+    padding: 3,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.08),
+  },
+  segment: { minWidth: 86, height: 32, paddingHorizontal: space(3), borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  segmentActive: { backgroundColor: colors.elevated },
+  segmentText: { ...type.subhead, fontSize: 13, fontWeight: "600", color: colors.secondary },
+  artFrame: { borderRadius: 18, borderWidth: 1, borderColor: whiteAlpha(0.08) },
   artArea: { flex: 1, alignItems: "center", justifyContent: "center" },
   artShadow: {
     elevation: 20,
@@ -431,12 +464,12 @@ const styles = StyleSheet.create({
   playButton: {
     width: 64,
     height: 64,
-    borderRadius: 32,
+    borderRadius: 20,
     backgroundColor: colors.text,
     alignItems: "center",
     justifyContent: "center",
   },
-  playBig: { width: 74, height: 74, borderRadius: 37 },
+  playBig: { width: 74, height: 74, borderRadius: 20 },
   tools: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   fxButton: {
     flexDirection: "row",
@@ -444,8 +477,10 @@ const styles = StyleSheet.create({
     height: 40,
     paddingRight: space(3.5),
     paddingLeft: space(1),
-    borderRadius: 999,
-    backgroundColor: whiteAlpha(0.12),
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.08),
   },
     fxLabel: { ...type.subhead, fontSize: 13, color: whiteAlpha(0.9), fontWeight: "700" },
   queueHead: { paddingHorizontal: space(6), paddingTop: space(2), paddingBottom: space(2) },

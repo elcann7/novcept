@@ -55,7 +55,7 @@ export default function LibraryScreen() {
   const playlists = usePlaylists((s) => s.playlists);
   const mixes = useMixes((s) => s.mixes);
 
-  const entries = useMemo<Entry[]>(() => {
+  const { pinned, entries } = useMemo<{ pinned: Entry[]; entries: Entry[] }>(() => {
     const pinned: Entry[] = [
       {
         key: "liked",
@@ -93,9 +93,9 @@ export default function LibraryScreen() {
       open: () => router.push(`/mix/${mix.id}`),
       onContextMenu: (e) => openTracksContextMenu(e, { title: mixTitle(mix, t), tracks: mix.tracks, onOpen: () => router.push(`/mix/${mix.id}`) }),
     }));
-    if (filter === "playlists") return [...pinned.slice(0, 1), ...own];
-    if (filter === "mixes") return made;
-    return [...pinned, ...own, ...made];
+    // liked songs and downloads live in the quick-access row above the list
+    const list = filter === "playlists" ? own : filter === "mixes" ? made : [...own, ...made];
+    return { pinned, entries: list };
   }, [filter, liked, likedList, downloads, playlists, mixes, t]);
 
   // pc: as many ~200px tiles as fit beside the icon rail
@@ -110,7 +110,40 @@ export default function LibraryScreen() {
       <View style={styles.header}>
         <ProfileButton size={36} />
         <Text style={[type.largeTitle, { flex: 1 }]}>{t("tab.library")}</Text>
-        <IconButton name="add" size={26} onPress={() => router.push("/create")} label={t("tab.create")} haptic="select" />
+        <Press
+          scale="button"
+          haptic="select"
+          onPress={() => router.push("/create")}
+          accessibilityLabel={t("tab.create")}
+          baseColor={colors.surface}
+          hoverColor={colors.elevated}
+          style={styles.addButton}
+        >
+          <Icon name="add" size={22} />
+        </Press>
+      </View>
+      <View style={styles.quick}>
+        {pinned.map((entry) => (
+          <Press
+            key={entry.key}
+            scale="row"
+            haptic="select"
+            onPress={entry.open}
+            baseColor={colors.surface}
+            hoverColor={colors.elevated}
+            style={styles.quickCard}
+          >
+            <View style={styles.quickCover}>{entry.cover(44)}</View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.quickTitle} numberOfLines={1}>
+                {entry.title}
+              </Text>
+              <Text style={styles.quickSub} numberOfLines={1}>
+                {entry.subtitle.split(" · ").pop()}
+              </Text>
+            </View>
+          </Press>
+        ))}
       </View>
       <View style={styles.filters}>
         {(
@@ -149,7 +182,7 @@ export default function LibraryScreen() {
           <View {...(Platform.OS === "web" && item.onContextMenu ? ({ onContextMenu: item.onContextMenu } as object) : null)}>
           {grid ? (
             <Press scale="tile" haptic="select" onPress={item.open} style={{ width: tile }}>
-              {item.cover(tile)}
+              <View style={styles.gridCover}>{item.cover(tile)}</View>
               <Text style={styles.gridTitle} numberOfLines={1}>
                 {item.title}
               </Text>
@@ -159,7 +192,7 @@ export default function LibraryScreen() {
             </Press>
           ) : (
             <Press scale="row" haptic="select" onPress={item.open} hoverColor={whiteAlpha(0.06)} style={styles.row}>
-              {item.cover(64)}
+              <View style={styles.rowCover}>{item.cover(56)}</View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[type.body, { fontWeight: "600" }]} numberOfLines={1}>
                   {item.title}
@@ -185,7 +218,36 @@ const styles = StyleSheet.create({
   filters: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginTop: space(4) },
   sortRow: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2) },
   sortText: { ...type.subhead, color: colors.text, fontWeight: "600" },
-  row: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md },
+  addButton: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
+  quick: { flexDirection: "row", gap: space(3), paddingHorizontal: space(4), marginTop: space(4) },
+  quickCard: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space(2.5),
+    padding: space(2.5),
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.08),
+  },
+  quickCover: { width: 44, height: 44, borderRadius: 10, overflow: "hidden" },
+  quickTitle: { ...type.bodyStrong, fontSize: 14 },
+  quickSub: { ...type.caption, color: colors.secondary, fontWeight: "400", marginTop: 1 },
+  rowCover: { borderRadius: 10, overflow: "hidden" },
+  gridCover: { borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: whiteAlpha(0.08) },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space(3),
+    marginHorizontal: space(4),
+    marginBottom: space(2),
+    padding: space(2.5),
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.06),
+  },
   subRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   square: { borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
   gridTitle: { ...type.bodyStrong, fontSize: 13, marginTop: space(2) },

@@ -6,7 +6,7 @@ import { Skeleton } from "../ui/Skeleton";
 import { usePlayer } from "../store/player";
 import { Press } from "../ui/Press";
 import { enterItem } from "../ui/motion";
-import { colors, radius, space, type, whiteAlpha } from "../ui/theme";
+import { colors, space, type, whiteAlpha } from "../ui/theme";
 
 export interface QuickItem {
   key: string;
@@ -18,6 +18,7 @@ export interface QuickItem {
 }
 
 const TILE = 56;
+const ART = 44;
 const GAP = space(2);
 
 /** 4, 6 or 8 tiles: never a half-empty row */
@@ -27,8 +28,8 @@ const Tile = memo(function Tile({ item, width, order }: { item: QuickItem; width
   const active = usePlayer((state) => Boolean(item.trackId) && state.queue[state.index]?.id === item.trackId);
   return (
     <Animated.View entering={enterItem(order)}>
-      <Press scale="row" haptic="select" onPress={item.onPress} baseColor={colors.surface} hoverColor={whiteAlpha(0.1)} style={[styles.tile, { width }]}>
-        <View style={styles.art}>{item.art(TILE)}</View>
+      <Press scale="row" haptic="select" onPress={item.onPress} baseColor={colors.surface} hoverColor={colors.elevated} style={[styles.tile, { width }]}>
+        <View style={styles.art}>{item.art(ART)}</View>
         <Text style={[styles.title, active && { color: colors.accent }]} numberOfLines={2}>
           {item.title}
         </Text>
@@ -61,7 +62,7 @@ export function QuickGridSkeleton() {
   return (
     <View style={styles.grid}>
       {Array.from({ length: 8 }, (_, i) => (
-        <Skeleton key={i} width={width} height={TILE} />
+        <Skeleton key={i} width={width} height={TILE} radiusValue={12} />
       ))}
     </View>
   );
@@ -69,7 +70,17 @@ export function QuickGridSkeleton() {
 
 const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP, paddingHorizontal: space(4), marginTop: space(4) },
-  tile: { flexDirection: "row", alignItems: "center", height: TILE, borderRadius: radius.sm, overflow: "hidden", backgroundColor: colors.surface },
-  art: { width: TILE, height: TILE },
-  title: { ...type.bodyStrong, flex: 1, fontSize: 13, fontWeight: "700", paddingHorizontal: space(2.5) },
+  tile: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: TILE,
+    padding: 6,
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.07),
+  },
+  art: { width: ART, height: ART, borderRadius: 8, overflow: "hidden" },
+  title: { ...type.bodyStrong, flex: 1, fontSize: 13, fontWeight: "600", paddingHorizontal: space(2.5) },
 });
