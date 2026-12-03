@@ -74,7 +74,6 @@ export default function RootLayout() {
       <Stack.Screen name="settings" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
       <Stack.Screen name="language" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
       <Stack.Screen name="stats" options={{ animation: "none" }} />
-      <Stack.Screen name="profile" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
       <Stack.Screen name="account/sign-in" options={{ animation: desktop ? "fade" : "slide_from_bottom" }} />
       <Stack.Screen name="account/code" options={{ animation: desktop ? "fade" : "slide_from_right" }} />
       <Stack.Screen name="edit-profile" options={desktop ? floating : sheet([0.7, 1])} />

@@ -19,7 +19,6 @@ import type { SearchResults, Track } from "../../src/services/types";
 import { artistLine } from "../../src/services/types";
 import { Artwork, CollectionTile, EmptyState, Icon, IconButton, SectionHeader, TrackRow } from "../../src/ui/components";
 import { BOTTOM_SPACE, openCollection, shelfCards } from "../../src/ui/Shelves";
-import { ProfileButton } from "../../src/ui/ProfileButton";
 import { Image } from "expo-image";
 import { useCategoryArt } from "../../src/services/categoryArt";
 import { CATEGORIES, type Category } from "../../src/ui/categories";
@@ -156,8 +155,7 @@ export default function SearchScreen() {
         {desktop ? null : (
           <>
             <View style={styles.header}>
-              <ProfileButton size={36} />
-              <Text style={type.largeTitle}>{t("tab.search")}</Text>
+              <Text style={styles.screenTitle}>Search</Text>
             </View>
             <Press
               scale="row"
@@ -226,7 +224,24 @@ export default function SearchScreen() {
           data={history}
           keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.track?.id ?? `q:${item.query}`}
-          ListHeaderComponent={history.length ? <Text style={[type.title, styles.recentTitle]}>{t("search.recent")}</Text> : undefined}
+          ListHeaderComponent={
+            history.length ? (
+              <View style={styles.recentHead}>
+                <Text style={styles.recentTitle}>Recent Searches</Text>
+                <Press
+                  scale="button"
+                  haptic="select"
+                  hitSlop={8}
+                  onPress={() => {
+                    setHistory([]);
+                    writeJson(HISTORY_KEY, []);
+                  }}
+                >
+                  <Text style={styles.clearText}>Clear</Text>
+                </Press>
+              </View>
+            ) : undefined
+          }
           ListEmptyComponent={<EmptyState icon="musical-notes-outline" title={t("search.placeholder")} body={t("search.emptyBody")} />}
           renderItem={({ item }) => (
             <Press
@@ -288,8 +303,8 @@ export default function SearchScreen() {
                 options={[
                   ["all", t("common.all")],
                   ["songs", t("common.songsTitle")],
-                  ["artists", t("common.artists")],
                   ["albums", t("common.albums")],
+                  ["artists", t("common.artists")],
                   ["playlists", t("common.playlists")],
                 ]}
                 value={tab}
@@ -405,14 +420,14 @@ const styles = StyleSheet.create({
     marginHorizontal: space(4),
     marginTop: space(4),
     height: 48,
-    borderRadius: 14,
+    borderRadius: 12,
     paddingHorizontal: space(3.5),
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: whiteAlpha(0.1),
   },
   fakeText: { ...type.body, color: colors.secondary, fontSize: 16, fontWeight: "600" },
-  browseTitle: { paddingHorizontal: space(4), marginTop: space(8), marginBottom: space(3) },
+  browseTitle: { paddingHorizontal: space(4), marginTop: space(8), marginBottom: space(3), fontSize: 18 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
   categoryCell: { width: "47.8%" },
   category: {
@@ -437,14 +452,17 @@ const styles = StyleSheet.create({
     gap: space(3),
     paddingHorizontal: space(3.5),
     height: 46,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: whiteAlpha(0.1),
   },
   input: { ...type.body, flex: 1, fontSize: 16, paddingVertical: 0, paddingLeft: 0 },
   cancel: { ...type.bodyStrong },
-  recentTitle: { paddingHorizontal: space(4), marginTop: space(5), marginBottom: space(3) },
+  screenTitle: { fontSize: 26, fontWeight: "700", letterSpacing: -0.4, color: colors.text },
+  recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space(4), marginTop: space(5), marginBottom: space(3) },
+  recentTitle: { fontSize: 18, fontWeight: "700", letterSpacing: -0.3, color: colors.text },
+  clearText: { fontSize: 12.5, fontWeight: "600", color: colors.secondary },
   historyRow: { flexDirection: "row", alignItems: "center", gap: space(3), marginHorizontal: space(2), paddingHorizontal: space(2), paddingVertical: space(2), borderRadius: radius.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: whiteAlpha(0.06) },
   queryIcon: { width: 52, height: 52, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
   top: { flexDirection: "row", alignItems: "center", gap: space(4), marginHorizontal: space(4), padding: space(4), borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08) },

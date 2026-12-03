@@ -21,8 +21,13 @@ interface WaveState {
   /** ids of every song Dalga has queued (first batch and refills) */
   ids: Record<string, true>;
   loading: boolean;
+  /** the mood chip picked on Home (PC parity: For You, Late Night, Focus ...) */
+  mood: string;
+  /** "Full Tracks | Best Parts" switch on the hero card (a visual preference for now) */
+  bestParts: boolean;
+  setBestParts: (on: boolean) => void;
   /** false when there is no taste to start from */
-  start: () => Promise<boolean>;
+  start: (mood?: string) => Promise<boolean>;
 }
 
 const saved = readJson<string[]>(KEY, []);
@@ -54,8 +59,12 @@ function knownArtists() {
 export const useWave = create<WaveState>((set, get) => ({
   ids: Object.fromEntries(saved.map((id) => [id, true as const])),
   loading: false,
-  start: async () => {
+  mood: "for-you",
+  bestParts: false,
+  setBestParts: (bestParts) => set({ bestParts }),
+  start: async (mood) => {
     if (get().loading) return false;
+    if (mood) set({ mood });
     const taste = useLibrary.getState();
     const seeds = tasteSeeds(withPicks(taste.artistPlays, usePicks.getState().picks), taste.recent, taste.liked, taste);
     if (!seeds.length) return false;

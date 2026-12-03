@@ -23,6 +23,8 @@ export interface Settings {
   handle: string;
   /** a photo the user picked, copied into the app's document folder (null = a neutral person glyph) */
   avatarUri: string | null;
+  /** the short bio under the name on the profile */
+  bio: string;
   waveNovelty: WaveNovelty;
   /** which streamed songs are kept on the phone for offline: none, only liked ones, or everything played */
   cacheMode: CacheMode;
@@ -39,6 +41,7 @@ export const DEFAULTS: Settings = {
   displayName: "",
   handle: "",
   avatarUri: null,
+  bio: "",
   waveNovelty: "balanced",
   cacheMode: "favorites",
   pinnedAnthem: null,

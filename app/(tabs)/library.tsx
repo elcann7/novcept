@@ -7,7 +7,6 @@ import { Chip, Icon, IconButton } from "../../src/ui/components";
 import { Press } from "../../src/ui/Press";
 import { LikedCover, PlaylistCover } from "../../src/ui/PlaylistCover";
 import { MixCover } from "../../src/ui/HomeTiles";
-import { ProfileButton } from "../../src/ui/ProfileButton";
 import { BOTTOM_SPACE } from "../../src/ui/Shelves";
 import { colors, radius, space, type, coverTints, screenBg, whiteAlpha } from "../../src/ui/theme";
 import { SIDEBAR_W, useDesktop } from "../../src/ui/desktop/desktop";
@@ -108,18 +107,23 @@ export default function LibraryScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top + space(2) }]}>
       <View style={styles.header}>
-        <ProfileButton size={36} />
-        <Text style={[type.largeTitle, { flex: 1 }]}>{t("tab.library")}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.title}>Library</Text>
+          <Text style={styles.counts} numberOfLines={1}>
+            {playlists.length} playlists · {liked} liked · {downloads} downloaded
+          </Text>
+        </View>
         <Press
           scale="button"
           haptic="select"
           onPress={() => router.push("/create")}
-          accessibilityLabel={t("tab.create")}
-          baseColor={colors.surface}
-          hoverColor={colors.elevated}
+          accessibilityLabel="New Playlist"
+          baseColor={colors.accent}
+          hoverColor="#E6E6E8"
           style={styles.addButton}
         >
-          <Icon name="add" size={22} />
+          <Icon name="add" size={16} color={colors.bg} />
+          <Text style={styles.addText}>New Playlist</Text>
         </Press>
       </View>
       <View style={styles.quick}>
@@ -141,6 +145,12 @@ export default function LibraryScreen() {
               <Text style={styles.quickSub} numberOfLines={1}>
                 {entry.subtitle.split(" · ").pop()}
               </Text>
+              {entry.key === "downloads" ? (
+                <View style={styles.offlineBadge}>
+                  <Icon name="arrow-down-circle" size={10} color={colors.secondary} />
+                  <Text style={styles.offlineText}>OFFLINE</Text>
+                </View>
+              ) : null}
             </View>
           </Press>
         ))}
@@ -218,7 +228,12 @@ const styles = StyleSheet.create({
   filters: { flexDirection: "row", gap: space(2), paddingHorizontal: space(4), marginTop: space(4) },
   sortRow: { flexDirection: "row", alignItems: "center", gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2) },
   sortText: { ...type.subhead, color: colors.text, fontWeight: "600" },
-  addButton: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 26, fontWeight: "700", letterSpacing: -0.4, color: colors.text },
+  counts: { fontSize: 12, color: colors.tertiary, marginTop: 2 },
+  addButton: { height: 38, paddingHorizontal: 12, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: colors.accent },
+  addText: { fontSize: 13, fontWeight: "700", color: colors.bg },
+  offlineBadge: { alignSelf: "flex-start", marginTop: 4, height: 18, paddingHorizontal: 6, borderRadius: 6, flexDirection: "row", alignItems: "center", gap: 3, borderWidth: 1, borderColor: whiteAlpha(0.12) },
+  offlineText: { fontSize: 10, fontWeight: "700", letterSpacing: 0.4, color: colors.secondary },
   quick: { flexDirection: "row", gap: space(3), paddingHorizontal: space(4), marginTop: space(4) },
   quickCard: {
     flex: 1,
@@ -226,7 +241,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space(2.5),
     padding: space(2.5),
-    borderRadius: 14,
+    borderRadius: 16,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: whiteAlpha(0.08),
@@ -241,12 +256,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: space(3),
     marginHorizontal: space(4),
-    marginBottom: space(2),
-    padding: space(2.5),
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: whiteAlpha(0.06),
+    paddingVertical: space(2.5),
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: whiteAlpha(0.08),
   },
   subRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
   square: { borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },

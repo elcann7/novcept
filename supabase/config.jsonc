@@ -33,6 +33,15 @@
       "max_frequency": "30s",
       "otp_length": 6,
       "otp_expiry": 600,
+      "smtp": {
+        "enabled": true,
+        "host": "smtp.resend.com",
+        "port": 465,
+        "user": "resend",
+        "pass": "env(RESEND_API_KEY)",
+        "admin_email": "noreply@novcept.com",
+        "sender_name": "Novcept"
+      },
       // the code, not a link: the app asks for the 6 digits
       "template": {
         "magic_link": { "subject": "Novcept giriş kodu: {{ .Token }}", "content_path": "./supabase/templates/code.html" },

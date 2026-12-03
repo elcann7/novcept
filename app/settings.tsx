@@ -134,7 +134,7 @@ const CACHE_HINT: Record<CacheMode, string> = {
   favorites: "Keep liked songs ready for offline",
   all: "Keep everything you play ready for offline",
 };
-const APP_VERSION = "3.1.0";
+const APP_VERSION = "3.2.0";
 
 const SHORTCUTS: { keys: string[]; desc: string }[] = [
   { keys: ["Space"], desc: "Play / Pause current track" },

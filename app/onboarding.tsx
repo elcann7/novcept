@@ -9,8 +9,9 @@ import { suggestedArtists } from "../src/services/onboarding";
 import { artist, searchArtists, searchSongs } from "../src/services/youtube";
 import type { CollectionCard, Track } from "../src/services/types";
 import { Icon } from "../src/ui/components";
+import { Logo } from "../src/ui/Logo";
 import { Skeleton } from "../src/ui/Skeleton";
-import { colors, fontSize, radius, space, type, screenBg } from "../src/ui/theme";
+import { colors, fontSize, space, type, screenBg, whiteAlpha } from "../src/ui/theme";
 import { usePicks, type ArtistPick } from "../src/store/picks";
 import { useMixes } from "../src/store/mixes";
 import { useForYou } from "../src/store/forYou";
@@ -38,10 +39,10 @@ function ArtistCell({ card, size, selected, onPress }: { card: CollectionCard; s
   const inner = size - ring * 2;
   return (
     <Press scale="button" haptic="select" onPress={onPress} accessibilityState={{ selected }} style={[styles.cell, { width: size + space(4) }]}>
-      <View style={[styles.ring, { width: size, height: size, borderRadius: size / 2 }, selected && { borderColor: colors.accent }]}>
+      <View style={[styles.ring, { width: size, height: size, borderRadius: 18 }, selected && { borderColor: colors.accent }]}>
         <Image
           source={{ uri: card.artwork }}
-          style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: colors.elevated }}
+          style={{ width: inner, height: inner, borderRadius: 14, backgroundColor: colors.elevated }}
           contentFit="cover"
         />
         {selected ? (
@@ -162,10 +163,16 @@ export default function OnboardingScreen() {
     <View style={styles.root} onLayout={(e) => setPageWidth(e.nativeEvent.layout.width)}>
       <View style={[styles.top, { paddingTop: insets.top + space(3) }]}>
         <View style={{ flex: 1 }}>
+          <View style={styles.brand}>
+            <View style={styles.mark}>
+              <Logo size={16} />
+            </View>
+            <Text style={styles.brandName}>Novcept</Text>
+          </View>
           <Text style={styles.title}>{t("onboarding.title")}</Text>
           <Text style={styles.hint}>{t("onboarding.hint", { count: MIN_PICKS })}</Text>
         </View>
-        <Press scale="button" onPress={skip} hitSlop={12} >
+        <Press scale="button" haptic="select" onPress={skip} hitSlop={12} baseColor="transparent" hoverColor={whiteAlpha(0.06)} style={styles.skipButton}>
           <Text style={styles.skip}>{t("common.skip")}</Text>
         </Press>
       </View>
@@ -234,7 +241,11 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "flex-start", paddingHorizontal: space(4), gap: space(3) },
   title: { ...type.largeTitle },
   hint: { ...type.subhead, marginTop: space(1) },
-  skip: { color: colors.secondary, fontSize: fontSize.md, fontWeight: "600", paddingTop: space(1.5) },
+  brand: { flexDirection: "row", alignItems: "center", gap: space(2.5), marginBottom: space(4) },
+  mark: { width: 32, height: 32, borderRadius: 11, backgroundColor: colors.surface, borderWidth: 1, borderColor: whiteAlpha(0.08), alignItems: "center", justifyContent: "center" },
+  brandName: { fontSize: 18, fontWeight: "700", letterSpacing: -0.3, color: colors.text },
+  skipButton: { height: 34, paddingHorizontal: space(3.5), borderRadius: 10, borderWidth: 1, borderColor: whiteAlpha(0.12), alignItems: "center", justifyContent: "center", marginTop: space(0.5) },
+  skip: { color: colors.text, fontSize: fontSize.small, fontWeight: "600" },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -243,8 +254,10 @@ const styles = StyleSheet.create({
     marginHorizontal: space(4),
     marginTop: space(4),
     paddingHorizontal: space(3),
-    borderRadius: radius.md,
-    backgroundColor: colors.elevated,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: whiteAlpha(0.08),
   },
   input: { flex: 1, color: colors.text, fontSize: fontSize.md, paddingVertical: 0 },
   cell: { alignItems: "center", paddingHorizontal: space(2), paddingBottom: space(4) },
@@ -264,7 +277,7 @@ const styles = StyleSheet.create({
     borderColor: colors.bg,
   },
   name: { color: colors.secondary, fontSize: fontSize.small, fontWeight: "600", textAlign: "center", marginTop: space(2) },
-  bar: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingHorizontal: space(4), paddingTop: space(3), backgroundColor: colors.bg },
-  cta: { width: "100%", maxWidth: 420, height: 52, borderRadius: radius.pill, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
+  bar: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center", paddingHorizontal: space(4), paddingTop: space(3), backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: whiteAlpha(0.08) },
+  cta: { width: "100%", maxWidth: 420, height: 50, borderRadius: 14, backgroundColor: colors.accent, alignItems: "center", justifyContent: "center" },
   ctaText: { color: colors.onAccent, fontSize: fontSize.md, fontWeight: "700" },
 });

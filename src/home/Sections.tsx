@@ -6,10 +6,10 @@ import { router } from "expo-router";
 import { mixSubtitle, mixTitle, type Mix } from "../services/mixes";
 import { useT } from "../i18n";
 import { artistLine, type CollectionCard, type Track } from "../services/types";
-import { MixCover } from "../ui/HomeTiles";
 import { PlaylistCover } from "../ui/PlaylistCover";
 import type { Playlist } from "../store/playlists";
-import { CollectionTile, IconButton, SectionHeader } from "../ui/components";
+import { LinearGradient } from "expo-linear-gradient";
+import { Artwork, CollectionTile, IconButton } from "../ui/components";
 import { Press } from "../ui/Press";
 import { enterItem } from "../ui/motion";
 import { SquareArtwork } from "../ui/SquareArtwork";
@@ -20,77 +20,114 @@ import { MOODS } from "../ui/categories";
 import { usePlayer } from "../store/player";
 import { colors, space, type, whiteAlpha } from "../ui/theme";
 
-const CARD = 150;
+// every shelf in this file uses the PC heading
+const SectionHeader = ShelfHeader;
+
+const CARD = 152;
+const MIX_CARD = 160;
+
+/** PC section heading: bold 19px title with a quiet subtitle and an optional action link */
+export function ShelfHeader({ title, subtitle, action, onAction }: { title: string; subtitle?: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={styles.shelfHead}>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={styles.shelfTitle} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={styles.shelfSub} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+      {action ? (
+        <Press scale="button" haptic="select" hitSlop={8} onPress={onAction ?? (() => undefined)}>
+          <Text style={styles.shelfAction}>{action}</Text>
+        </Press>
+      ) : null}
+    </View>
+  );
+}
 
 // ---------------------------------------------------------------- mixes --
 
-/** the card's cover is its own component, so the artwork style can change in one place */
-export const MixCard = memo(function MixCard({ mix, size = CARD, onPress }: { mix: Mix; size?: number; onPress: () => void }) {
+/** PC MixCard: squircle cover, dark bottom gradient, "Mix N" + title on the cover, title and subtitle below */
+export const MixCard = memo(function MixCard({ mix, index, size = MIX_CARD, onPress }: { mix: Mix; index: number; size?: number; onPress: () => void }) {
   const t = useT();
+  const uri = mix.covers[0] || mix.tracks[0]?.artwork;
   return (
     <Press scale="tile" haptic="select" onPress={onPress} style={{ width: size }}>
-      <View style={styles.cover}>
-        <MixCover mix={mix} size={size} />
+      <View style={[styles.cover, { width: size, height: size }]}>
+        <Artwork uri={uri} size={size} style={{ borderRadius: 0 }} />
+        <LinearGradient colors={["rgba(0,0,0,0)", "rgba(9,9,11,0.82)"]} locations={[0.5, 1]} pointerEvents="none" style={StyleSheet.absoluteFill} />
+        <View style={styles.mixOverlay} pointerEvents="none">
+          <Text style={styles.mixEyebrow}>Mix {index}</Text>
+          <Text style={styles.mixName} numberOfLines={1}>
+            {mixTitle(mix, t)}
+          </Text>
+        </View>
       </View>
-      <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
+      <Text style={styles.cardTitle} numberOfLines={1}>
         {mixTitle(mix, t)}
       </Text>
-      <Text style={[styles.cardSub, { marginTop: 2 }]} numberOfLines={2}>
+      <Text style={styles.cardSub} numberOfLines={1}>
         {mixSubtitle(mix, t)}
       </Text>
     </Press>
   );
 });
 
-export function MixShelf({ title, mixes }: { title: string; mixes: Mix[] }) {
+export function MixShelf({ title, subtitle, mixes }: { title: string; subtitle?: string; mixes: Mix[] }) {
   return (
     <Animated.View entering={enterItem(1)}>
-      <SectionHeader title={title} />
+      <ShelfHeader title={title} subtitle={subtitle} />
       <FlatList
         horizontal
         data={mixes}
         keyExtractor={(mix) => mix.id}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.row}
-        renderItem={({ item }) => <MixCard mix={item} onPress={() => router.push(`/mix/${item.id}`)} />}
+        renderItem={({ item, index }) => <MixCard mix={item} index={index + 1} onPress={() => router.push(`/mix/${item.id}`)} />}
       />
     </Animated.View>
-  );
-}
-
-/** the same cards as a two-column grid (the "Mikslər" filter) */
-export function MixGrid({ mixes }: { mixes: Mix[] }) {
-  const { width } = useWindowDimensions();
-  const size = Math.floor((width - space(4) * 2 - space(3)) / 2);
-  return (
-    <View style={styles.grid}>
-      {mixes.map((mix) => (
-        <MixCard key={mix.id} mix={mix} size={size} onPress={() => router.push(`/mix/${mix.id}`)} />
-      ))}
-    </View>
   );
 }
 
 // -------------------------------------------------------- track shelves --
 
 const TrackCard = memo(function TrackCard({ track, onPress }: { track: Track; onPress: () => void }) {
+  const active = usePlayer((state) => state.queue[state.index]?.id === track.id);
   return (
     <Press scale="tile" haptic="select" onPress={onPress} style={{ width: CARD }}>
-      <SquareArtwork track={track} size={CARD} style={styles.cover} />
-      <Text style={[type.body, styles.cardTitle]} numberOfLines={1}>
+      <SquareArtwork track={track} size={CARD} style={[styles.cover, active && { borderColor: colors.text }]} />
+      <Text style={styles.cardTitle} numberOfLines={1}>
         {track.title}
       </Text>
-      <Text style={type.subhead} numberOfLines={1}>
+      <Text style={styles.cardSub} numberOfLines={1}>
         {artistLine(track.artists)}
       </Text>
     </Press>
   );
 });
 
-export function TrackShelf({ title, tracks, onPlay }: { title: string; tracks: Track[]; onPlay: (track: Track) => void }) {
+export function TrackShelf({
+  title,
+  subtitle,
+  tracks,
+  onPlay,
+  action,
+  onAction,
+}: {
+  title: string;
+  subtitle?: string;
+  tracks: Track[];
+  onPlay: (track: Track) => void;
+  action?: string;
+  onAction?: () => void;
+}) {
   return (
     <Animated.View entering={enterItem(1)}>
-      <SectionHeader title={title} />
+      <ShelfHeader title={title} subtitle={subtitle} action={action} onAction={onAction} />
       <FlatList
         horizontal
         data={tracks}
@@ -348,8 +385,15 @@ export function MoodPills({ title }: { title: string }) {
 const styles = StyleSheet.create({
   row: { paddingHorizontal: space(4), gap: space(3) },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space(3), paddingHorizontal: space(4) },
-  cardTitle: { ...type.bodyStrong, marginTop: space(2) },
-  cardSub: { ...type.subhead, fontSize: 13, marginTop: space(2), lineHeight: 17 },
+  shelfHead: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: space(4), marginTop: space(7), marginBottom: space(3.5), gap: space(3) },
+  shelfTitle: { fontSize: 19, fontWeight: "700", letterSpacing: -0.3, color: colors.text },
+  shelfSub: { fontSize: 12.5, color: colors.tertiary, marginTop: 2 },
+  shelfAction: { fontSize: 12, fontWeight: "600", color: colors.secondary },
+  mixOverlay: { position: "absolute", left: 12, right: 12, bottom: 10 },
+  mixEyebrow: { fontSize: 10.5, fontWeight: "600", color: whiteAlpha(0.6), fontVariant: ["tabular-nums"] },
+  mixName: { fontSize: 14.5, fontWeight: "700", color: "#FFFFFF", marginTop: 1 },
+  cardTitle: { fontSize: 13, fontWeight: "600", color: colors.text, marginTop: 10 },
+  cardSub: { fontSize: 11.5, color: colors.tertiary, marginTop: 2 },
   pickRow: { flexDirection: "row", alignItems: "center", height: 56, gap: space(3) },
   pickText: { flex: 1, minWidth: 0 },
   cover: { borderRadius: 12, overflow: "hidden", borderWidth: 1, borderColor: whiteAlpha(0.08) },
