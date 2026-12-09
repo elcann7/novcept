@@ -1,137 +1,133 @@
-// synced lyrics from LRCLIB (lrclib.net): free, open, no key
-import type { Track } from "./types";
+// LRCLIB Synced Lyrics + Best Parts chorus detector (identical to Novcept-PC).
+import type { LyricLine, LyricsData, PeakWindow, Track } from "../types/music";
 
-export interface LyricLine {
-  timeMs: number;
-  text: string;
-}
+const LRC_RE = /\[(\d+):(\d+(?:\.\d+)?)\](.*)/;
 
-export interface Lyrics {
-  synced: LyricLine[] | null;
-  plain: string | null;
-  instrumental: boolean;
-  source: "lrclib";
-}
-
-interface LrclibRecord {
-  trackName: string;
-  artistName: string;
-  duration: number;
-  instrumental: boolean;
-  plainLyrics: string | null;
-  syncedLyrics: string | null;
-}
-
-const BASE = "https://lrclib.net/api";
-const HEADERS = { "Lrclib-Client": "Novcept (personal music player)" };
-const cache = new Map<string, Promise<Lyrics | null>>();
-
-export function parseLrc(lrc: string): LyricLine[] {
+export function parseLrc(raw: string): LyricLine[] {
   const lines: LyricLine[] = [];
-  for (const raw of lrc.split(/\r?\n/)) {
-    const stamps = [...raw.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
-    if (stamps.length === 0) continue;
-    // enhanced LRC also carries per-word <mm:ss.xx> stamps; drop them along with [..] tags
-    const text = raw.replace(/\[[^\]]*\]|<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, "").replace(/\s{2,}/g, " ").trim();
-    for (const stamp of stamps) {
-      const fraction = stamp[3] ? Number(stamp[3].padEnd(3, "0").slice(0, 3)) : 0;
-      lines.push({
-        timeMs: (Number(stamp[1]) * 60 + Number(stamp[2])) * 1000 + fraction,
-        text,
-      });
-    }
+  for (const row of raw.split(/\r?\n/)) {
+    const m = LRC_RE.exec(row.trim());
+    if (!m) continue;
+    const min = parseInt(m[1]!, 10);
+    const sec = parseFloat(m[2]!);
+    const text = m[3]!.trim();
+    lines.push({ timeS: min * 60 + sec, text });
   }
-  return lines.sort((a, b) => a.timeMs - b.timeMs);
+  return lines.sort((a, b) => a.timeS - b.timeS);
 }
 
-// youtube titles carry extras that lyric databases don't
-export function cleanTitle(title: string): string {
-  return title
-    .replace(/\s*[([](official|lyrics?|audio|video|music video|mv|visualizer|hd|4k|remaster(ed)?)[^)\]]*[)\]]/gi, "")
-    .replace(/\s*\(feat\.[^)]*\)/gi, "")
-    .replace(/\s+ft\.?\s.*$/i, "")
-    .trim();
-}
-
-function toLyrics(record: LrclibRecord): Lyrics {
-  return {
-    synced: record.syncedLyrics ? parseLrc(record.syncedLyrics) : null,
-    plain: record.plainLyrics,
-    instrumental: record.instrumental,
-    source: "lrclib",
-  };
-}
-
-async function fetchLyrics(track: Track): Promise<Lyrics | null> {
-  const artist = track.artists[0]?.name ?? "";
-  let title = cleanTitle(track.title);
-  // "Artist - Title" uploads
-  const dash = title.match(/^(.+?)\s+[-–]\s+(.+)$/);
-  let artistName = artist;
-  if (dash && dash[1].toLowerCase().includes(artist.toLowerCase().split(" ")[0] ?? "")) {
-    title = dash[2];
-  } else if (dash && !artist) {
-    artistName = dash[1];
-    title = dash[2];
+export function findActiveLyricIndex(lines: LyricLine[], positionS: number, offsetS = 0): number {
+  const t = positionS + 0.18 - offsetS;
+  let idx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i]!.timeS <= t) idx = i;
+    else break;
   }
-  const seconds = Math.round(track.durationMs / 1000);
+  return idx;
+}
 
-  if (artistName && seconds > 0) {
-    const query = new URLSearchParams({
-      track_name: title,
-      artist_name: artistName,
-      duration: String(seconds),
-    });
-    const res = await fetch(`${BASE}/get?${query}`, { headers: HEADERS });
+const lyricsCache = new Map<string, LyricsData>();
+
+export async function loadTrackLyrics(track: Track): Promise<LyricsData> {
+  if (lyricsCache.has(track.id)) return lyricsCache.get(track.id)!;
+
+  let syncedLyrics: string | null = null;
+  let plainLyrics: string | null = null;
+  let instrumental = false;
+
+  try {
+    const params = new URLSearchParams({ track_name: track.title, artist_name: track.artist });
+    if (track.durationS > 0) params.set("duration", String(Math.round(track.durationS)));
+    const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`);
     if (res.ok) {
-      const record = (await res.json()) as LrclibRecord;
-      if (record.syncedLyrics || record.plainLyrics || record.instrumental)
-        return toLyrics(record);
+      const data = await res.json();
+      syncedLyrics = data.syncedLyrics || null;
+      plainLyrics = data.plainLyrics || null;
+      instrumental = Boolean(data.instrumental);
+    } else {
+      const sRes = await fetch(
+        `https://lrclib.net/api/search?q=${encodeURIComponent(`${track.artist} ${track.title}`)}`,
+      );
+      if (sRes.ok) {
+        const list = (await sRes.json()) as Array<{
+          syncedLyrics?: string;
+          plainLyrics?: string;
+          instrumental?: boolean;
+        }>;
+        const best = list.find((item) => item.syncedLyrics) || list[0];
+        if (best) {
+          syncedLyrics = best.syncedLyrics || null;
+          plainLyrics = best.plainLyrics || null;
+          instrumental = Boolean(best.instrumental);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  const parsed: LyricsData = {
+    synced: syncedLyrics ? parseLrc(syncedLyrics) : null,
+    plain: plainLyrics,
+    instrumental,
+  };
+  lyricsCache.set(track.id, parsed);
+  return parsed;
+}
+
+function chorusFromLyrics(lines: LyricLine[], durationS: number): PeakWindow | null {
+  const clean = lines.filter((l) => l.text.length >= 10 && l.timeS >= 18);
+  if (clean.length < 8) return null;
+  const counts = new Map<string, number[]>();
+  for (const l of clean) {
+    const key = l.text.toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
+    if (key.length < 8) continue;
+    const arr = counts.get(key) ?? [];
+    arr.push(l.timeS);
+    counts.set(key, arr);
+  }
+  let bestStart = -1;
+  let bestFreq = 1;
+  for (const times of counts.values()) {
+    if (times.length > bestFreq) {
+      bestFreq = times.length;
+      bestStart = times[0]!;
+    }
+  }
+  if (bestStart > 0) {
+    const start = Math.max(10, Math.round(bestStart - 2));
+    const end = Math.min(Math.round(durationS - 3), start + 38);
+    if (end - start >= 18) return { start, end, source: "chorus" };
+  }
+  return null;
+}
+
+const peakCache = new Map<string, PeakWindow>();
+
+export async function detectBestPart(
+  track: Track,
+  durationS: number,
+  lyrics?: LyricsData | null,
+): Promise<PeakWindow> {
+  if (peakCache.has(track.id)) return peakCache.get(track.id)!;
+  const dur = durationS || track.durationS || 180;
+  if (dur <= 48) {
+    const p: PeakWindow = { start: 0, end: Math.round(dur), source: "fallback" };
+    peakCache.set(track.id, p);
+    return p;
+  }
+
+  if (lyrics?.synced?.length) {
+    const chorus = chorusFromLyrics(lyrics.synced, dur);
+    if (chorus) {
+      peakCache.set(track.id, chorus);
+      return chorus;
     }
   }
 
-  const res = await fetch(
-    `${BASE}/search?${new URLSearchParams({ q: `${artistName} ${title}`.trim() })}`,
-    { headers: HEADERS },
-  );
-  if (!res.ok) return null;
-  const results = (await res.json()) as LrclibRecord[];
-  // prefer synced lyrics whose length matches the song within a few seconds
-  const scored = results
-    .map((record) => ({
-      record,
-      score:
-        (record.syncedLyrics ? 2 : record.plainLyrics ? 1 : 0) -
-        (seconds > 0 ? Math.min(2, Math.abs(record.duration - seconds) / 5) : 0),
-    }))
-    .filter((entry) => entry.record.syncedLyrics || entry.record.plainLyrics)
-    .sort((a, b) => b.score - a.score);
-  return scored[0] ? toLyrics(scored[0].record) : null;
-}
-
-export function lyricsFor(track: Track): Promise<Lyrics | null> {
-  let pending = cache.get(track.id);
-  if (!pending) {
-    pending = fetchLyrics(track).catch(() => {
-      cache.delete(track.id);
-      return null;
-    });
-    cache.set(track.id, pending);
-  }
-  return pending;
-}
-
-/** index of the line that is being sung at `positionMs` */
-export function activeLine(lines: LyricLine[], positionMs: number): number {
-  let low = 0;
-  let high = lines.length - 1;
-  let found = -1;
-  while (low <= high) {
-    const mid = (low + high) >> 1;
-    if (lines[mid].timeMs <= positionMs) {
-      found = mid;
-      low = mid + 1;
-    } else high = mid - 1;
-  }
-  return found;
+  const start = Math.round(Math.min(dur * 0.34, Math.max(24, dur * 0.28)));
+  const end = Math.min(Math.round(dur - 4), start + 38);
+  const fallback: PeakWindow = { start, end, source: "fallback" };
+  peakCache.set(track.id, fallback);
+  return fallback;
 }

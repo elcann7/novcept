@@ -1,118 +1,213 @@
-// "Dalga": an endless personal radio. what makes it different from a plain radio is a
-// dial between familiar and new: "new" means an artist that is not in the user's
-// history (plays, recent, likes) or onboarding picks. the first batch is built here
-// from the taste seeds; later batches come from the player's radio refill, which
-// passes its candidates through blend() (see store/wave.ts and store/radioPolicy.ts).
-import type { Track } from "./types";
-import { upNext } from "./youtube";
-import { avoidPenalty, wantedBy, type TasteState } from "./taste";
-import type { WaveNovelty } from "../store/settings";
-import type { Key } from "../i18n";
+// Your Wave personal station engine (identical algorithm to Novcept-PC/src/services/wave.ts).
+import type { PlayLogEntry, Track } from "../types/music";
+import { fetchRadioTracks } from "./catalog";
 
-/** share of new artists per level */
-export const NOVELTY_RATIO: Record<WaveNovelty, number> = { known: 0.1, balanced: 0.4, fresh: 0.7 };
+export type Discovery = "familiar" | "balanced" | "fresh";
 
-/** the dial's labels: dictionary keys and the percentage the note shows */
-export const NOVELTY_LABEL: Record<WaveNovelty, { title: Key; percent: number }> = {
-  known: { title: "wave.known", percent: 10 },
-  balanced: { title: "wave.balanced", percent: 40 },
-  fresh: { title: "wave.fresh", percent: 70 },
+export const MOOD_STATIONS: Record<string, number> = {
+  "late-night": 30881,
+  focus: 38225,
+  chill: 40822,
+  energetic: 30951,
+  melancholy: 39051,
 };
 
-const BATCH = 30;
-const PER_ARTIST = 2;
-const SECOND_HOP = 3;
-
-const norm = (name: string) => name.trim().toLowerCase();
-const artistsOf = (track: Track) => track.artists.map((artist) => norm(artist.name)).filter(Boolean);
-
-/** every artist the user has a history with: a track by anyone else is "new" */
-export function knownArtistSet(sources: { names: string[]; tracks: Track[] }): Set<string> {
-  const known = new Set<string>();
-  for (const name of sources.names) if (name) known.add(norm(name));
-  for (const track of sources.tracks) for (const name of artistsOf(track)) known.add(name);
-  return known;
+interface ArtistAffinity {
+  key: string;
+  name: string;
+  artistId?: string;
+  score: number;
 }
 
-export const isNew = (track: Track, known: Set<string>) => {
-  const names = artistsOf(track);
-  return names.length > 0 && names.every((name) => !known.has(name));
-};
+export interface Taste {
+  artists: ArtistAffinity[];
+  artistScore: Map<string, number>;
+  known: { track: Track; score: number }[];
+  knownIds: Set<string>;
+  skipped: Set<string>;
+}
 
-/**
- * picks up to `size` tracks so that about `ratio` of them are new artists, spread
- * evenly (error diffusion, not a block of new then a block of known), at most two
- * songs per artist. whichever side runs dry, the other fills in.
- */
-export function blend(candidates: Track[], known: Set<string>, ratio: number, size: number): Track[] {
-  const fresh = candidates.filter((track) => isNew(track, known));
-  const familiar = candidates.filter((track) => !isNew(track, known));
-  const perArtist = new Map<string, number>();
-  const take = (pool: Track[]): Track | null => {
-    while (pool.length) {
-      const track = pool.shift()!;
-      const artist = artistsOf(track)[0] ?? "";
-      const count = perArtist.get(artist) ?? 0;
-      if (count >= PER_ARTIST) continue;
-      perArtist.set(artist, count + 1);
-      return track;
-    }
-    return null;
+const DAY = 86_400_000;
+
+export function artistKey(name: string): string {
+  return (name || "")
+    .toLowerCase()
+    .split(/\s*(?:,|&|\bfeat\.?|\bft\.?|\bx\b|\bwith\b)\s*/)[0]!
+    .trim();
+}
+
+export function buildTaste(
+  liked: Track[],
+  recent: Track[],
+  playLog: PlayLogEntry[],
+  onboardingArtists: string[] = [],
+): Taste {
+  const now = Date.now();
+  const artists = new Map<string, ArtistAffinity>();
+  const trackScore = new Map<string, number>();
+  const tracks = new Map<string, Track>();
+
+  const addArtist = (name: string, artistId: string | undefined, w: number) => {
+    const key = artistKey(name);
+    if (!key) return;
+    const cur = artists.get(key) ?? { key, name, score: 0 };
+    cur.score += w;
+    if (!cur.artistId && artistId?.startsWith("dz-art-")) cur.artistId = artistId;
+    artists.set(key, cur);
   };
-  const out: Track[] = [];
-  let owed = 0;
-  while (out.length < size && (fresh.length || familiar.length)) {
-    owed += ratio;
-    const wantNew = owed >= 1;
-    const track = wantNew ? (take(fresh) ?? take(familiar)) : (take(familiar) ?? take(fresh));
-    if (!track) break;
-    if (isNew(track, known)) owed -= 1;
-    out.push(track);
+
+  liked.forEach((t, i) => {
+    tracks.set(t.id, t);
+    trackScore.set(t.id, (trackScore.get(t.id) ?? 0) + 3);
+    addArtist(t.artist, t.artistId, i < 40 ? 3 : 2);
+  });
+  recent.forEach((t) => {
+    if (!tracks.has(t.id)) tracks.set(t.id, t);
+  });
+  for (const e of playLog) {
+    const decay = Math.pow(0.5, Math.max(0, now - e.at) / DAY / 45);
+    const heard = e.durationS > 0 ? Math.min(1, e.playedMs / 1000 / e.durationS) : 0.5;
+    const w = heard >= 0.6 ? 1 : heard >= 0.35 ? 0.35 : -0.7;
+    trackScore.set(e.trackId, (trackScore.get(e.trackId) ?? 0) + w * decay);
+    addArtist(e.artist, e.artistId, w * decay);
+  }
+  onboardingArtists.forEach((name) => addArtist(name, undefined, 1.5));
+
+  const artistScore = new Map<string, number>();
+  artists.forEach((a) => artistScore.set(a.key, a.score));
+
+  const known: { track: Track; score: number }[] = [];
+  const skipped = new Set<string>();
+  tracks.forEach((track, id) => {
+    const s = trackScore.get(id) ?? 0;
+    if (s > 0) known.push({ track, score: s });
+    else if (s < 0) skipped.add(id);
+  });
+  trackScore.forEach((s, id) => {
+    if (s < 0) skipped.add(id);
+  });
+  known.sort((a, b) => b.score - a.score);
+
+  return {
+    artists: [...artists.values()].filter((a) => a.score > 0).sort((a, b) => b.score - a.score),
+    artistScore,
+    known,
+    knownIds: new Set(known.map((k) => k.track.id)),
+    skipped,
+  };
+}
+
+function weightedPick<T>(items: T[], weight: (t: T) => number, n: number): T[] {
+  const pool = items.map((item) => ({ item, w: Math.max(0.0001, weight(item)) }));
+  const out: T[] = [];
+  while (out.length < n && pool.length) {
+    const total = pool.reduce((s, p) => s + p.w, 0);
+    let r = Math.random() * total;
+    let idx = 0;
+    for (; idx < pool.length - 1; idx++) {
+      r -= pool[idx]!.w;
+      if (r <= 0) break;
+    }
+    out.push(pool[idx]!.item);
+    pool.splice(idx, 1);
   }
   return out;
 }
 
-/** the first Dalga batch: radios of the taste seeds, blended to the chosen ratio */
-export async function buildWave(
-  seeds: Track[],
-  heard: Track[],
-  taste: TasteState,
-  known: Set<string>,
-  novelty: WaveNovelty,
-): Promise<Track[]> {
-  const wanted = wantedBy(taste);
-  const ratio = NOVELTY_RATIO[novelty];
-  const skip = new Set([...seeds, ...heard].map((track) => track.id));
-  const pool = new Map<string, { track: Track; score: number }>();
-  const add = (radio: Track[], strength: number) =>
-    radio.forEach((track, position) => {
-      if (skip.has(track.id) || !wanted(track)) return;
-      const score = strength * (1 - position / (radio.length + 10)) - avoidPenalty(track, taste);
-      const entry = pool.get(track.id);
-      if (entry) entry.score += score + 0.4;
-      else pool.set(track.id, { track, score });
-    });
+function dedupe(tracks: Track[]): Track[] {
+  const seen = new Set<string>();
+  const sig = new Set<string>();
+  return tracks.filter((t) => {
+    const s = `${t.title.toLowerCase().trim()}|${artistKey(t.artist)}`;
+    if (seen.has(t.id) || sig.has(s)) return false;
+    seen.add(t.id);
+    sig.add(s);
+    return true;
+  });
+}
 
-  const radios = await Promise.all(seeds.map((seed) => upNext(seed.id).catch(() => [] as Track[])));
-  radios.forEach((radio, r) => add(radio, 1 - r / (seeds.length * 2)));
+function arrange(known: Track[], fresh: Track[]): Track[] {
+  const out: Track[] = [];
+  const total = known.length + fresh.length;
+  const step = known.length ? total / known.length : Infinity;
+  let k = 0;
+  let f = 0;
+  for (let i = 0; i < total; i++) {
+    const wantKnown = k < known.length && (f >= fresh.length || i >= Math.round(k * step + step / 2) - 1);
+    out.push(wantKnown ? known[k++]! : fresh[f++]!);
+  }
+  for (let i = 1; i < out.length; i++) {
+    if (artistKey(out[i]!.artist) !== artistKey(out[i - 1]!.artist)) continue;
+    const j = out.findIndex((t, idx) => idx > i && artistKey(t.artist) !== artistKey(out[i - 1]!.artist));
+    if (j > 0) [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
 
-  // a high share of new artists needs more new material than the seeds' own radios
-  // give: take a few of the new songs found so far as seeds of their own
-  const newFound = () => [...pool.values()].filter((entry) => isNew(entry.track, known));
-  if (ratio >= 0.4 && newFound().length < BATCH * ratio * 1.5) {
-    const extra: Track[] = [];
-    const artists = new Set<string>();
-    for (const entry of newFound().sort((a, b) => b.score - a.score)) {
-      const artist = artistsOf(entry.track)[0] ?? "";
-      if (artists.has(artist)) continue;
-      artists.add(artist);
-      extra.push(entry.track);
-      if (extra.length >= SECOND_HOP) break;
+export async function generateWave(opts: {
+  mood: string;
+  discovery: Discovery;
+  taste: Taste;
+  exclude?: Set<string>;
+  fallback: Track[];
+  size?: number;
+}): Promise<Track[]> {
+  const { mood, discovery, taste, fallback } = opts;
+  const exclude = opts.exclude ?? new Set<string>();
+  const size = opts.size ?? 30;
+  const affinity = (t: Track) => taste.artistScore.get(artistKey(t.artist)) ?? 0;
+
+  let candidates: Track[] = [];
+  const station = MOOD_STATIONS[mood];
+  if (station) {
+    candidates = await fetchRadioTracks({ radioId: station }).catch(() => []);
+  } else {
+    let seeds: { name: string; artistId?: string }[] = weightedPick(
+      taste.artists.slice(0, discovery === "familiar" ? 6 : 12),
+      (a) => a.score,
+      discovery === "fresh" ? 5 : 4,
+    );
+    if (!seeds.length) {
+      const names = new Map<string, { name: string; artistId?: string }>();
+      for (const t of fallback) {
+        const key = artistKey(t.artist);
+        if (key && !names.has(key)) names.set(key, { name: t.artist, artistId: t.artistId });
+        if (names.size >= 4) break;
+      }
+      seeds = [...names.values()];
     }
-    const more = await Promise.all(extra.map((seed) => upNext(seed.id).catch(() => [] as Track[])));
-    more.forEach((radio) => add(radio, 0.6));
+    const results = await Promise.allSettled(
+      seeds.map((s) => fetchRadioTracks({ artistId: s.artistId, artist: s.name })),
+    );
+    candidates = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   }
 
-  const ranked = [...pool.values()].sort((a, b) => b.score - a.score).map((entry) => entry.track);
-  return blend(ranked, known, ratio, BATCH);
+  candidates = dedupe(candidates).filter(
+    (t) => !exclude.has(t.id) && !taste.skipped.has(t.id) && affinity(t) >= 0,
+  );
+
+  const knownShare = { familiar: 0.5, balanced: 0.25, fresh: 0.05 }[discovery];
+  const nKnown = station ? 0 : Math.round(size * knownShare);
+  const known = weightedPick(
+    taste.known.filter((k) => !exclude.has(k.track.id)),
+    (k) => k.score,
+    nKnown,
+  ).map((k) => k.track);
+  const knownIds = new Set(known.map((t) => t.id));
+
+  const rank = (t: Track) => {
+    const s = Math.max(0, affinity(t));
+    if (discovery === "familiar") return 0.15 + s * 3;
+    if (discovery === "balanced") return 1 + s;
+    return s > 0 || taste.knownIds.has(t.id) ? 0.2 : 1.6;
+  };
+  const fresh = weightedPick(
+    candidates.filter((t) => !knownIds.has(t.id) && (discovery !== "fresh" || !taste.knownIds.has(t.id))),
+    rank,
+    size - known.length,
+  );
+
+  const wave = arrange(known, fresh);
+  if (wave.length) return wave;
+  return dedupe(fallback).filter((t) => !exclude.has(t.id)).slice(0, size);
 }

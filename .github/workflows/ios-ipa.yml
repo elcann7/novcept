@@ -1,9 +1,5 @@
 name: Build unsigned IPA
 
-# release: the app with its javascript inside, works anywhere (install with SideStore)
-# debug:   a development client that loads the javascript from `npx expo start`
-#          on the pc, for fast iteration on the design and logic
-
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +21,6 @@ jobs:
     timeout-minutes: 60
     env:
       CONFIGURATION: ${{ (inputs.variant || 'release') == 'debug' && 'Debug' || 'Release' }}
-      # public by design (row level security protects the data); inlined into the js bundle
       EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
     steps:
@@ -38,15 +33,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Install JS dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
       - name: Generate native iOS project
         run: npx expo prebuild --platform ios --clean
 
-      - name: Build (no code signing)
+      - name: Build unsigned iOS app
         run: |
           set -o pipefail
           WORKSPACE=$(ls -d ios/*.xcworkspace | head -n 1)
@@ -64,7 +58,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             | tail -n 250
 
-      - name: Package IPA
+      - name: Package unsigned IPA
         run: |
           APP=$(ls -d build/Build/Products/${CONFIGURATION}-iphoneos/*.app | head -n 1)
           mkdir -p Payload

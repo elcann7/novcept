@@ -2,54 +2,30 @@
   "expo": {
     "name": "Novcept",
     "slug": "novcept",
-    "version": "3.2.0",
+    "version": "3.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "scheme": "novcept",
     "userInterfaceStyle": "dark",
+    "backgroundColor": "#09090B",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#09090B"
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.novcept.mobile",
+      "buildNumber": "1",
       "infoPlist": {
-        "UIBackgroundModes": [
-          "audio"
-        ],
+        "UIBackgroundModes": ["audio"],
+        "NSPhotoLibraryUsageDescription": "Allow Novcept to pick a profile photo, banner, or playlist cover.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#09090B",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      },
-      "predictiveBackGestureEnabled": false,
-      "package": "com.novcept.app"
-    },
-    "web": {
-      "favicon": "./assets/favicon.png",
-      "output": "single",
-      "bundler": "metro"
-    },
     "plugins": [
       "expo-router",
-      "expo-status-bar",
-      "expo-image",
-      [
-        "expo-font",
-        {
-          "fonts": [
-            "./assets/fonts/NovceptText-Regular.ttf",
-            "./assets/fonts/NovceptText-Medium.ttf",
-            "./assets/fonts/NovceptText-SemiBold.ttf",
-            "./assets/fonts/NovceptText-Bold.ttf",
-            "./assets/fonts/NovceptText-ExtraBold.ttf",
-            "./assets/fonts/NovceptDisplay-Bold.ttf",
-            "./assets/fonts/NovceptDisplay-ExtraBold.ttf"
-          ]
-        }
-      ],
-      "expo-sqlite",
       [
         "expo-audio",
         {
@@ -57,14 +33,13 @@
           "enableBackgroundPlayback": true
         }
       ],
-      "./plugins/withAndroidSigning",
-      "expo-splash-screen",
-      "expo-localization"
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Novcept to pick a profile photo, banner, or playlist cover."
+        }
+      ]
     ],
-    "scheme": [
-      "novcept"
-    ],
-    "backgroundColor": "#09090B",
     "experiments": {
       "typedRoutes": false
     }

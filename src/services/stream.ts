@@ -1,7 +1,7 @@
-// audio stream urls straight from youtube's player endpoint. the catalog uses
-// youtubei.js, but its player request for these clients leaves out device fields
-// youtube now checks, so streams get their own small request.
-import type { AudioStream } from "./types";
+// Direct full-length YouTube AAC audio stream resolver for iOS (Expo Go + IPA).
+// Scores candidate YouTube Music results by title + artist + duration match so a 2:46 track
+// never accidentally plays a 5:51 cover or compilation.
+import type { Track } from "../types/music";
 
 interface PlayerClient {
   name: string;
@@ -11,8 +11,6 @@ interface PlayerClient {
   extra: Record<string, string | number>;
 }
 
-// device clients whose aac urls play without a po token. VISIONOS serves the whole
-// file; the others are kept as a fallback and probed (some stop after ~1 MB).
 const CLIENTS: PlayerClient[] = [
   {
     name: "VISIONOS",
@@ -44,11 +42,15 @@ const CLIENTS: PlayerClient[] = [
 const AAC_ITAGS = [140, 139];
 const PROBE_FROM_END = 100;
 
-let visitor: Promise<string> | null = null;
+let visitorPromise: Promise<string> | null = null;
+const videoIdCache = new Map<string, string>();
+const streamCache = new Map<
+  string,
+  { url: string; durationS: number; videoId: string; userAgent: string; expiresAt: number }
+>();
 
-/** youtube's anonymous session id, the same one youtube.com hands a new browser */
-function visitorData(): Promise<string> {
-  visitor ??= fetch("https://www.youtube.com/sw.js_data")
+function getVisitorData(): Promise<string> {
+  visitorPromise ??= fetch("https://www.youtube.com/sw.js_data")
     .then((res) => res.text())
     .then((body) => {
       const data = JSON.parse(body.replace(/^\)\]\}'/, ""));
@@ -56,11 +58,125 @@ function visitorData(): Promise<string> {
       if (typeof id !== "string" || !id) throw new Error("no visitor data");
       return id;
     })
-    .catch((error) => {
-      visitor = null;
-      throw error;
+    .catch((err) => {
+      visitorPromise = null;
+      throw err;
     });
-  return visitor;
+  return visitorPromise;
+}
+
+function norm(s: string) {
+  return s.toLowerCase().replace(/[^a-z0-9\u0400-\u04ff]/g, "");
+}
+
+export async function findYouTubeSongId(title: string, artist: string, expectedDurationS = 0): Promise<string> {
+  const key = `${title.toLowerCase()}::${artist.toLowerCase()}::${Math.round(expectedDurationS)}`;
+  if (videoIdCache.has(key)) return videoIdCache.get(key)!;
+
+  try {
+    const res = await fetch("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://music.youtube.com",
+        Referer: "https://music.youtube.com/",
+      },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: "WEB_REMIX",
+            clientVersion: "1.20250219.01.00",
+            hl: "en",
+            gl: "US",
+          },
+        },
+        query: `${artist} ${title}`,
+        params: "EgWKAQIIAWoMEAMQBBAJEAoQBRAV",
+      }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const candidates: Array<{ videoId: string; title: string; meta: string; durationS: number }> = [];
+      const seen = new Set<string>();
+      const walk = (node: any) => {
+        if (!node || typeof node !== "object") return;
+        if (node.musicResponsiveListItemRenderer) {
+          const r = node.musicResponsiveListItemRenderer;
+          const vid: string | undefined =
+            r.playlistItemData?.videoId ||
+            r.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint
+              ?.watchEndpoint?.videoId;
+          if (vid && vid.length === 11 && !seen.has(vid)) {
+            seen.add(vid);
+            const cols = r.flexColumns || [];
+            const tStr = (cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [])
+              .map((x: any) => x.text)
+              .join("");
+            const mStr = (cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [])
+              .map((x: any) => x.text)
+              .join("");
+            const durMatch = /\b(\d+):(\d{2})\b/.exec(mStr);
+            const dur = durMatch ? Number(durMatch[1]) * 60 + Number(durMatch[2]) : 0;
+            candidates.push({ videoId: vid, title: tStr, meta: mStr, durationS: dur });
+          }
+        }
+        if (Array.isArray(node)) node.forEach(walk);
+        else Object.values(node).forEach(walk);
+      };
+      walk(data);
+
+      if (candidates.length > 0) {
+        const wantTitle = norm(title);
+        const wantArtist = norm(artist.split(/,|&|feat/i)[0] || artist);
+        const scored = candidates.map((c, idx) => {
+          let score = Math.max(0, 10 - idx);
+          if (norm(c.title).includes(wantTitle) || wantTitle.includes(norm(c.title))) score += 12;
+          if (norm(c.meta).includes(wantArtist)) score += 14;
+          if (expectedDurationS > 0 && c.durationS > 0) {
+            const diff = Math.abs(c.durationS - expectedDurationS);
+            if (diff <= 6) score += 16;
+            else if (diff <= 18) score += 8;
+            else if (diff > 45) score -= 12;
+          }
+          return { vid: c.videoId, score };
+        });
+        scored.sort((a, b) => b.score - a.score);
+        const best = scored[0]!.vid;
+        videoIdCache.set(key, best);
+        return best;
+      }
+    }
+  } catch {
+    // fallback below
+  }
+
+  const res2 = await fetch("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://music.youtube.com",
+      Referer: "https://music.youtube.com/",
+    },
+    body: JSON.stringify({
+      context: {
+        client: {
+          clientName: "WEB_REMIX",
+          clientVersion: "1.20250219.01.00",
+          hl: "en",
+          gl: "US",
+        },
+      },
+      query: `${artist} ${title} audio`,
+    }),
+  });
+  const text2 = await res2.text();
+  const match2 = /"videoId":"([a-zA-Z0-9_-]{11})"/.exec(text2);
+  if (match2?.[1]) {
+    videoIdCache.set(key, match2[1]);
+    return match2[1];
+  }
+  throw new Error("No playable YouTube match found");
 }
 
 async function playerRequest(videoId: string, client: PlayerClient, visitorId: string) {
@@ -105,10 +221,20 @@ async function servesWholeFile(url: string, length?: number): Promise<boolean> {
   }
 }
 
-export async function resolveStream(videoId: string): Promise<AudioStream> {
+export async function resolveVideoStream(videoId: string): Promise<{
+  url: string;
+  durationS: number;
+  videoId: string;
+  userAgent: string;
+}> {
+  const cached = streamCache.get(videoId);
+  if (cached && cached.expiresAt - Date.now() > 10 * 60_000) {
+    return { url: cached.url, durationS: cached.durationS, videoId: cached.videoId, userAgent: cached.userAgent };
+  }
+
   const failures: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
-    const visitorId = await visitorData();
+    const visitorId = await getVisitorData();
     for (const client of CLIENTS) {
       try {
         const data = await playerRequest(videoId, client, visitorId);
@@ -117,36 +243,56 @@ export async function resolveStream(videoId: string): Promise<AudioStream> {
           failures.push(`${client.name}: ${data?.playabilityStatus?.reason || status}`);
           continue;
         }
-        const formats: any[] = data?.streamingData?.adaptiveFormats ?? [];
+        const formats: Array<{ itag?: number; url?: string; contentLength?: string; approxDurationMs?: string }> =
+          data?.streamingData?.adaptiveFormats ?? [];
         const format = AAC_ITAGS.map((itag) =>
           formats.find((f) => f.itag === itag && typeof f.url === "string"),
         ).find(Boolean);
-        if (!format) {
+        if (!format?.url) {
           failures.push(`${client.name}: no aac url`);
           continue;
         }
         const length = Number(format.contentLength) > 0 ? Number(format.contentLength) : undefined;
         if (!(await servesWholeFile(format.url, length))) {
-          failures.push(`${client.name}: url stops part way`);
+          failures.push(`${client.name}: partial stream`);
           continue;
         }
         const params = new URL(format.url).searchParams;
         const expire = Number(params.get("expire"));
         const durationS = Number(params.get("dur")) || Number(format.approxDurationMs) / 1000 || 0;
-        return {
+        const entry = {
           url: format.url,
-          mimeType: "audio/mp4",
-          ...(length ? { contentLength: length } : {}),
-          ...(durationS > 0 ? { durationS } : {}),
-          expiresAt: Number.isFinite(expire) && expire > 0 ? expire * 1000 : Date.now() + 5 * 3600_000,
-          client: client.name,
+          durationS,
+          videoId,
+          userAgent: client.userAgent,
+          expiresAt: Number.isFinite(expire) && expire > 0 ? expire * 1000 : Date.now() + 4 * 3600_000,
         };
-      } catch (error) {
-        failures.push(`${client.name}: ${error instanceof Error ? error.message : String(error)}`);
+        streamCache.set(videoId, entry);
+        return { url: entry.url, durationS: entry.durationS, videoId, userAgent: entry.userAgent };
+      } catch (err) {
+        failures.push(`${client.name}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    // a refused session gets a fresh visitor id once
-    visitor = null;
+    visitorPromise = null;
   }
-  throw new Error(`No playable stream (${failures.join("; ")})`);
+  throw new Error(`Stream unavailable (${failures.slice(0, 2).join("; ")})`);
+}
+
+export async function resolveTrackStream(track: Track): Promise<{
+  url: string;
+  durationS: number;
+  videoId?: string;
+  userAgent?: string;
+}> {
+  let vid = track.videoId;
+  if (!vid && track.id.startsWith("yt-")) {
+    vid = track.id.slice(3);
+  }
+  if (!vid && /^[a-zA-Z0-9_-]{11}$/.test(track.id)) {
+    vid = track.id;
+  }
+  if (!vid) {
+    vid = await findYouTubeSongId(track.title, track.artist, track.durationS);
+  }
+  return resolveVideoStream(vid);
 }

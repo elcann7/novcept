@@ -1,0 +1,1368 @@
+// Unified Novcept-Mobile Zustand Store (exact functional mirror of Novcept-PC):
+// Playback (expo-audio + Lock Screen + Speed/Pitch FX + Best Parts + Synced Lyrics),
+// Navigation (4 bottom tabs + back stack), Library, Playlists, Offline Downloads & Smart Cache,
+// Listening Stats, Profile Showcase, Settings, Action Sheet, and Bidirectional Supabase Cloud Sync.
+import { create } from "zustand";
+import type { Session } from "@supabase/supabase-js";
+import * as Haptics from "expo-haptics";
+import type {
+  Artist,
+  AudioQuality,
+  AuthProvider,
+  AuthUser,
+  CacheMode,
+  CachedTrackEntry,
+  DownloadedTrackEntry,
+  EffectsState,
+  HomeCatalog,
+  LyricsData,
+  Mix,
+  PeakWindow,
+  PlayLogEntry,
+  Playlist,
+  ProfileSectionKey,
+  ProfileSections,
+  RouteView,
+  RowDensity,
+  TabKey,
+  ThemeSurface,
+  Track,
+} from "../types/music";
+import { getStringSync, setStringAsync } from "../services/storage";
+import { audioEngine, isNativeDspAvailable } from "../services/audioEngine";
+import { fetchHomeCatalog, fetchRadioTracks } from "../services/catalog";
+import { resolveTrackStream } from "../services/stream";
+import {
+  backgroundCacheTrack,
+  clearAudioCache,
+  clearDownloadedTracks,
+  deleteCachedTrack,
+  deleteDownloadedTrack,
+  downloadTrackOffline,
+  getOfflineUri,
+  listCachedTracks,
+  listDownloadedTracks,
+} from "../services/offline";
+import { detectBestPart, loadTrackLyrics } from "../services/lyrics";
+import { artistKey, buildTaste, generateWave } from "../services/wave";
+import {
+  getSession,
+  onAuthChange,
+  providersFromSupabase,
+  signOut as supabaseSignOut,
+  userFromSupabase,
+} from "../services/supabase";
+import { playlistCloudId, runCloudSync } from "../services/cloudSync";
+
+export const DEFAULT_EFFECTS: EffectsState = {
+  rate: 1,
+  linked: true,
+  semitones: 0,
+  reverb: 0,
+  reverbPreset: "hall",
+  eqOn: false,
+  eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  keepAcrossTracks: false,
+};
+
+export const DEFAULT_PROFILE_SECTIONS: ProfileSections = {
+  anthem: true,
+  activity: true,
+  topSongs: true,
+  topArtists: true,
+  playlists: true,
+  recent: true,
+};
+
+export interface ActionSheetItem {
+  label: string;
+  danger?: boolean;
+  onSelect: () => void;
+}
+
+interface PersistedData {
+  liked: Track[];
+  recent: Track[];
+  playlists: Playlist[];
+  playLog: PlayLogEntry[];
+  searchHistory: string[];
+  displayName: string;
+  handle: string;
+  profileAvatar?: string | null;
+  profileBanner?: string | null;
+  profileBio?: string;
+  autoplay: boolean;
+  bestParts: boolean;
+  waveDiscovery: "familiar" | "balanced" | "fresh";
+  waveMood: string;
+  lyricsSize: "small" | "medium" | "large";
+  effects: EffectsState;
+  customEq?: number[];
+  themeSurface?: ThemeSurface;
+  ambientGlow?: number;
+  rowDensity?: RowDensity;
+  audioQuality?: AudioQuality;
+  cloudSync?: boolean;
+  cacheCapMb?: number;
+  cacheMode?: CacheMode;
+  pinnedTrack?: Track | null;
+  pinnedArtists?: Artist[];
+  profileSections?: Partial<ProfileSections>;
+  onboardingDone?: boolean;
+  tasteGenres?: string[];
+  tasteArtists?: string[];
+  deletedLikes?: Record<string, number>;
+  deletedPlaylists?: Record<string, number>;
+  profileUpdatedAt?: number;
+}
+
+export type SettingsPatch = Partial<
+  Pick<
+    AppState,
+    | "displayName"
+    | "handle"
+    | "autoplay"
+    | "lyricsSize"
+    | "profileBio"
+    | "themeSurface"
+    | "ambientGlow"
+    | "rowDensity"
+    | "audioQuality"
+    | "cloudSync"
+    | "cacheCapMb"
+    | "cacheMode"
+    | "bestParts"
+  >
+>;
+
+const STORAGE_KEY = "novcept.mobile.v3.state";
+
+function loadPersisted(): Partial<PersistedData> {
+  try {
+    const raw = getStringSync(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<PersistedData>) : {};
+  } catch {
+    return {};
+  }
+}
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function savePersisted(getState: () => AppState) {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    try {
+      const s = getState();
+      const payload: PersistedData = {
+        liked: s.liked.slice(0, 500),
+        recent: s.recent.slice(0, 60),
+        playlists: s.playlists.slice(0, 100),
+        playLog: s.playLog.slice(0, 1000),
+        searchHistory: s.searchHistory.slice(0, 15),
+        displayName: s.displayName,
+        handle: s.handle,
+        profileAvatar: s.profileAvatar,
+        profileBanner: s.profileBanner,
+        profileBio: s.profileBio,
+        autoplay: s.autoplay,
+        bestParts: s.bestParts,
+        waveDiscovery: s.waveDiscovery,
+        waveMood: s.waveMood,
+        lyricsSize: s.lyricsSize,
+        effects: s.effects,
+        customEq: s.customEq,
+        themeSurface: s.themeSurface,
+        ambientGlow: s.ambientGlow,
+        rowDensity: s.rowDensity,
+        audioQuality: s.audioQuality,
+        cloudSync: s.cloudSync,
+        cacheCapMb: s.cacheCapMb,
+        cacheMode: s.cacheMode,
+        pinnedTrack: s.pinnedTrack,
+        pinnedArtists: s.pinnedArtists,
+        profileSections: s.profileSections,
+        onboardingDone: s.onboardingDone,
+        tasteGenres: s.tasteGenres,
+        tasteArtists: s.tasteArtists,
+        deletedLikes: s.deletedLikes,
+        deletedPlaylists: s.deletedPlaylists,
+        profileUpdatedAt: s.profileUpdatedAt,
+      };
+      setStringAsync(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore
+    }
+  }, 450);
+}
+
+function dedupeTracks(list: Track[]): Track[] {
+  const seen = new Set<string>();
+  const sig = new Set<string>();
+  return list.filter((t) => {
+    if (!t?.id || seen.has(t.id)) return false;
+    const key = `${t.title.toLowerCase().replace(/\s+/g, " ").trim()}|${artistKey(t.artist)}`;
+    if (sig.has(key)) return false;
+    seen.add(t.id);
+    sig.add(key);
+    return true;
+  });
+}
+
+function buildMixes(cat: HomeCatalog): Mix[] {
+  const defs = [
+    { id: "mix-1", num: "01", title: "Daily Mix 1", rgb: "204, 86, 82", tracks: dedupeTracks([...cat.indie.slice(0, 10), ...cat.topTracks.slice(0, 6)]) },
+    { id: "mix-2", num: "02", title: "Daily Mix 2", rgb: "164, 96, 194", tracks: dedupeTracks([...cat.night.slice(0, 10), ...cat.topTracks.slice(4, 10)]) },
+    { id: "mix-3", num: "03", title: "Daily Mix 3", rgb: "68, 152, 114", tracks: dedupeTracks([...cat.alt.slice(0, 10), ...cat.night.slice(2, 8)]) },
+    { id: "mix-4", num: "04", title: "Daily Mix 4", rgb: "198, 142, 74", tracks: dedupeTracks([...cat.synth.slice(0, 10), ...cat.topTracks.slice(2, 8)]) },
+    { id: "mix-5", num: "05", title: "Daily Mix 5", rgb: "194, 78, 134", tracks: dedupeTracks([...cat.indie.slice(4, 14), ...cat.alt.slice(2, 8)]) },
+    { id: "mix-6", num: "06", title: "Daily Mix 6", rgb: "74, 128, 198", tracks: dedupeTracks([...cat.topTracks.slice(6, 16), ...cat.night.slice(4, 10)]) },
+  ];
+  return defs
+    .filter((d) => d.tracks.length > 0)
+    .map((d) => ({
+      id: d.id,
+      num: d.num,
+      title: d.title,
+      subtitle: [...new Set(d.tracks.map((t) => t.artist))].slice(0, 3).join(", "),
+      rgb: d.rgb,
+      tracks: d.tracks,
+    }));
+}
+
+function hapticLight() {
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+}
+
+export interface AppState {
+  // Navigation
+  activeTab: TabKey;
+  stack: RouteView[];
+  route: RouteView;
+  switchTab: (tab: TabKey) => void;
+  navigate: (next: RouteView) => void;
+  goBack: () => void;
+
+  // Modals / Sheets
+  fullscreen: boolean;
+  setFullscreen: (on: boolean) => void;
+  fxSheetOpen: boolean;
+  setFxSheetOpen: (on: boolean) => void;
+  waveModalOpen: boolean;
+  setWaveModalOpen: (on: boolean) => void;
+  createPlaylistModalOpen: boolean;
+  setCreatePlaylistModalOpen: (on: boolean) => void;
+  authModalOpen: boolean;
+  setAuthModalOpen: (on: boolean) => void;
+  actionSheet: { open: boolean; title?: string; subtitle?: string; artwork?: string; items: ActionSheetItem[] };
+  openActionSheet: (opts: { title?: string; subtitle?: string; artwork?: string; items: ActionSheetItem[] }) => void;
+  closeActionSheet: () => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  searchHistory: string[];
+  addSearchHistory: (q: string) => void;
+  toast: string | null;
+  showToast: (msg: string, ms?: number) => void;
+
+  // Home Catalog
+  catalog: HomeCatalog | null;
+  mixes: Mix[];
+  catalogLoading: boolean;
+  catalogError: string | null;
+  loadCatalog: (force?: boolean) => Promise<void>;
+
+  // Taste Onboarding
+  onboardingDone: boolean;
+  onboardingOpen: boolean;
+  tasteGenres: string[];
+  tasteArtists: string[];
+  setOnboardingOpen: (on: boolean) => void;
+  saveTastePreferences: (genres: string[], artists: string[]) => void;
+  skipOnboarding: () => void;
+
+  // Offline Downloads & Cache
+  downloadedTracks: DownloadedTrackEntry[];
+  downloadsBytes: number;
+  downloadingIds: string[];
+  refreshDownloadsList: () => Promise<void>;
+  downloadTrack: (track: Track) => Promise<void>;
+  downloadPlaylist: (tracks: Track[]) => Promise<void>;
+  removeDownload: (trackIdOrKey: string) => Promise<void>;
+  clearDownloads: () => Promise<void>;
+
+  cachedTracks: CachedTrackEntry[];
+  cacheBytes: number;
+  refreshCacheList: () => Promise<void>;
+  deleteCached: (cacheKey: string) => Promise<void>;
+  clearCache: () => Promise<void>;
+
+  // Profile Showcase
+  pinnedTrack: Track | null;
+  pinnedArtists: Artist[];
+  profileSections: ProfileSections;
+  setPinnedTrack: (track: Track | null) => void;
+  setPinnedArtists: (artists: Artist[]) => void;
+  toggleProfileSection: (key: ProfileSectionKey) => void;
+
+  // Player
+  queue: Track[];
+  queueIndex: number;
+  playing: boolean;
+  loading: boolean;
+  position: number;
+  duration: number;
+  error: string | null;
+  shuffle: boolean;
+  repeat: "off" | "all" | "one";
+  radio: boolean;
+  autoplay: boolean;
+  bestParts: boolean;
+  peakWindow: PeakWindow | null;
+  lyrics: LyricsData | null;
+  lyricsLoading: boolean;
+  lyricsOffsetS: number;
+  effects: EffectsState;
+  customEq: number[];
+  nativeDspAvailable: boolean;
+  saveCustomEq: (eq: number[]) => void;
+
+  playTracks: (tracks: Track[], startIdx?: number, opts?: { radio?: boolean }) => Promise<void>;
+  playTrack: (track: Track) => Promise<void>;
+  togglePlay: () => void;
+  nextTrack: () => Promise<void>;
+  prevTrack: () => Promise<void>;
+  seekTo: (sec: number) => void;
+  jumpToQueue: (idx: number) => Promise<void>;
+  addToQueue: (track: Track) => void;
+  playNext: (track: Track) => void;
+  removeFromQueue: (idx: number) => void;
+  clearUpcoming: () => void;
+  setShuffle: (on: boolean) => void;
+  cycleRepeat: () => void;
+  setEffects: (patch: Partial<EffectsState>) => void;
+  resetEffects: () => void;
+  setBestParts: (on: boolean) => void;
+  setLyricsOffsetS: (sec: number) => void;
+
+  // Wave
+  waveMood: string;
+  waveDiscovery: "familiar" | "balanced" | "fresh";
+  waveBusy: boolean;
+  setWaveDiscovery: (d: "familiar" | "balanced" | "fresh") => void;
+  startWave: (moodId?: string) => Promise<void>;
+
+  // Library & Playlists
+  liked: Track[];
+  recent: Track[];
+  playlists: Playlist[];
+  playLog: PlayLogEntry[];
+  toggleLike: (track: Track) => void;
+  createPlaylist: (opts?: string | { name?: string; description?: string; cover?: string; pinned?: boolean }) => Playlist;
+  renamePlaylist: (id: string, name: string, description?: string, cover?: string | null) => void;
+  deletePlaylist: (id: string) => void;
+  togglePinPlaylist: (id: string) => void;
+  addTrackToPlaylist: (playlistId: string, track: Track) => boolean;
+  removeTrackFromPlaylist: (playlistId: string, index: number) => void;
+
+  // Profile & Settings
+  displayName: string;
+  handle: string;
+  profileAvatar: string | null;
+  updateProfileAvatar: (avatar: string | null) => void;
+  profileBanner: string | null;
+  updateProfileBanner: (banner: string | null) => void;
+  profileBio: string;
+  lyricsSize: "small" | "medium" | "large";
+  themeSurface: ThemeSurface;
+  ambientGlow: number;
+  rowDensity: RowDensity;
+  audioQuality: AudioQuality;
+  cloudSync: boolean;
+  cacheCapMb: number;
+  cacheMode: CacheMode;
+  updateSettings: (patch: SettingsPatch) => void;
+  clearHistory: () => void;
+
+  // Account & Cloud Sync
+  authUser: AuthUser | null;
+  connectedProviders: AuthProvider[];
+  refreshAuthSession: () => Promise<void>;
+  applyAuthSession: (session: Session | null) => void;
+  signOutAccount: () => Promise<void>;
+
+  syncStatus: "idle" | "syncing" | "synced" | "error";
+  lastSyncedAt: number | null;
+  syncError: string | null;
+  deletedLikes: Record<string, number>;
+  deletedPlaylists: Record<string, number>;
+  profileUpdatedAt: number;
+  syncNow: (silent?: boolean) => Promise<void>;
+}
+
+const persisted = loadPersisted();
+const initialEffects: EffectsState = {
+  ...DEFAULT_EFFECTS,
+  ...(persisted.effects || {}),
+  eq:
+    Array.isArray(persisted.effects?.eq) && persisted.effects.eq.length === 10
+      ? persisted.effects.eq
+      : [...DEFAULT_EFFECTS.eq],
+};
+const initialCustomEq: number[] =
+  Array.isArray(persisted.customEq) && persisted.customEq.length === 10
+    ? persisted.customEq
+    : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const waveIds = new Set<string>();
+
+let loadToken = 0;
+let endedToken = -1;
+let expectedDurationS = 0;
+let loggedTrackKey = "";
+let listenTrackKey = "";
+let activeListenSec = 0;
+let lastListenTickMs = 0;
+let lastPlayLogSyncSec = 0;
+let loggedEntryAt = 0;
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+let catalogToken = 0;
+let syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Native expo-router navigation bridge (registered by app/_layout.tsx)
+let routerBridge: {
+  switchTab: (tab: TabKey) => void;
+  navigate: (next: RouteView) => void;
+  goBack: () => void;
+} | null = null;
+
+export function registerRouterBridge(bridge: typeof routerBridge) {
+  routerBridge = bridge;
+}
+
+// Fast in-memory fallback cache for album/artist objects passed through native route params
+const routeFallbackAlbums = new Map<string, import("../types/music").Album>();
+const routeFallbackArtists = new Map<string, Artist>();
+export function getRouteFallbackAlbum(id: string) {
+  return routeFallbackAlbums.get(id);
+}
+export function getRouteFallbackArtist(id: string) {
+  return routeFallbackArtists.get(id);
+}
+
+export const useAppStore = create<AppState>((set, get) => {
+  onAuthChange((session) => get().applyAuthSession(session));
+
+  const persist = () => savePersisted(get);
+  const scheduleSync = () => {
+    const st = get();
+    if (!st.authUser || !st.cloudSync) return;
+    if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = setTimeout(() => {
+      syncDebounceTimer = null;
+      void get().syncNow(true);
+    }, 2200);
+  };
+
+  const refillRadioIfNeeded = async () => {
+    const { radio, autoplay, queue, queueIndex } = get();
+    if (!radio || !autoplay || queue.length - queueIndex > 4) return;
+    const seed = queue[queue.length - 1] || queue[queueIndex];
+    if (!seed) return;
+    if (waveIds.has(queue[queueIndex]?.id ?? "")) {
+      try {
+        const s = get();
+        const more = await generateWave({
+          mood: s.waveMood,
+          discovery: s.waveDiscovery,
+          taste: buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists),
+          exclude: new Set([...s.queue.map((t) => t.id), ...s.recent.slice(0, 30).map((t) => t.id)]),
+          fallback: s.catalog?.topTracks || [],
+          size: 16,
+        });
+        if (more.length) {
+          more.forEach((t) => waveIds.add(t.id));
+          set({ queue: [...get().queue, ...more] });
+        }
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    try {
+      const more = await fetchRadioTracks({ artistId: seed.artistId, artist: seed.artist });
+      const have = new Set(get().queue.map((t) => t.id));
+      const fresh = more.filter((t) => !have.has(t.id)).slice(0, 14);
+      if (fresh.length) set({ queue: [...get().queue, ...fresh] });
+    } catch {
+      // ignore
+    }
+  };
+
+  const loadCurrent = async (autoplay = true) => {
+    const { queue, queueIndex, effects, bestParts, cacheMode, cacheCapMb, liked, playLog } = get();
+    const track = queue[queueIndex];
+    if (!track) return;
+
+    if (!effects.keepAcrossTracks && (effects.rate !== 1 || effects.semitones !== 0)) {
+      const nextFx = { ...effects, rate: 1, semitones: 0 };
+      set({ effects: nextFx });
+      audioEngine.setRate(1, nextFx.linked, 0);
+    }
+
+    const token = ++loadToken;
+    endedToken = -1;
+    expectedDurationS = track.durationS || 0;
+
+    set({
+      loading: true,
+      error: null,
+      position: 0,
+      duration: track.durationS || 0,
+      peakWindow: null,
+      lyrics: null,
+      lyricsLoading: true,
+      lyricsOffsetS: 0,
+    });
+
+    const lyricsPromise = loadTrackLyrics(track)
+      .then((lyr) => {
+        if (token === loadToken) set({ lyrics: lyr, lyricsLoading: false });
+        return lyr;
+      })
+      .catch(() => {
+        if (token === loadToken) set({ lyricsLoading: false });
+        return null;
+      });
+
+    try {
+      const offlineUri = getOfflineUri(track.id);
+      let uri = offlineUri || "";
+      let streamDur = track.durationS || 0;
+      let userAgent: string | undefined;
+      let videoId = track.videoId;
+
+      if (!uri) {
+        const resolved = await resolveTrackStream(track);
+        if (token !== loadToken) return;
+        uri = resolved.url;
+        streamDur = resolved.durationS || streamDur;
+        userAgent = resolved.userAgent;
+        videoId = resolved.videoId || videoId;
+
+        // Smart background auto-cache
+        const isLiked = liked.some((t) => t.id === track.id);
+        const playCount = playLog.reduce((n, e) => (e.trackId === track.id ? n + 1 : n), 0);
+        const shouldCache = cacheMode === "all" || (cacheMode === "favorites" && (isLiked || playCount >= 2));
+        if (shouldCache) {
+          backgroundCacheTrack({ ...track, videoId }, uri, userAgent, cacheCapMb, () => {
+            void get().refreshCacheList();
+          });
+        }
+      }
+
+      const enriched: Track = videoId ? { ...track, videoId } : track;
+      expectedDurationS = streamDur || track.durationS || 0;
+      let startAt = 0;
+      let peak: PeakWindow | null = null;
+      if (bestParts) {
+        const lyr = await lyricsPromise;
+        if (token !== loadToken) return;
+        peak = await detectBestPart(enriched, streamDur || track.durationS, lyr);
+        if (token !== loadToken) return;
+        startAt = peak.start;
+      }
+
+      const dur = await audioEngine.load(uri, {
+        startAt,
+        autoplay,
+        track: enriched,
+        headers: userAgent ? { "User-Agent": userAgent } : undefined,
+      });
+      if (token !== loadToken) return;
+
+      // Guard against iOS AVPlayer reporting 2x duration on fragmented YouTube AAC fMP4 streams
+      const safeDur =
+        expectedDurationS > 20 && dur > expectedDurationS * 1.35
+          ? expectedDurationS
+          : dur || expectedDurationS;
+      const finalDur = safeDur || streamDur || track.durationS;
+      if (finalDur > 0) expectedDurationS = finalDur;
+      if (!peak && finalDur > 48) {
+        void lyricsPromise.then((lyr) =>
+          detectBestPart(enriched, finalDur, lyr).then((p) => {
+            if (token === loadToken) set({ peakWindow: p });
+          }),
+        );
+      }
+
+      set({ loading: false, duration: finalDur, peakWindow: peak });
+      void refillRadioIfNeeded();
+    } catch (err) {
+      if (token !== loadToken) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      set({ loading: false, playing: false, error: msg });
+      get().showToast(`Playback error: ${msg.slice(0, 60)}`);
+    }
+  };
+
+  const advance = async (fromEnd: boolean) => {
+    const { queue, queueIndex, repeat } = get();
+    if (fromEnd && repeat === "one") {
+      endedToken = -1;
+      audioEngine.seek(0);
+      audioEngine.play();
+      return;
+    }
+    if (queueIndex + 1 < queue.length) {
+      set({ queueIndex: queueIndex + 1 });
+      await loadCurrent(true);
+    } else if (repeat === "all" && queue.length) {
+      set({ queueIndex: 0 });
+      await loadCurrent(true);
+    } else {
+      await refillRadioIfNeeded();
+      if (get().queueIndex + 1 < get().queue.length) {
+        set({ queueIndex: get().queueIndex + 1 });
+        await loadCurrent(true);
+      } else {
+        set({ playing: false });
+      }
+    }
+  };
+
+  audioEngine.bind({
+    onState: (snap) => {
+      const s = get();
+      let dur = snap.duration > 0 ? snap.duration : s.duration;
+      // Prevent iOS AVPlayer fMP4 2x duration bug (e.g. 2:46 Snowman reported as 5:31)
+      if (expectedDurationS > 20 && dur > expectedDurationS * 1.35) {
+        dur = expectedDurationS;
+      }
+      const nextPos = Math.min(snap.position, dur || snap.position);
+      const posMoved = Math.abs(nextPos - s.position) >= 0.2;
+      const durChanged = Math.abs(dur - s.duration) >= 0.5;
+      if (posMoved || durChanged || snap.playing !== s.playing) {
+        set({
+          position: nextPos,
+          duration: dur,
+          playing: snap.playing,
+        });
+      }
+
+      const cur = s.queue[s.queueIndex];
+      if (cur && !s.loading) {
+        const key = `${s.queueIndex}:${cur.id}`;
+        if (listenTrackKey !== key) {
+          listenTrackKey = key;
+          activeListenSec = 0;
+          lastListenTickMs = snap.playing ? Date.now() : 0;
+          lastPlayLogSyncSec = 0;
+          loggedEntryAt = 0;
+        }
+        if (snap.playing) {
+          const now = Date.now();
+          if (lastListenTickMs > 0) {
+            const dt = (now - lastListenTickMs) / 1000;
+            if (dt > 0 && dt <= 2.5) activeListenSec += dt;
+          }
+          lastListenTickMs = now;
+
+          const needed = Math.min(30, Math.max(12, (dur || cur.durationS || 60) * 0.45));
+          if (loggedTrackKey !== key && activeListenSec >= needed) {
+            loggedTrackKey = key;
+            loggedEntryAt = now;
+            lastPlayLogSyncSec = activeListenSec;
+            const entry: PlayLogEntry = {
+              trackId: cur.id,
+              title: cur.title,
+              artist: cur.artist,
+              artistId: cur.artistId,
+              artwork: cur.artwork,
+              durationS: dur || cur.durationS || 180,
+              playedMs: Math.round(activeListenSec * 1000),
+              at: loggedEntryAt,
+            };
+            const nextRecent = [cur, ...s.recent.filter((t) => t.id !== cur.id)].slice(0, 60);
+            set({ recent: nextRecent, playLog: [entry, ...s.playLog].slice(0, 1000) });
+            persist();
+            scheduleSync();
+          } else if (loggedTrackKey === key && loggedEntryAt > 0 && activeListenSec - lastPlayLogSyncSec >= 5) {
+            lastPlayLogSyncSec = activeListenSec;
+            set({
+              playLog: s.playLog.map((e) =>
+                e.at === loggedEntryAt && e.trackId === cur.id
+                  ? { ...e, playedMs: Math.round(activeListenSec * 1000) }
+                  : e,
+              ),
+            });
+            persist();
+          }
+        } else {
+          lastListenTickMs = 0;
+        }
+      } else {
+        lastListenTickMs = 0;
+      }
+
+      // Best Parts auto-advance
+      if (
+        s.bestParts &&
+        s.peakWindow &&
+        snap.playing &&
+        !s.loading &&
+        snap.position >= s.peakWindow.end - 0.3 &&
+        endedToken !== loadToken
+      ) {
+        endedToken = loadToken;
+        void advance(true);
+      }
+    },
+    onEnded: () => {
+      if (endedToken === loadToken) return;
+      endedToken = loadToken;
+      void advance(true);
+    },
+    onError: (msg) => set({ error: msg, loading: false }),
+    onRemoteCommand: (ev) => {
+      if (ev.command === "play") audioEngine.play();
+      else if (ev.command === "pause") audioEngine.pause();
+      else if (ev.command === "toggle") get().togglePlay();
+      else if (ev.command === "next") void get().nextTrack();
+      else if (ev.command === "prev") void get().prevTrack();
+      else if (ev.command === "seek" && typeof ev.position === "number") get().seekTo(ev.position);
+    },
+  });
+
+  audioEngine.setRate(initialEffects.rate, initialEffects.linked, initialEffects.semitones);
+  audioEngine.setReverb(initialEffects.reverb, initialEffects.reverbPreset);
+  audioEngine.setEqualizer(initialEffects.eqOn, initialEffects.eq);
+
+  return {
+    activeTab: "home",
+    stack: [{ name: "home" }],
+    route: { name: "home" },
+    switchTab: (tab) => {
+      hapticLight();
+      const next: RouteView = { name: tab };
+      set({ activeTab: tab, stack: [next], route: next });
+      routerBridge?.switchTab(tab);
+    },
+    navigate: (next) => {
+      if (next.name === "album" && next.album) routeFallbackAlbums.set(next.id, next.album);
+      if (next.name === "artist" && next.artist) routeFallbackArtists.set(next.id, next.artist);
+      const tab: TabKey =
+        next.name === "home" || next.name === "search" || next.name === "library" || next.name === "profile"
+          ? next.name
+          : get().activeTab;
+      if (next.name === "home" || next.name === "search" || next.name === "library" || next.name === "profile") {
+        set({ activeTab: tab, stack: [next], route: next });
+      } else {
+        set({ stack: [...get().stack, next], route: next });
+      }
+      routerBridge?.navigate(next);
+    },
+    goBack: () => {
+      if (routerBridge) {
+        routerBridge.goBack();
+        return;
+      }
+      const stack = get().stack;
+      if (stack.length <= 1) return;
+      const nextStack = stack.slice(0, -1);
+      set({ stack: nextStack, route: nextStack[nextStack.length - 1]! });
+    },
+
+    fullscreen: false,
+    setFullscreen: (fullscreen) => set({ fullscreen }),
+    fxSheetOpen: false,
+    setFxSheetOpen: (fxSheetOpen) => set({ fxSheetOpen }),
+    waveModalOpen: false,
+    setWaveModalOpen: (waveModalOpen) => set({ waveModalOpen }),
+    createPlaylistModalOpen: false,
+    setCreatePlaylistModalOpen: (createPlaylistModalOpen) => set({ createPlaylistModalOpen }),
+    authModalOpen: false,
+    setAuthModalOpen: (authModalOpen) => set({ authModalOpen }),
+    actionSheet: { open: false, items: [] },
+    openActionSheet: (opts) => set({ actionSheet: { open: true, ...opts } }),
+    closeActionSheet: () => set({ actionSheet: { open: false, items: [] } }),
+    searchQuery: "",
+    setSearchQuery: (searchQuery) => set({ searchQuery }),
+    searchHistory: persisted.searchHistory || [],
+    addSearchHistory: (q) => {
+      const clean = q.trim();
+      if (clean.length < 2) return;
+      set({
+        searchHistory: [clean, ...get().searchHistory.filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(
+          0,
+          15,
+        ),
+      });
+      persist();
+    },
+    toast: null,
+    showToast: (msg, ms = 2200) => {
+      if (toastTimer) clearTimeout(toastTimer);
+      set({ toast: msg });
+      toastTimer = setTimeout(() => set({ toast: null }), ms);
+    },
+
+    catalog: null,
+    mixes: [],
+    catalogLoading: false,
+    catalogError: null,
+    loadCatalog: async (force = false) => {
+      if (get().catalogLoading && !force) return;
+      const token = ++catalogToken;
+      set({ catalogLoading: true, catalogError: null });
+      try {
+        const s0 = get();
+        const listened = buildTaste(s0.liked, s0.recent, s0.playLog).artists.slice(0, 8).map((a) => a.name);
+        const artists = [...new Set([...listened, ...s0.tasteArtists])];
+        const cat = await fetchHomeCatalog({ genres: s0.tasteGenres, artists });
+        if (token !== catalogToken) return;
+        set({ catalog: cat, mixes: buildMixes(cat), catalogLoading: false });
+      } catch (err) {
+        if (token !== catalogToken) return;
+        set({ catalogLoading: false, catalogError: err instanceof Error ? err.message : "Failed to load catalog" });
+      }
+    },
+
+    onboardingDone: persisted.onboardingDone ?? true,
+    onboardingOpen: false,
+    tasteGenres: persisted.tasteGenres || [],
+    tasteArtists: persisted.tasteArtists || [],
+    setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
+    saveTastePreferences: (genres, artists) => {
+      set({
+        tasteGenres: genres,
+        tasteArtists: artists,
+        onboardingDone: true,
+        onboardingOpen: false,
+        profileUpdatedAt: Date.now(),
+      });
+      persist();
+      scheduleSync();
+      get().showToast(artists.length || genres.length ? "Home is now tuned to your taste" : "Using global charts");
+      void get().loadCatalog(true);
+    },
+    skipOnboarding: () => {
+      set({ onboardingDone: true, onboardingOpen: false });
+      persist();
+    },
+
+    downloadedTracks: [],
+    downloadsBytes: 0,
+    downloadingIds: [],
+    refreshDownloadsList: async () => {
+      try {
+        const { items, totalBytes } = await listDownloadedTracks();
+        set({ downloadedTracks: items, downloadsBytes: totalBytes });
+      } catch {
+        // ignore
+      }
+    },
+    downloadTrack: async (track) => {
+      const s = get();
+      if (s.downloadedTracks.some((d) => d.id === track.id)) {
+        s.showToast("Already in Downloads");
+        return;
+      }
+      if (s.downloadingIds.includes(track.id)) return;
+      set({ downloadingIds: [...s.downloadingIds, track.id] });
+      try {
+        const res = await downloadTrackOffline(track);
+        if (res.ok) {
+          await get().refreshDownloadsList();
+          get().showToast(`Downloaded “${track.title}”`);
+        } else {
+          get().showToast(`Download failed: ${(res.error || "error").slice(0, 60)}`);
+        }
+      } finally {
+        set({ downloadingIds: get().downloadingIds.filter((id) => id !== track.id) });
+      }
+    },
+    downloadPlaylist: async (tracks) => {
+      const todo = dedupeTracks(tracks).filter((t) => !get().downloadedTracks.some((d) => d.id === t.id));
+      if (!todo.length) {
+        get().showToast("Already in Downloads");
+        return;
+      }
+      let done = 0;
+      for (const [i, t] of todo.entries()) {
+        get().showToast(`Downloading ${i + 1}/${todo.length}: ${t.title}`, 20_000);
+        set({ downloadingIds: [...get().downloadingIds, t.id] });
+        try {
+          const res = await downloadTrackOffline(t);
+          if (res.ok) {
+            done++;
+            await get().refreshDownloadsList();
+          }
+        } finally {
+          set({ downloadingIds: get().downloadingIds.filter((id) => id !== t.id) });
+        }
+      }
+      get().showToast(`Downloaded ${done} song${done === 1 ? "" : "s"}`);
+    },
+    removeDownload: async (trackIdOrKey) => {
+      const entry = get().downloadedTracks.find((d) => d.id === trackIdOrKey || d.downloadKey === trackIdOrKey);
+      if (!entry) return;
+      await deleteDownloadedTrack(entry.downloadKey);
+      await get().refreshDownloadsList();
+      get().showToast("Removed from Downloads");
+    },
+    clearDownloads: async () => {
+      await clearDownloadedTracks();
+      await get().refreshDownloadsList();
+      get().showToast("Downloads cleared");
+    },
+
+    cachedTracks: [],
+    cacheBytes: 0,
+    refreshCacheList: async () => {
+      try {
+        const { items, totalBytes } = await listCachedTracks();
+        set({ cachedTracks: items, cacheBytes: totalBytes });
+      } catch {
+        // ignore
+      }
+    },
+    deleteCached: async (cacheKey) => {
+      await deleteCachedTrack(cacheKey);
+      await get().refreshCacheList();
+    },
+    clearCache: async () => {
+      await clearAudioCache();
+      await get().refreshCacheList();
+      get().showToast("Audio cache cleared");
+    },
+
+    pinnedTrack: persisted.pinnedTrack ?? null,
+    pinnedArtists: persisted.pinnedArtists || [],
+    profileSections: { ...DEFAULT_PROFILE_SECTIONS, ...(persisted.profileSections || {}) },
+    setPinnedTrack: (pinnedTrack) => {
+      set({ pinnedTrack, profileUpdatedAt: Date.now() });
+      persist();
+      scheduleSync();
+    },
+    setPinnedArtists: (pinnedArtists) => {
+      set({ pinnedArtists: pinnedArtists.slice(0, 6), profileUpdatedAt: Date.now() });
+      persist();
+      scheduleSync();
+    },
+    toggleProfileSection: (key) => {
+      const cur = get().profileSections;
+      set({ profileSections: { ...cur, [key]: !cur[key] }, profileUpdatedAt: Date.now() });
+      persist();
+      scheduleSync();
+    },
+
+    queue: [],
+    queueIndex: 0,
+    playing: false,
+    loading: false,
+    position: 0,
+    duration: 0,
+    error: null,
+    shuffle: false,
+    repeat: "off",
+    radio: true,
+    autoplay: persisted.autoplay ?? true,
+    bestParts: persisted.bestParts ?? false,
+    peakWindow: null,
+    lyrics: null,
+    lyricsLoading: false,
+    lyricsOffsetS: 0,
+    effects: initialEffects,
+    customEq: initialCustomEq,
+    nativeDspAvailable: isNativeDspAvailable(),
+    saveCustomEq: (eq) => {
+      set({ customEq: eq.slice(0, 10) });
+      persist();
+      get().showToast("Saved custom EQ preset");
+    },
+
+    playTracks: async (tracks, startIdx = 0, opts = {}) => {
+      if (!tracks.length) return;
+      hapticLight();
+      let list = [...tracks];
+      let idx = Math.max(0, Math.min(startIdx, list.length - 1));
+      if (get().shuffle) {
+        const first = list[idx]!;
+        const rest = list.filter((_, i) => i !== idx).sort(() => Math.random() - 0.5);
+        list = [first, ...rest];
+        idx = 0;
+      }
+      set({ queue: list, queueIndex: idx, radio: opts.radio ?? get().autoplay });
+      await loadCurrent(true);
+    },
+    playTrack: async (track) => {
+      await get().playTracks([track], 0, { radio: true });
+    },
+    togglePlay: () => {
+      hapticLight();
+      const { queue, duration, loading } = get();
+      if (loading) return;
+      if (!queue.length) {
+        void get().startWave();
+        return;
+      }
+      if (duration === 0 && !get().playing) {
+        void loadCurrent(true);
+        return;
+      }
+      audioEngine.toggle();
+    },
+    nextTrack: async () => {
+      hapticLight();
+      await advance(false);
+    },
+    prevTrack: async () => {
+      hapticLight();
+      if (get().position > 3 || get().queueIndex === 0) {
+        get().seekTo(0);
+        return;
+      }
+      set({ queueIndex: get().queueIndex - 1 });
+      await loadCurrent(true);
+    },
+    seekTo: (sec) => {
+      const dur = get().duration;
+      const target = dur > 0 ? Math.max(0, Math.min(sec, dur - 0.4)) : Math.max(0, sec);
+      set({ position: target });
+      audioEngine.seek(target);
+    },
+    jumpToQueue: async (idx) => {
+      if (idx < 0 || idx >= get().queue.length) return;
+      set({ queueIndex: idx });
+      await loadCurrent(true);
+    },
+    addToQueue: (track) => {
+      set({ queue: [...get().queue, track] });
+      get().showToast(`Added “${track.title}” to queue`);
+    },
+    playNext: (track) => {
+      const q = [...get().queue];
+      q.splice(get().queueIndex + 1, 0, track);
+      set({ queue: q });
+      get().showToast(`Playing “${track.title}” next`);
+    },
+    removeFromQueue: (idx) => {
+      const { queue, queueIndex } = get();
+      if (idx === queueIndex) return;
+      set({
+        queue: queue.filter((_, i) => i !== idx),
+        queueIndex: idx < queueIndex ? queueIndex - 1 : queueIndex,
+      });
+    },
+    clearUpcoming: () => {
+      const { queue, queueIndex } = get();
+      set({ queue: queue.slice(0, queueIndex + 1) });
+    },
+    setShuffle: (shuffle) => {
+      hapticLight();
+      set({ shuffle });
+    },
+    cycleRepeat: () => {
+      hapticLight();
+      const r = get().repeat;
+      set({ repeat: r === "off" ? "all" : r === "all" ? "one" : "off" });
+    },
+    setEffects: (patch) => {
+      const next = { ...get().effects, ...patch };
+      set({ effects: next });
+      audioEngine.setRate(next.rate, next.linked, next.semitones);
+      audioEngine.setReverb(next.reverb, next.reverbPreset);
+      audioEngine.setEqualizer(next.eqOn, next.eq);
+      persist();
+    },
+    resetEffects: () => {
+      const prev = get().effects;
+      const next: EffectsState = {
+        ...DEFAULT_EFFECTS,
+        keepAcrossTracks: prev.keepAcrossTracks,
+      };
+      set({ effects: next });
+      audioEngine.setRate(next.rate, next.linked, next.semitones);
+      audioEngine.setReverb(next.reverb, next.reverbPreset);
+      audioEngine.setEqualizer(next.eqOn, next.eq);
+      persist();
+      get().showToast("Playback FX & EQ reset");
+    },
+    setBestParts: (bestParts) => {
+      set({ bestParts });
+      persist();
+      const cur = get().queue[get().queueIndex];
+      if (bestParts && cur) {
+        void detectBestPart(cur, get().duration || cur.durationS, get().lyrics).then((p) => {
+          set({ peakWindow: p });
+          if (get().playing) get().seekTo(p.start);
+        });
+      }
+    },
+    setLyricsOffsetS: (lyricsOffsetS) => set({ lyricsOffsetS }),
+
+    waveMood: persisted.waveMood || "for-you",
+    waveDiscovery: persisted.waveDiscovery || "balanced",
+    waveBusy: false,
+    setWaveDiscovery: (waveDiscovery) => {
+      set({ waveDiscovery, profileUpdatedAt: Date.now() });
+      persist();
+      scheduleSync();
+    },
+    startWave: async (moodId) => {
+      const mood = moodId || get().waveMood;
+      set({ waveMood: mood, waveBusy: true });
+      persist();
+      try {
+        const s = get();
+        const tracks = await generateWave({
+          mood,
+          discovery: s.waveDiscovery,
+          taste: buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists),
+          exclude: new Set(s.recent.slice(0, 20).map((t) => t.id)),
+          fallback: s.catalog?.topTracks || [],
+          size: 30,
+        });
+        if (tracks.length) {
+          waveIds.clear();
+          tracks.forEach((t) => waveIds.add(t.id));
+          await get().playTracks(tracks, 0, { radio: true });
+        }
+      } finally {
+        set({ waveBusy: false });
+      }
+    },
+
+    liked: persisted.liked || [],
+    recent: persisted.recent || [],
+    playlists: persisted.playlists || [],
+    playLog: persisted.playLog || [],
+
+    toggleLike: (track) => {
+      hapticLight();
+      const has = get().liked.some((t) => t.id === track.id);
+      const liked = has ? get().liked.filter((t) => t.id !== track.id) : [track, ...get().liked];
+      const nextDel = { ...get().deletedLikes };
+      if (has) nextDel[track.id] = Date.now();
+      else delete nextDel[track.id];
+      set({ liked, deletedLikes: nextDel });
+      persist();
+      scheduleSync();
+      get().showToast(has ? "Removed from Liked Songs" : "Saved to Liked Songs");
+    },
+    createPlaylist: (opts) => {
+      const idx = get().playlists.length + 1;
+      const cfg = typeof opts === "string" ? { name: opts } : opts || {};
+      const pl: Playlist = {
+        id: `pl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        name: cfg.name?.trim() || `My Playlist #${idx}`,
+        description: cfg.description?.trim() || "",
+        cover: cfg.cover || undefined,
+        tracks: [],
+        pinned: cfg.pinned ?? true,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+      set({ playlists: [pl, ...get().playlists] });
+      persist();
+      scheduleSync();
+      get().showToast(`Created “${pl.name}”`);
+      return pl;
+    },
+    renamePlaylist: (id, name, description, cover) => {
+      set({
+        playlists: get().playlists.map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                name: name.trim() || p.name,
+                description: description !== undefined ? description.trim() : p.description,
+                cover: cover === undefined ? p.cover : cover || undefined,
+                updatedAt: Date.now(),
+              }
+            : p,
+        ),
+      });
+      persist();
+      scheduleSync();
+      get().showToast("Playlist updated");
+    },
+    deletePlaylist: (id) => {
+      const nextDel = { ...get().deletedPlaylists, [playlistCloudId(id)]: Date.now() };
+      set({ playlists: get().playlists.filter((p) => p.id !== id), deletedPlaylists: nextDel });
+      persist();
+      scheduleSync();
+      const cur = get().route;
+      if (cur.name === "playlist" && cur.id === id) get().switchTab("library");
+      get().showToast("Playlist deleted");
+    },
+    togglePinPlaylist: (id) => {
+      set({
+        playlists: get().playlists.map((p) => (p.id === id ? { ...p, pinned: !p.pinned, updatedAt: Date.now() } : p)),
+      });
+      persist();
+      scheduleSync();
+    },
+    addTrackToPlaylist: (playlistId, track) => {
+      const pl = get().playlists.find((p) => p.id === playlistId);
+      if (!pl || pl.tracks.some((t) => t.id === track.id)) return false;
+      set({
+        playlists: get().playlists.map((p) =>
+          p.id === playlistId ? { ...p, tracks: [...p.tracks, track], updatedAt: Date.now() } : p,
+        ),
+      });
+      persist();
+      scheduleSync();
+      return true;
+    },
+    removeTrackFromPlaylist: (playlistId, index) => {
+      set({
+        playlists: get().playlists.map((p) =>
+          p.id === playlistId ? { ...p, tracks: p.tracks.filter((_, i) => i !== index), updatedAt: Date.now() } : p,
+        ),
+      });
+      persist();
+      scheduleSync();
+    },
+
+    displayName: persisted.displayName || "",
+    handle: persisted.handle || "",
+    profileAvatar: persisted.profileAvatar || null,
+    updateProfileAvatar: (profileAvatar) => {
+      set({ profileAvatar, profileUpdatedAt: Date.now() });
+      persist();
+      scheduleSync();
+      get().showToast(profileAvatar ? "Profile photo updated" : "Profile photo removed");
+    },
+    profileBanner: persisted.profileBanner || null,
+    updateProfileBanner: (profileBanner) => {
+      set({ profileBanner, profileUpdatedAt: Date.now() });
+      persist();
+      scheduleSync();
+      get().showToast(profileBanner ? "Banner updated" : "Banner removed");
+    },
+    profileBio: persisted.profileBio ?? "",
+    lyricsSize: persisted.lyricsSize || "medium",
+    themeSurface: persisted.themeSurface || "obsidian",
+    ambientGlow: persisted.ambientGlow ?? 60,
+    rowDensity: persisted.rowDensity || "comfortable",
+    audioQuality: persisted.audioQuality || "high",
+    cloudSync: persisted.cloudSync ?? true,
+    cacheCapMb: persisted.cacheCapMb ?? 500,
+    cacheMode: persisted.cacheMode ?? "favorites",
+
+    updateSettings: (patch) => {
+      const touchesProfile =
+        patch.displayName !== undefined ||
+        patch.handle !== undefined ||
+        patch.profileBio !== undefined ||
+        patch.themeSurface !== undefined ||
+        patch.ambientGlow !== undefined;
+      set(touchesProfile ? { ...patch, profileUpdatedAt: Date.now() } : patch);
+      persist();
+      if (touchesProfile || patch.cloudSync === true) scheduleSync();
+    },
+    clearHistory: () => {
+      set({ recent: [], playLog: [], searchHistory: [] });
+      persist();
+      get().showToast("Listening history cleared");
+    },
+
+    authUser: null,
+    connectedProviders: [],
+    applyAuthSession: (session) => {
+      const prevId = get().authUser?.id ?? null;
+      const user = session?.user ?? null;
+      const authUser = userFromSupabase(user);
+      set({ authUser, connectedProviders: providersFromSupabase(user) });
+      if (authUser?.avatarUrl && !get().profileAvatar) {
+        set({ profileAvatar: authUser.avatarUrl });
+        persist();
+      }
+      if (authUser && authUser.id !== prevId && get().cloudSync) {
+        setTimeout(() => void get().syncNow(true), 200);
+      }
+    },
+    refreshAuthSession: async () => {
+      const session = await getSession();
+      get().applyAuthSession(session);
+    },
+    signOutAccount: async () => {
+      await supabaseSignOut();
+      set({ authUser: null, connectedProviders: [], syncStatus: "idle", syncError: null });
+      get().showToast("Signed out");
+    },
+
+    syncStatus: "idle",
+    lastSyncedAt: null,
+    syncError: null,
+    deletedLikes: persisted.deletedLikes || {},
+    deletedPlaylists: persisted.deletedPlaylists || {},
+    profileUpdatedAt: persisted.profileUpdatedAt || 0,
+    syncNow: async (silent = false) => {
+      const s = get();
+      if (!s.authUser) return;
+      set({ syncStatus: "syncing", syncError: null });
+      const res = await runCloudSync(s.authUser.id, {
+        liked: s.liked,
+        recent: s.recent,
+        playlists: s.playlists,
+        playLog: s.playLog,
+        displayName: s.displayName,
+        handle: s.handle,
+        profileAvatar: s.profileAvatar,
+        profileBanner: s.profileBanner,
+        profileBio: s.profileBio,
+        pinnedTrack: s.pinnedTrack,
+        pinnedArtists: s.pinnedArtists,
+        profileSections: s.profileSections,
+        tasteGenres: s.tasteGenres,
+        tasteArtists: s.tasteArtists,
+        themeSurface: s.themeSurface,
+        ambientGlow: s.ambientGlow,
+        waveDiscovery: s.waveDiscovery,
+        deletedLikes: s.deletedLikes,
+        deletedPlaylists: s.deletedPlaylists,
+        profileUpdatedAt: s.profileUpdatedAt,
+      });
+      if (!res.ok) {
+        set({ syncStatus: "error", syncError: res.error || "Sync failed" });
+        if (!silent) get().showToast(`Sync failed: ${(res.error || "error").slice(0, 60)}`);
+        return;
+      }
+      const p = res.patch || {};
+      const nextDelLikes = { ...get().deletedLikes };
+      for (const id of p.clearDeletedLikes || []) delete nextDelLikes[id];
+      const nextDelPls = { ...get().deletedPlaylists };
+      for (const id of p.clearDeletedPlaylists || []) delete nextDelPls[id];
+
+      const tasteChanged = Boolean(p.tasteArtists?.length || p.tasteGenres?.length);
+      set({
+        ...(p.liked ? { liked: p.liked } : {}),
+        ...(p.recent ? { recent: p.recent } : {}),
+        ...(p.playlists ? { playlists: p.playlists } : {}),
+        ...(p.playLog ? { playLog: p.playLog } : {}),
+        ...(p.displayName !== undefined ? { displayName: p.displayName } : {}),
+        ...(p.handle !== undefined ? { handle: p.handle } : {}),
+        ...(p.profileAvatar !== undefined ? { profileAvatar: p.profileAvatar } : {}),
+        ...(p.profileBanner !== undefined ? { profileBanner: p.profileBanner } : {}),
+        ...(p.profileBio !== undefined ? { profileBio: p.profileBio } : {}),
+        ...(p.pinnedTrack !== undefined ? { pinnedTrack: p.pinnedTrack } : {}),
+        ...(p.pinnedArtists ? { pinnedArtists: p.pinnedArtists } : {}),
+        ...(p.profileSections ? { profileSections: p.profileSections } : {}),
+        ...(p.tasteGenres ? { tasteGenres: p.tasteGenres } : {}),
+        ...(p.tasteArtists ? { tasteArtists: p.tasteArtists } : {}),
+        ...(p.themeSurface ? { themeSurface: p.themeSurface } : {}),
+        ...(p.ambientGlow !== undefined ? { ambientGlow: p.ambientGlow } : {}),
+        ...(p.waveDiscovery ? { waveDiscovery: p.waveDiscovery } : {}),
+        deletedLikes: nextDelLikes,
+        deletedPlaylists: nextDelPls,
+        syncStatus: "synced",
+        lastSyncedAt: Date.now(),
+        syncError: null,
+      });
+      persist();
+      if (tasteChanged) void get().loadCatalog(true);
+      if (!silent) get().showToast("Synced with novcept.com cloud");
+    },
+  };
+});
