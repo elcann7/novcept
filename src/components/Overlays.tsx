@@ -81,55 +81,69 @@ function SpringSheet({
   visible,
   onClose,
   inline = false,
+  avoidKeyboard = true,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   inline?: boolean;
+  avoidKeyboard?: boolean;
   children: React.ReactNode;
 }) {
   const p = usePalette();
   const [mounted, setMounted] = useState(visible);
   const wasVisible = useRef(false);
   const backdropOpacity = useRef(new Animated.Value(0)).current;
-  const sheetY = useRef(new Animated.Value(480)).current;
+  const sheetY = useRef(new Animated.Value(520)).current;
 
   useEffect(() => {
+    let rafId: number | null = null;
     if (visible && !wasVisible.current) {
       wasVisible.current = true;
       setMounted(true);
       backdropOpacity.setValue(0);
-      sheetY.setValue(420);
-      Animated.parallel([
-        Animated.timing(backdropOpacity, { toValue: 1, duration: 190, useNativeDriver: true }),
-        Animated.spring(sheetY, { toValue: 0, speed: 26, bounciness: 3, useNativeDriver: true }),
-      ]).start();
+      sheetY.setValue(460);
+      // Let child views finish mounting on frame 0 so the native-driver spring glides at locked 120 FPS
+      rafId = requestAnimationFrame(() => {
+        Animated.parallel([
+          Animated.timing(backdropOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
+          Animated.spring(sheetY, {
+            toValue: 0,
+            stiffness: 360,
+            damping: 32,
+            mass: 0.82,
+            useNativeDriver: true,
+          }),
+        ]).start();
+      });
     } else if (!visible && wasVisible.current) {
       wasVisible.current = false;
       Animated.parallel([
-        Animated.timing(backdropOpacity, { toValue: 0, duration: 150, useNativeDriver: true }),
-        Animated.timing(sheetY, { toValue: 420, duration: 160, useNativeDriver: true }),
+        Animated.timing(backdropOpacity, { toValue: 0, duration: 140, useNativeDriver: true }),
+        Animated.timing(sheetY, { toValue: 460, duration: 155, useNativeDriver: true }),
       ]).start(({ finished }) => {
         if (finished && !wasVisible.current) setMounted(false);
       });
     }
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, [visible, backdropOpacity, sheetY]);
 
   if (!mounted) return null;
 
-  const content = (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={[styles.backdropWrap, inline && StyleSheet.absoluteFill, inline && { zIndex: 90 }]}
-    >
+  const inner = (
+    <>
       <Animated.View style={[styles.backdropDim, { opacity: backdropOpacity }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       </Animated.View>
       <Animated.View
+        renderToHardwareTextureAndroid
+        shouldRasterizeIOS={false}
         style={[
           styles.sheet,
           {
-            backgroundColor: "rgba(22, 22, 27, 0.97)",
+            backgroundColor: "rgba(22, 22, 27, 0.98)",
             borderColor: p.lineStrong,
             transform: [{ translateY: sheetY }],
           },
@@ -138,7 +152,20 @@ function SpringSheet({
         <View style={styles.handleBar} />
         {children}
       </Animated.View>
+    </>
+  );
+
+  const content = avoidKeyboard ? (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={[styles.backdropWrap, inline && StyleSheet.absoluteFill, inline && { zIndex: 90 }]}
+    >
+      {inner}
     </KeyboardAvoidingView>
+  ) : (
+    <View style={[styles.backdropWrap, inline && StyleSheet.absoluteFill, inline && { zIndex: 90 }]}>
+      {inner}
+    </View>
   );
 
   if (inline) return content;
@@ -150,12 +177,22 @@ function SpringSheet({
   );
 }
 
-/** Playback FX & 10-Band EQ Sheet (Speed, Pitch, Hall/Cathedral Reverb, 10-Band EQ, Best Parts) */
+/** Thin wrapper: zero heavy FX/EQ store subscriptions while sheet is closed */
 export function FxSheet({ inline = false }: { inline?: boolean }) {
-  const p = usePalette();
   const open = useAppStore((s) => s.fxSheetOpen);
   const fullscreen = useAppStore((s) => s.fullscreen);
   const setOpen = useAppStore((s) => s.setFxSheetOpen);
+  const shouldShow = inline ? open && fullscreen : open && !fullscreen;
+
+  return (
+    <SpringSheet visible={shouldShow} onClose={() => setOpen(false)} inline={inline} avoidKeyboard={false}>
+      <FxSheetBody />
+    </SpringSheet>
+  );
+}
+
+const FxSheetBody = React.memo(function FxSheetBody() {
+  const p = usePalette();
   const effects = useAppStore((s) => s.effects);
   const setEffects = useAppStore((s) => s.setEffects);
   const resetEffects = useAppStore((s) => s.resetEffects);
@@ -167,17 +204,20 @@ export function FxSheet({ inline = false }: { inline?: boolean }) {
 
   const [section, setSection] = useState<"fx" | "eq">("fx");
   const [eqCat, setEqCat] = useState<"Enhance" | "Genres" | "Accents">("Enhance");
-  const [reverbBarW, setReverbBarW] = useState(260);
+  const [sliderW, setSliderW] = useState(260);
   const [dragging, setDragging] = useState(false);
-  const [liveReverb, setLiveReverb] = useState<number | null>(null);
+  const [liveMix, setLiveMix] = useState<number | null>(null);
+  const [liveRoom, setLiveRoom] = useState<number | null>(null);
+  const [liveDecay, setLiveDecay] = useState<number | null>(null);
   const [liveEq, setLiveEq] = useState<number[] | null>(null);
-  const liveReverbRef = useRef<number | null>(null);
+  const liveMixRef = useRef<number | null>(null);
+  const liveRoomRef = useRef<number | null>(null);
+  const liveDecayRef = useRef<number | null>(null);
   const liveEqRef = useRef<number[] | null>(null);
 
-  // When fullscreen is open, render inside FullscreenPlayer's inline host; otherwise render in App root
-  const shouldShow = inline ? open && fullscreen : open && !fullscreen;
-
-  const shownReverb = liveReverb ?? effects.reverb;
+  const shownReverb = liveMix ?? effects.reverb;
+  const shownRoom = liveRoom ?? (effects.reverbRoom ?? 3.2);
+  const shownDecay = liveDecay ?? (effects.reverbDecay ?? 2.4);
   const shownEq = liveEq ?? effects.eq;
 
   const stepRate = (delta: number) => {
@@ -190,26 +230,52 @@ export function FxSheet({ inline = false }: { inline?: boolean }) {
     setEffects({ linked: false, semitones: next });
   };
 
-  const stepReverb = (delta: number) => {
-    const next = Math.max(0, Math.min(100, Math.round(effects.reverb + delta)));
-    setEffects({ reverb: next });
+  const previewMixFromX = (x: number) => {
+    if (sliderW <= 0) return;
+    const pct = Math.max(1, Math.min(100, Math.round((x / sliderW) * 100)));
+    if (liveMixRef.current === pct) return;
+    liveMixRef.current = pct;
+    setLiveMix(pct);
+    audioEngine.setReverb(pct, shownRoom, shownDecay);
   };
-
-  const previewReverbFromX = (x: number) => {
-    if (reverbBarW <= 0) return;
-    const pct = Math.max(0, Math.min(100, Math.round((x / reverbBarW) * 100)));
-    if (liveReverbRef.current === pct) return;
-    liveReverbRef.current = pct;
-    setLiveReverb(pct);
-    audioEngine.setReverb(pct, effects.reverbPreset);
-  };
-
-  const finishReverbDrag = () => {
+  const finishMixDrag = () => {
     setDragging(false);
-    const finalPct = liveReverbRef.current;
-    liveReverbRef.current = null;
-    setLiveReverb(null);
-    if (finalPct !== null) setEffects({ reverb: finalPct });
+    const v = liveMixRef.current;
+    liveMixRef.current = null;
+    setLiveMix(null);
+    if (v !== null) setEffects({ reverb: v });
+  };
+
+  const previewRoomFromX = (x: number) => {
+    if (sliderW <= 0) return;
+    const val = Math.max(0.6, Math.min(6.0, Number((0.6 + (x / sliderW) * 5.4).toFixed(1))));
+    if (liveRoomRef.current === val) return;
+    liveRoomRef.current = val;
+    setLiveRoom(val);
+    audioEngine.setReverb(shownReverb, val, shownDecay);
+  };
+  const finishRoomDrag = () => {
+    setDragging(false);
+    const v = liveRoomRef.current;
+    liveRoomRef.current = null;
+    setLiveRoom(null);
+    if (v !== null) setEffects({ reverbRoom: v });
+  };
+
+  const previewDecayFromX = (x: number) => {
+    if (sliderW <= 0) return;
+    const val = Math.max(0.8, Math.min(5.0, Number((0.8 + (x / sliderW) * 4.2).toFixed(1))));
+    if (liveDecayRef.current === val) return;
+    liveDecayRef.current = val;
+    setLiveDecay(val);
+    audioEngine.setReverb(shownReverb, shownRoom, val);
+  };
+  const finishDecayDrag = () => {
+    setDragging(false);
+    const v = liveDecayRef.current;
+    liveDecayRef.current = null;
+    setLiveDecay(null);
+    if (v !== null) setEffects({ reverbDecay: v });
   };
 
   const isSlowedReverb = Math.abs(effects.rate - 0.85) < 0.02 && effects.linked && shownReverb >= 25;
@@ -217,7 +283,7 @@ export function FxSheet({ inline = false }: { inline?: boolean }) {
     if (isSlowedReverb) {
       setEffects({ rate: 1, linked: true, semitones: 0, reverb: 0 });
     } else {
-      setEffects({ rate: 0.85, linked: true, semitones: 0, reverb: 38, reverbPreset: "hall" });
+      setEffects({ rate: 0.85, linked: true, semitones: 0, reverb: 45, reverbRoom: 3.4, reverbDecay: 2.2 });
     }
   };
 
@@ -247,7 +313,7 @@ export function FxSheet({ inline = false }: { inline?: boolean }) {
   };
 
   return (
-    <SpringSheet visible={shouldShow} onClose={() => setOpen(false)} inline={inline}>
+    <>
       <View style={styles.sheetHeader}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.sheetTitle, { color: p.text }]}>
@@ -397,82 +463,133 @@ export function FxSheet({ inline = false }: { inline?: boolean }) {
               </View>
             </View>
 
-            {/* Real Native AVAudioUnitReverb Controls */}
+            {/* Hall Reverb — exact parity with Novcept-PC (Toggle + Mix / Room Size / Decay) */}
             <View style={[styles.reverbBlock, { borderColor: p.line }]}>
               <View style={styles.reverbTopRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.rowTitle, { color: p.text }]}>Reverb · Room Acoustics</Text>
+                  <Text style={[styles.rowTitle, { color: p.text }]}>Hall Reverb</Text>
                   <Text style={[styles.rowDesc, { color: p.text3 }]}>
-                    {shownReverb === 0 ? "Dry signal (off)" : `${shownReverb}% wet mix · ${effects.reverbPreset}`}
+                    {shownReverb > 0 ? `${shownReverb}% · ${shownRoom.toFixed(1)}s · decay ${shownDecay.toFixed(1)}` : "Real-time acoustic space"}
                   </Text>
                 </View>
-                <View style={styles.stepper}>
-                  <SpringPressable onPress={() => stepReverb(-5)} haptic scaleTo={0.88} style={styles.stepBtn}>
-                    <Minus size={14} color={p.text} />
-                  </SpringPressable>
-                  <Text numberOfLines={1} style={[styles.stepVal, { color: p.text }]}>
-                    {shownReverb}%
-                  </Text>
-                  <SpringPressable onPress={() => stepReverb(5)} haptic scaleTo={0.88} style={styles.stepBtn}>
-                    <Plus size={14} color={p.text} />
-                  </SpringPressable>
-                </View>
-              </View>
-
-              {/* Draggable Reverb Wet/Dry Slider — locks parent ScrollView + pointerEvents="none" children */}
-              <View
-                onLayout={(e) => setReverbBarW(e.nativeEvent.layout.width)}
-                onStartShouldSetResponder={() => true}
-                onMoveShouldSetResponder={() => true}
-                onResponderTerminationRequest={() => false}
-                onResponderGrant={(e) => {
-                  setDragging(true);
-                  previewReverbFromX(e.nativeEvent.locationX);
-                }}
-                onResponderMove={(e) => previewReverbFromX(e.nativeEvent.locationX)}
-                onResponderRelease={finishReverbDrag}
-                onResponderTerminate={finishReverbDrag}
-                style={styles.sliderTouch}
-              >
-                <View pointerEvents="none" style={styles.sliderTrack}>
-                  <View style={[styles.sliderFill, { width: `${shownReverb}%`, backgroundColor: p.accent }]} />
-                </View>
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.sliderThumb,
-                    {
-                      left: `${shownReverb}%`,
-                      backgroundColor: p.accent,
-                    },
-                  ]}
+                <Switch
+                  value={shownReverb > 0}
+                  onValueChange={(on) => setEffects({ reverb: on ? 45 : 0 })}
+                  trackColor={{ false: "rgba(255,255,255,0.16)", true: p.accent }}
+                  thumbColor={shownReverb > 0 ? p.ink : "#fff"}
                 />
               </View>
 
-              {/* 5 Reverb Space Presets */}
-              <View style={[styles.presetRow, { borderColor: p.line, marginBottom: 0, marginTop: 10 }]}>
-                {REVERB_SPACES.map((sp) => {
-                  const on = effects.reverbPreset === sp.id;
-                  return (
-                    <SpringPressable
-                      key={sp.id}
-                      onPress={() =>
-                        setEffects({
-                          reverbPreset: sp.id,
-                          reverb: effects.reverb === 0 ? 30 : effects.reverb,
-                        })
-                      }
-                      haptic
-                      scaleTo={0.94}
-                      style={[styles.presetBtn, on && { backgroundColor: "rgba(255,255,255,0.18)" }]}
-                    >
-                      <Text numberOfLines={1} style={[styles.presetText, { color: on ? p.text : p.text3, fontSize: 11.5 }]}>
-                        {sp.label}
+              {shownReverb > 0 ? (
+                <View style={{ gap: 10, paddingTop: 10 }}>
+                  {/* Mix */}
+                  <View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: p.text2 }}>Mix</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: p.text, fontVariant: ["tabular-nums"] }}>
+                        {Math.round(shownReverb)}%
                       </Text>
-                    </SpringPressable>
-                  );
-                })}
-              </View>
+                    </View>
+                    <View
+                      onLayout={(e) => setSliderW(e.nativeEvent.layout.width)}
+                      onStartShouldSetResponder={() => true}
+                      onMoveShouldSetResponder={() => true}
+                      onResponderTerminationRequest={() => false}
+                      onResponderGrant={(e) => {
+                        setDragging(true);
+                        previewMixFromX(e.nativeEvent.locationX);
+                      }}
+                      onResponderMove={(e) => previewMixFromX(e.nativeEvent.locationX)}
+                      onResponderRelease={finishMixDrag}
+                      onResponderTerminate={finishMixDrag}
+                      style={styles.sliderTouch}
+                    >
+                      <View pointerEvents="none" style={styles.sliderTrack}>
+                        <View style={[styles.sliderFill, { width: `${Math.round(shownReverb)}%`, backgroundColor: p.accent }]} />
+                      </View>
+                      <View pointerEvents="none" style={[styles.sliderThumb, { left: `${Math.round(shownReverb)}%`, backgroundColor: p.accent }]} />
+                    </View>
+                  </View>
+
+                  {/* Room Size */}
+                  <View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: p.text2 }}>Room Size</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: p.text, fontVariant: ["tabular-nums"] }}>
+                        {shownRoom.toFixed(1)}s
+                      </Text>
+                    </View>
+                    <View
+                      onStartShouldSetResponder={() => true}
+                      onMoveShouldSetResponder={() => true}
+                      onResponderTerminationRequest={() => false}
+                      onResponderGrant={(e) => {
+                        setDragging(true);
+                        previewRoomFromX(e.nativeEvent.locationX);
+                      }}
+                      onResponderMove={(e) => previewRoomFromX(e.nativeEvent.locationX)}
+                      onResponderRelease={finishRoomDrag}
+                      onResponderTerminate={finishRoomDrag}
+                      style={styles.sliderTouch}
+                    >
+                      <View pointerEvents="none" style={styles.sliderTrack}>
+                        <View
+                          style={[
+                            styles.sliderFill,
+                            { width: `${Math.round(((shownRoom - 0.6) / 5.4) * 100)}%`, backgroundColor: p.accent },
+                          ]}
+                        />
+                      </View>
+                      <View
+                        pointerEvents="none"
+                        style={[
+                          styles.sliderThumb,
+                          { left: `${Math.round(((shownRoom - 0.6) / 5.4) * 100)}%`, backgroundColor: p.accent },
+                        ]}
+                      />
+                    </View>
+                  </View>
+
+                  {/* Decay */}
+                  <View>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 4 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: p.text2 }}>Decay</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: p.text, fontVariant: ["tabular-nums"] }}>
+                        {shownDecay.toFixed(1)}
+                      </Text>
+                    </View>
+                    <View
+                      onStartShouldSetResponder={() => true}
+                      onMoveShouldSetResponder={() => true}
+                      onResponderTerminationRequest={() => false}
+                      onResponderGrant={(e) => {
+                        setDragging(true);
+                        previewDecayFromX(e.nativeEvent.locationX);
+                      }}
+                      onResponderMove={(e) => previewDecayFromX(e.nativeEvent.locationX)}
+                      onResponderRelease={finishDecayDrag}
+                      onResponderTerminate={finishDecayDrag}
+                      style={styles.sliderTouch}
+                    >
+                      <View pointerEvents="none" style={styles.sliderTrack}>
+                        <View
+                          style={[
+                            styles.sliderFill,
+                            { width: `${Math.round(((shownDecay - 0.8) / 4.2) * 100)}%`, backgroundColor: p.accent },
+                          ]}
+                        />
+                      </View>
+                      <View
+                        pointerEvents="none"
+                        style={[
+                          styles.sliderThumb,
+                          { left: `${Math.round(((shownDecay - 0.8) / 4.2) * 100)}%`, backgroundColor: p.accent },
+                        ]}
+                      />
+                    </View>
+                  </View>
+                </View>
+              ) : null}
             </View>
 
             <View style={[styles.settingRow, { borderColor: p.line }]}>
@@ -665,9 +782,9 @@ export function FxSheet({ inline = false }: { inline?: boolean }) {
           </Text>
         ) : null}
       </ScrollView>
-    </SpringSheet>
+    </>
   );
-}
+});
 
 /** Your Wave Settings Modal */
 export function WaveSettingsModal() {
@@ -900,7 +1017,7 @@ export function AuthModal() {
 
   const handleSendOtp = async () => {
     reset();
-    if (!validEmail(email)) return setError("Enter a valid email address.");
+    if (!email.trim()) return setError("Enter your username or Gmail / email.");
     setBusy(true);
     const res = await sendEmailOtp(email);
     setBusy(false);
@@ -1052,7 +1169,7 @@ export function AuthModal() {
                   onChangeText={setEmail}
                   autoCapitalize="none"
                   keyboardType="email-address"
-                  placeholder="Email address"
+                  placeholder="Username or Gmail / email"
                   placeholderTextColor={p.text3}
                   style={[styles.input, { color: p.text, borderColor: p.line }]}
                 />
@@ -1090,7 +1207,7 @@ export function AuthModal() {
                   onChangeText={setEmail}
                   autoCapitalize="none"
                   keyboardType="email-address"
-                  placeholder="Email address"
+                  placeholder="Username or Gmail / email"
                   placeholderTextColor={p.text3}
                   style={[styles.input, { color: p.text, borderColor: p.line }]}
                 />

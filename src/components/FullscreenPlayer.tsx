@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Animated,
   Dimensions,
+  Easing,
   Modal,
   Pressable,
   ScrollView,
@@ -126,6 +127,95 @@ const WaveformScrubber = React.memo(function WaveformScrubber({ track }: { track
   );
 });
 
+const WaveLyricLine = React.memo(function WaveLyricLine({
+  index,
+  text,
+  timeS,
+  activeIdx,
+  waveTick,
+  waveDelta,
+  stanzaGap,
+  fontSize,
+  color,
+  onLayoutY,
+  onPress,
+}: {
+  index: number;
+  text: string;
+  timeS: number;
+  activeIdx: number;
+  waveTick: number;
+  waveDelta: number;
+  stanzaGap: boolean;
+  fontSize: number;
+  color: string;
+  onLayoutY: (i: number, y: number) => void;
+  onPress: (timeS: number) => void;
+}) {
+  const isActive = index === activeIdx;
+  const dist = activeIdx >= 0 ? Math.abs(index - activeIdx) : index;
+  const opacity = isActive ? 1 : dist === 1 ? 0.54 : dist === 2 ? 0.34 : 0.2;
+
+  const ty = useRef(new Animated.Value(0)).current;
+  const sc = useRef(new Animated.Value(isActive ? 1.03 : 1)).current;
+
+  useEffect(() => {
+    Animated.spring(sc, {
+      toValue: isActive ? 1.03 : 1,
+      stiffness: 260,
+      damping: 26,
+      useNativeDriver: true,
+    }).start();
+  }, [isActive, sc]);
+
+  useEffect(() => {
+    if (waveTick === 0 || Math.abs(waveDelta) < 2) return;
+    const rel = index - activeIdx;
+    if (Math.abs(rel) > 10) return;
+    const absRel = Math.abs(rel);
+    const leading = (rel < 0 && waveDelta > 0) || (rel > 0 && waveDelta < 0);
+    // Trailing lines start slightly offset and catch up with distance-staggered wave easing
+    const initialOffset = leading ? -waveDelta * 0.14 : waveDelta * Math.min(0.68, 0.22 + absRel * 0.085);
+    const duration = leading
+      ? 420 + Math.min(absRel, 5) * 20
+      : 460 + Math.log(absRel + 2) * 84 + absRel * 26;
+
+    ty.setValue(initialOffset);
+    Animated.timing(ty, {
+      toValue: 0,
+      duration,
+      easing: Easing.bezier(0.22, 1, 0.36, 1),
+      useNativeDriver: true,
+    }).start();
+  }, [waveTick, waveDelta, activeIdx, index, ty]);
+
+  return (
+    <Animated.View
+      onLayout={(e) => onLayoutY(index, e.nativeEvent.layout.y)}
+      style={{
+        paddingTop: stanzaGap ? 22 : 10,
+        paddingBottom: 6,
+        transform: [{ translateY: ty }, { scale: sc }],
+      }}
+    >
+      <Pressable onPress={() => onPress(timeS)}>
+        <Text
+          style={{
+            fontSize,
+            fontWeight: "800",
+            lineHeight: fontSize * 1.28,
+            letterSpacing: -0.4,
+            color,
+            opacity,
+          }}
+        >
+          {text || "· · ·"}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+});
+
 /** Isolated synced lyrics view — subscribes to position only while Lyrics tab is active. */
 const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Track }) {
   const p = usePalette();
@@ -139,6 +229,8 @@ const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Tra
 
   const lyricsRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const lineYRef = useRef<Record<number, number>>({});
+  const prevIdxRef = useRef<number>(-1);
+  const [wave, setWave] = useState({ tick: 0, delta: 0 });
   const lyricFontSize = lyricsSize === "small" ? 20 : lyricsSize === "large" ? 28 : 24;
 
   const activeLyricIdx = useMemo(() => {
@@ -148,15 +240,32 @@ const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Tra
 
   useEffect(() => {
     if (activeLyricIdx < 0) return;
+    const prev = prevIdxRef.current;
+    prevIdxRef.current = activeLyricIdx;
     const y = lineYRef.current[activeLyricIdx];
+    const prevY = prev >= 0 ? lineYRef.current[prev] : undefined;
     if (typeof y === "number") {
-      lyricsRef.current?.scrollTo({ y: Math.max(0, y - 160), animated: true });
+      lyricsRef.current?.scrollTo({ y: Math.max(0, y - 165), animated: true });
+    }
+    if (prev >= 0 && prev !== activeLyricIdx) {
+      const rawDelta = typeof y === "number" && typeof prevY === "number" ? y - prevY : (activeLyricIdx - prev) * 44;
+      const clamped = Math.max(-72, Math.min(72, rawDelta));
+      setWave((w) => ({ tick: w.tick + 1, delta: clamped }));
     }
   }, [activeLyricIdx]);
 
   useEffect(() => {
     lineYRef.current = {};
+    prevIdxRef.current = -1;
+    setWave({ tick: 0, delta: 0 });
   }, [track?.id]);
+
+  const onLayoutY = useRef((i: number, y: number) => {
+    lineYRef.current[i] = y;
+  }).current;
+  const onPressLine = useRef((timeS: number) => {
+    useAppStore.getState().seekTo(Math.max(0, timeS + useAppStore.getState().lyricsOffsetS));
+  }).current;
 
   return (
     <View style={styles.tabBody}>
@@ -202,33 +311,23 @@ const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Tra
           <Text style={[styles.lyricsHeadline, { color: p.text2 }]}>Instrumental</Text>
         ) : lyrics?.synced?.length ? (
           lyrics.synced.map((line, i) => {
-            const isActive = i === activeLyricIdx;
-            const dist = activeLyricIdx >= 0 ? Math.abs(i - activeLyricIdx) : i;
             const prevLine = i > 0 ? lyrics.synced![i - 1] : null;
             const stanzaGap = Boolean(prevLine && line.timeS - prevLine.timeS >= 4.5);
-            const opacity = isActive ? 1 : dist === 1 ? 0.55 : dist === 2 ? 0.34 : 0.22;
             return (
-              <Pressable
+              <WaveLyricLine
                 key={`${line.timeS}-${i}`}
-                onLayout={(e) => {
-                  lineYRef.current[i] = e.nativeEvent.layout.y;
-                }}
-                onPress={() => seekTo(Math.max(0, line.timeS + lyricsOffsetS))}
-                style={{ paddingTop: stanzaGap ? 22 : 10, paddingBottom: 6 }}
-              >
-                <Text
-                  style={{
-                    fontSize: lyricFontSize,
-                    fontWeight: "800",
-                    lineHeight: lyricFontSize * 1.28,
-                    letterSpacing: -0.4,
-                    color: p.text,
-                    opacity,
-                  }}
-                >
-                  {line.text || "· · ·"}
-                </Text>
-              </Pressable>
+                index={i}
+                text={line.text}
+                timeS={line.timeS}
+                activeIdx={activeLyricIdx}
+                waveTick={wave.tick}
+                waveDelta={wave.delta}
+                stanzaGap={stanzaGap}
+                fontSize={lyricFontSize}
+                color={p.text}
+                onLayoutY={onLayoutY}
+                onPress={onPressLine}
+              />
             );
           })
         ) : lyrics?.plain ? (

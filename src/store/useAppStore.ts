@@ -49,17 +49,19 @@ import {
   getSession,
   onAuthChange,
   providersFromSupabase,
+  rememberHandleEmail,
   signOut as supabaseSignOut,
   userFromSupabase,
 } from "../services/supabase";
-import { playlistCloudId, runCloudSync } from "../services/cloudSync";
+import { clearCloudPlays, playlistCloudId, runCloudSync } from "../services/cloudSync";
 
 export const DEFAULT_EFFECTS: EffectsState = {
   rate: 1,
   linked: true,
   semitones: 0,
   reverb: 0,
-  reverbPreset: "hall",
+  reverbRoom: 3.2,
+  reverbDecay: 2.4,
   eqOn: false,
   eq: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   keepAcrossTracks: false,
@@ -198,6 +200,20 @@ function savePersisted(getState: () => AppState) {
       // ignore
     }
   }, 450);
+}
+
+function sanitizePlayLog(list: PlayLogEntry[]): PlayLogEntry[] {
+  const seen = new Set<string>();
+  const out: PlayLogEntry[] = [];
+  for (const e of list) {
+    if (!e?.trackId || (e.playedMs || 0) < 12_000) continue;
+    const key = `${e.trackId}|${Math.floor((e.at || 0) / 60_000)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const maxMs = Math.max(30, e.durationS || 240) * 1000;
+    out.push({ ...e, playedMs: Math.min(e.playedMs, maxMs) });
+  }
+  return out.slice(0, 1000);
 }
 
 function dedupeTracks(list: Track[]): Track[] {
@@ -781,31 +797,36 @@ export const useAppStore = create<AppState>((set, get) => {
           }
           lastListenTickMs = now;
 
-          const needed = Math.min(30, Math.max(12, (dur || cur.durationS || 60) * 0.45));
+          const needed = Math.min(30, Math.max(15, (dur || cur.durationS || 60) * 0.5));
+          const maxTrackMs = Math.max(30, dur || cur.durationS || 240) * 1000;
+          const cappedPlayedMs = Math.min(Math.round(activeListenSec * 1000), maxTrackMs);
           if (loggedTrackKey !== key && activeListenSec >= needed) {
             loggedTrackKey = key;
             loggedEntryAt = now;
             lastPlayLogSyncSec = activeListenSec;
-            const entry: PlayLogEntry = {
-              trackId: cur.id,
-              title: cur.title,
-              artist: cur.artist,
-              artistId: cur.artistId,
-              artwork: cur.artwork,
-              durationS: dur || cur.durationS || 180,
-              playedMs: Math.round(activeListenSec * 1000),
-              at: loggedEntryAt,
-            };
-            const nextRecent = [cur, ...s.recent.filter((t) => t.id !== cur.id)].slice(0, 60);
-            set({ recent: nextRecent, playLog: [entry, ...s.playLog].slice(0, 1000) });
-            persist();
-            scheduleSync();
+            const recentlyLogged = s.playLog.some((e) => e.trackId === cur.id && Math.abs(now - e.at) < 60_000);
+            if (!recentlyLogged) {
+              const entry: PlayLogEntry = {
+                trackId: cur.id,
+                title: cur.title,
+                artist: cur.artist,
+                artistId: cur.artistId,
+                artwork: cur.artwork,
+                durationS: dur || cur.durationS || 180,
+                playedMs: cappedPlayedMs,
+                at: loggedEntryAt,
+              };
+              const nextRecent = [cur, ...s.recent.filter((t) => t.id !== cur.id)].slice(0, 60);
+              set({ recent: nextRecent, playLog: [entry, ...s.playLog].slice(0, 1000) });
+              persist();
+              scheduleSync();
+            }
           } else if (loggedTrackKey === key && loggedEntryAt > 0 && activeListenSec - lastPlayLogSyncSec >= 5) {
             lastPlayLogSyncSec = activeListenSec;
             set({
               playLog: s.playLog.map((e) =>
                 e.at === loggedEntryAt && e.trackId === cur.id
-                  ? { ...e, playedMs: Math.round(activeListenSec * 1000) }
+                  ? { ...e, playedMs: cappedPlayedMs }
                   : e,
               ),
             });
@@ -848,7 +869,7 @@ export const useAppStore = create<AppState>((set, get) => {
   });
 
   audioEngine.setRate(initialEffects.rate, initialEffects.linked, initialEffects.semitones);
-  audioEngine.setReverb(initialEffects.reverb, initialEffects.reverbPreset);
+  audioEngine.setReverb(initialEffects.reverb, initialEffects.reverbRoom ?? 3.2, initialEffects.reverbDecay ?? 2.4);
   audioEngine.setEqualizer(initialEffects.eqOn, initialEffects.eq);
 
   return {
@@ -1192,7 +1213,7 @@ export const useAppStore = create<AppState>((set, get) => {
       const next = { ...get().effects, ...patch };
       set({ effects: next });
       audioEngine.setRate(next.rate, next.linked, next.semitones);
-      audioEngine.setReverb(next.reverb, next.reverbPreset);
+      audioEngine.setReverb(next.reverb, next.reverbRoom ?? 3.2, next.reverbDecay ?? 2.4);
       audioEngine.setEqualizer(next.eqOn, next.eq);
       persist();
     },
@@ -1204,7 +1225,7 @@ export const useAppStore = create<AppState>((set, get) => {
       };
       set({ effects: next });
       audioEngine.setRate(next.rate, next.linked, next.semitones);
-      audioEngine.setReverb(next.reverb, next.reverbPreset);
+      audioEngine.setReverb(next.reverb, next.reverbRoom, next.reverbDecay);
       audioEngine.setEqualizer(next.eqOn, next.eq);
       persist();
       get().showToast("Playback FX & EQ reset");
@@ -1259,7 +1280,7 @@ export const useAppStore = create<AppState>((set, get) => {
     disliked: persisted.disliked || [],
     recent: persisted.recent || [],
     playlists: persisted.playlists || [],
-    playLog: persisted.playLog || [],
+    playLog: sanitizePlayLog(persisted.playLog || []),
 
     toggleLike: (track) => {
       hapticLight();
@@ -1460,8 +1481,10 @@ export const useAppStore = create<AppState>((set, get) => {
       if (touchesProfile || patch.cloudSync === true) scheduleSync();
     },
     clearHistory: () => {
+      const uid = get().authUser?.id;
       set({ recent: [], playLog: [], searchHistory: [] });
       persist();
+      if (uid) void clearCloudPlays(uid);
       get().showToast("Listening history cleared");
     },
 
@@ -1475,6 +1498,9 @@ export const useAppStore = create<AppState>((set, get) => {
       if (authUser?.avatarUrl && !get().profileAvatar) {
         set({ profileAvatar: authUser.avatarUrl });
         persist();
+      }
+      if (authUser?.email) {
+        rememberHandleEmail(get().handle || authUser.name, authUser.email);
       }
       if (authUser && authUser.id !== prevId && get().cloudSync) {
         setTimeout(() => void get().syncNow(true), 200);
@@ -1565,6 +1591,9 @@ export const useAppStore = create<AppState>((set, get) => {
       persist();
       if (p.liked || p.tasteLiked || p.disliked) rebuildMixes();
       if (tasteChanged) void get().loadCatalog(true);
+      if (get().authUser?.email && (p.handle || get().handle)) {
+        rememberHandleEmail(p.handle || get().handle, get().authUser?.email);
+      }
       if (!silent) get().showToast("Synced with novcept.com cloud");
     },
   };

@@ -131,7 +131,10 @@ export function ProfileScreen() {
   }, [playLog, range]);
 
   const stats = useMemo(() => {
-    const totalMin = Math.round(filteredLog.reduce((acc, e) => acc + (e.playedMs || 0), 0) / 60_000);
+    const totalMin = Math.round(
+      filteredLog.reduce((acc, e) => acc + Math.min(e.playedMs || 0, Math.max(30, e.durationS || 240) * 1000), 0) /
+        60_000,
+    );
     const byTrack = new Map<string, { entry: (typeof filteredLog)[number]; count: number }>();
     const byArtist = new Map<string, { name: string; id?: string; artwork: string; count: number }>();
     for (const e of filteredLog) {

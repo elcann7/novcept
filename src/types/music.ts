@@ -80,7 +80,9 @@ export interface EffectsState {
   linked: boolean;
   semitones: number;
   reverb: number;
-  reverbPreset: ReverbPreset;
+  reverbRoom: number;
+  reverbDecay: number;
+  reverbPreset?: ReverbPreset;
   eqOn: boolean;
   eq: number[];
   keepAcrossTracks: boolean;

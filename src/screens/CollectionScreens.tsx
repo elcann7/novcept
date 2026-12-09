@@ -185,6 +185,7 @@ export function DownloadsScreen() {
   const downloadedTracks = useAppStore((s) => s.downloadedTracks);
   const downloadsBytes = useAppStore((s) => s.downloadsBytes);
   const playTracks = useAppStore((s) => s.playTracks);
+  const setShuffle = useAppStore((s) => s.setShuffle);
   const removeDownload = useAppStore((s) => s.removeDownload);
   const clearDownloads = useAppStore((s) => s.clearDownloads);
 
@@ -208,6 +209,15 @@ export function DownloadsScreen() {
           actions={
             <>
               <PlayPill disabled={!downloadedTracks.length} onPress={() => void playTracks(downloadedTracks, 0)} />
+              <RoundAction
+                disabled={!downloadedTracks.length}
+                onPress={() => {
+                  setShuffle(true);
+                  void playTracks(downloadedTracks, Math.floor(Math.random() * downloadedTracks.length));
+                }}
+              >
+                <Shuffle size={18} color="#fff" />
+              </RoundAction>
               <RoundAction danger disabled={!downloadedTracks.length} onPress={() => void clearDownloads()}>
                 <Trash2 size={18} color="#ff8a8d" />
               </RoundAction>
@@ -242,6 +252,7 @@ export function CachedScreen() {
   const cachedTracks = useAppStore((s) => s.cachedTracks);
   const cacheBytes = useAppStore((s) => s.cacheBytes);
   const playTracks = useAppStore((s) => s.playTracks);
+  const setShuffle = useAppStore((s) => s.setShuffle);
   const deleteCached = useAppStore((s) => s.deleteCached);
   const clearCache = useAppStore((s) => s.clearCache);
 
@@ -265,6 +276,15 @@ export function CachedScreen() {
           actions={
             <>
               <PlayPill disabled={!cachedTracks.length} onPress={() => void playTracks(cachedTracks, 0)} />
+              <RoundAction
+                disabled={!cachedTracks.length}
+                onPress={() => {
+                  setShuffle(true);
+                  void playTracks(cachedTracks, Math.floor(Math.random() * cachedTracks.length));
+                }}
+              >
+                <Shuffle size={18} color="#fff" />
+              </RoundAction>
               <RoundAction danger disabled={!cachedTracks.length} onPress={() => void clearCache()}>
                 <Trash2 size={18} color="#ff8a8d" />
               </RoundAction>
@@ -298,6 +318,7 @@ export function PlaylistScreen({ id }: { id: string }) {
   const p = usePalette();
   const playlist = useAppStore((s) => s.playlists.find((pl) => pl.id === id));
   const playTracks = useAppStore((s) => s.playTracks);
+  const setShuffle = useAppStore((s) => s.setShuffle);
   const addTrackToPlaylist = useAppStore((s) => s.addTrackToPlaylist);
   const removeTrackFromPlaylist = useAppStore((s) => s.removeTrackFromPlaylist);
   const deletePlaylist = useAppStore((s) => s.deletePlaylist);
@@ -353,6 +374,15 @@ export function PlaylistScreen({ id }: { id: string }) {
           actions={
             <>
               <PlayPill disabled={!playlist.tracks.length} onPress={() => void playTracks(playlist.tracks, 0)} />
+              <RoundAction
+                disabled={!playlist.tracks.length}
+                onPress={() => {
+                  setShuffle(true);
+                  void playTracks(playlist.tracks, Math.floor(Math.random() * playlist.tracks.length));
+                }}
+              >
+                <Shuffle size={18} color="#fff" />
+              </RoundAction>
               <RoundAction onPress={() => setAddOpen(true)}>
                 <Plus size={19} color="#fff" />
               </RoundAction>
@@ -455,6 +485,7 @@ export function MixScreen({ id }: { id: string }) {
   const p = usePalette();
   const mix = useAppStore((s) => s.mixes.find((m) => m.id === id));
   const playTracks = useAppStore((s) => s.playTracks);
+  const setShuffle = useAppStore((s) => s.setShuffle);
 
   if (!mix) {
     return (
@@ -478,7 +509,20 @@ export function MixScreen({ id }: { id: string }) {
           label={`Made for you · ${mix.num}`}
           title={mix.title}
           meta={`${mix.subtitle} · ${songsMeta(mix.tracks)}`}
-          actions={<PlayPill onPress={() => void playTracks(mix.tracks, 0, { radio: true })} />}
+          actions={
+            <>
+              <PlayPill onPress={() => void playTracks(mix.tracks, 0, { radio: true })} />
+              <RoundAction
+                disabled={!mix.tracks.length}
+                onPress={() => {
+                  setShuffle(true);
+                  void playTracks(mix.tracks, Math.floor(Math.random() * mix.tracks.length), { radio: true });
+                }}
+              >
+                <Shuffle size={18} color="#fff" />
+              </RoundAction>
+            </>
+          }
         />
         <View style={{ marginHorizontal: -10 }}>
           {mix.tracks.map((t, i) => (
@@ -493,6 +537,7 @@ export function MixScreen({ id }: { id: string }) {
 export function AlbumScreen({ id, fallback }: { id: string; fallback?: Album }) {
   const p = usePalette();
   const playTracks = useAppStore((s) => s.playTracks);
+  const setShuffle = useAppStore((s) => s.setShuffle);
   const downloadPlaylist = useAppStore((s) => s.downloadPlaylist);
   const [data, setData] = useState<{ album: Album; tracks: Track[] } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -527,6 +572,15 @@ export function AlbumScreen({ id, fallback }: { id: string; fallback?: Album }) 
           actions={
             <>
               <PlayPill disabled={!tracks.length} onPress={() => void playTracks(tracks, 0)} />
+              <RoundAction
+                disabled={!tracks.length}
+                onPress={() => {
+                  setShuffle(true);
+                  void playTracks(tracks, Math.floor(Math.random() * tracks.length));
+                }}
+              >
+                <Shuffle size={18} color="#fff" />
+              </RoundAction>
               <RoundAction disabled={!tracks.length} onPress={() => void downloadPlaylist(tracks)}>
                 <Download size={18} color="#fff" />
               </RoundAction>
@@ -550,6 +604,7 @@ export function AlbumScreen({ id, fallback }: { id: string; fallback?: Album }) 
 export function ArtistScreen({ id, fallback }: { id: string; fallback?: Artist }) {
   const p = usePalette();
   const playTracks = useAppStore((s) => s.playTracks);
+  const setShuffle = useAppStore((s) => s.setShuffle);
   const navigate = useAppStore((s) => s.navigate);
   const [data, setData] = useState<{ artist: Artist; topTracks: Track[]; albums: Album[]; related: Artist[] } | null>(null);
   const [loading, setLoading] = useState(true);
@@ -584,7 +639,20 @@ export function ArtistScreen({ id, fallback }: { id: string; fallback?: Artist }
           label="Artist"
           title={artist?.name || "Artist"}
           meta={artist?.fans ? `${artist.fans.toLocaleString()} fans` : undefined}
-          actions={<PlayPill disabled={!tracks.length} onPress={() => void playTracks(tracks, 0, { radio: true })} />}
+          actions={
+            <>
+              <PlayPill disabled={!tracks.length} onPress={() => void playTracks(tracks, 0, { radio: true })} />
+              <RoundAction
+                disabled={!tracks.length}
+                onPress={() => {
+                  setShuffle(true);
+                  void playTracks(tracks, Math.floor(Math.random() * tracks.length), { radio: true });
+                }}
+              >
+                <Shuffle size={18} color="#fff" />
+              </RoundAction>
+            </>
+          }
         />
 
         {loading ? (

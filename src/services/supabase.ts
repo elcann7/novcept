@@ -5,7 +5,7 @@ import { createClient, type Session, type SupabaseClient, type User } from "@sup
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import type { AuthProvider, AuthUser } from "../types/music";
-import { supabaseAuthStorage } from "./storage";
+import { getStringSync, setStringAsync, supabaseAuthStorage } from "./storage";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -66,6 +66,57 @@ function describe(error: { message?: string; code?: string; status?: number } | 
 }
 
 export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+export const validUsername = (raw: string) => /^[a-z0-9_.]{3,24}$/.test(raw.trim().replace(/^@+/, "").toLowerCase());
+
+const HANDLE_CACHE_KEY = "novcept.handle_emails";
+
+function loadHandleCache(): Record<string, string> {
+  try {
+    const raw = getStringSync(HANDLE_CACHE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function rememberHandleEmail(handle: string | undefined, email: string | undefined) {
+  if (!handle || !email || !validEmail(email)) return;
+  const clean = handle.trim().replace(/^@+/, "").toLowerCase();
+  if (!validUsername(clean)) return;
+  try {
+    const map = loadHandleCache();
+    map[clean] = email.trim().toLowerCase();
+    setStringAsync(HANDLE_CACHE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+async function resolveIdentifierToEmail(input: string): Promise<{ email?: string; error?: string }> {
+  const trimmed = input.trim();
+  if (!trimmed) return { error: "Enter your username or Gmail / email." };
+  if (validEmail(trimmed)) return { email: trimmed.toLowerCase() };
+
+  const clean = trimmed.replace(/^@+/, "").toLowerCase();
+  if (!validUsername(clean)) return { error: "Enter a valid username or email address." };
+
+  if (supabase) {
+    try {
+      const { data, error } = await supabase.rpc("resolve_login_email", { p_handle: clean });
+      if (!error && typeof data === "string" && validEmail(data)) {
+        rememberHandleEmail(clean, data);
+        return { email: data.trim().toLowerCase() };
+      }
+    } catch {
+      // RPC optional
+    }
+  }
+
+  const cached = loadHandleCache()[clean];
+  if (cached && validEmail(cached)) return { email: cached };
+
+  return { email: `${clean}@gmail.com` };
+}
 
 export function userFromSupabase(user: User | null | undefined): AuthUser | null {
   if (!user) return null;
@@ -129,50 +180,73 @@ async function oauth(provider: "google" | "discord"): Promise<AuthResult> {
 export const signInWithGoogle = () => oauth("google");
 export const signInWithDiscord = () => oauth("discord");
 
-export async function signInWithPassword(email: string, password: string): Promise<AuthResult> {
+export async function signInWithPassword(identifier: string, password: string): Promise<AuthResult> {
   if (!supabase) return fail("Sign-in is unavailable offline.");
-  if (!validEmail(email)) return fail("Enter a valid email address.");
   if (!password) return fail("Enter your password.");
-  const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-  return error ? fail(describe(error)) : OK;
+  const resolved = await resolveIdentifierToEmail(identifier);
+  if (!resolved.email) return fail(resolved.error || "Enter a valid username or email address.");
+  const { data, error } = await supabase.auth.signInWithPassword({ email: resolved.email, password });
+  if (error) {
+    if (!validEmail(identifier)) {
+      return fail("Username or password incorrect — try your Gmail/email if this is a new device.");
+    }
+    return fail(describe(error));
+  }
+  if (data.user?.email) {
+    const clean = identifier.trim().replace(/^@+/, "").toLowerCase();
+    if (!validEmail(identifier) && validUsername(clean)) rememberHandleEmail(clean, data.user.email);
+  }
+  return OK;
 }
 
 export async function signUpWithPassword(
   email: string,
   password: string,
   displayName: string,
+  username?: string,
 ): Promise<{ error: string | null; signedIn: boolean }> {
   if (!supabase) return { error: "Sign-in is unavailable offline.", signedIn: false };
-  if (!validEmail(email)) return { error: "Enter a valid email address.", signedIn: false };
+  if (!validEmail(email)) return { error: "Enter a valid Gmail / email address.", signedIn: false };
   if (password.length < 8) return { error: "Choose a stronger password (at least 8 characters).", signedIn: false };
   const name = displayName.trim();
+  const cleanHandle = (username || "").trim().replace(/^@+/, "").toLowerCase();
+  const cleanEmail = email.trim().toLowerCase();
   const { data, error } = await supabase.auth.signUp({
-    email: email.trim().toLowerCase(),
+    email: cleanEmail,
     password,
-    options: { data: name ? { full_name: name, name } : undefined },
+    options: {
+      data: {
+        ...(name ? { full_name: name, name } : {}),
+        ...(cleanHandle && validUsername(cleanHandle) ? { user_name: cleanHandle, preferred_username: cleanHandle } : {}),
+      },
+    },
   });
   if (error) return { error: describe(error), signedIn: false };
   if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
     return { error: "An account with this email already exists. Try signing in.", signedIn: false };
   }
+  if (cleanHandle && validUsername(cleanHandle)) rememberHandleEmail(cleanHandle, cleanEmail);
   return { error: null, signedIn: Boolean(data.session) };
 }
 
-export async function sendEmailOtp(email: string): Promise<AuthResult> {
+export async function sendEmailOtp(identifier: string): Promise<AuthResult> {
   if (!supabase) return fail("Sign-in is unavailable offline.");
-  if (!validEmail(email)) return fail("Enter a valid email address.");
+  const resolved = await resolveIdentifierToEmail(identifier);
+  if (!resolved.email) return fail(resolved.error || "Enter a valid username or email address.");
   const { error } = await supabase.auth.signInWithOtp({
-    email: email.trim().toLowerCase(),
+    email: resolved.email,
     options: { shouldCreateUser: true },
   });
   return error ? fail(describe(error)) : OK;
 }
 
-export async function verifyEmailOtp(email: string, code: string): Promise<AuthResult> {
+export async function verifyEmailOtp(identifier: string, code: string): Promise<AuthResult> {
   if (!supabase) return fail("Sign-in is unavailable offline.");
+  const resolved = await resolveIdentifierToEmail(identifier);
+  if (!resolved.email) return fail(resolved.error || "Enter a valid username or email address.");
   const token = code.replace(/\s+/g, "");
   if (!/^\d{6,8}$/.test(token)) return fail("Enter the 6-digit code from your email.");
-  const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: "email" });
+  const { error } = await supabase.auth.verifyOtp({ email: resolved.email, token, type: "email" });
   return error ? fail(describe(error)) : OK;
 }
 

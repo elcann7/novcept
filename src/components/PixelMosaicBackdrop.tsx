@@ -64,9 +64,10 @@ export const PixelMosaicBackdrop = React.memo(function PixelMosaicBackdrop({
   const surface = useAppStore((s) => s.themeSurface);
   const activeTab = useAppStore((s) => s.activeTab);
   const fullscreen = useAppStore((s) => s.fullscreen);
+  const fxSheetOpen = useAppStore((s) => s.fxSheetOpen);
 
   const paletteSurface = SURFACES[surface] || SURFACES.obsidian;
-  const isVisible = variant === "player" ? fullscreen : !fullscreen && (!tab || activeTab === tab);
+  const isVisible = (variant === "player" ? fullscreen : !fullscreen && (!tab || activeTab === tab)) && !fxSheetOpen;
 
   const seedKey = currentId ? `${currentId}|${currentArtist}|${currentTitle}` : fallbackId;
   const rows = variant === "player" ? 9 : 5;

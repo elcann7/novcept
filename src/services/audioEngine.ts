@@ -6,7 +6,7 @@
 // 2. Fallback (Expo Go preview): `expo-audio` with background playback, Lock Screen info & varispeed.
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from "expo-audio";
 import { NovceptNativeAudio } from "../../modules/novcept-audio";
-import type { ReverbPreset, Track } from "../types/music";
+import type { Track } from "../types/music";
 
 export interface AudioCallbacks {
   onState: (snap: { position: number; duration: number; playing: boolean; buffering: boolean }) => void;
@@ -28,7 +28,8 @@ class MobileAudioEngine {
   private linked = true;
   private semitones = 0;
   private reverbMix = 0;
-  private reverbPreset: ReverbPreset = "hall";
+  private reverbRoom = 3.2;
+  private reverbDecay = 2.4;
   private eqOn = false;
   private eqGains = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   private volume = 1;
@@ -114,7 +115,7 @@ class MobileAudioEngine {
       this.bindNativeListeners();
       NovceptNativeAudio.setVolume(this.volume);
       NovceptNativeAudio.setSpeedAndPitch(this.rate, this.linked, this.semitones);
-      NovceptNativeAudio.setReverb(this.reverbMix, this.reverbPreset);
+      NovceptNativeAudio.setReverb(this.reverbMix, this.reverbRoom, this.reverbDecay);
       NovceptNativeAudio.setEqualizer(this.eqOn, this.eqGains);
 
       const dur = await NovceptNativeAudio.load(
@@ -232,11 +233,12 @@ class MobileAudioEngine {
     this.applyFallbackRate();
   }
 
-  setReverb(wetMixPercent: number, preset: ReverbPreset) {
+  setReverb(wetMixPercent: number, roomSize = this.reverbRoom, decay = this.reverbDecay) {
     this.reverbMix = Math.max(0, Math.min(100, wetMixPercent));
-    this.reverbPreset = preset;
+    this.reverbRoom = Math.max(0.6, Math.min(6.0, roomSize));
+    this.reverbDecay = Math.max(0.8, Math.min(5.0, decay));
     if (NovceptNativeAudio) {
-      NovceptNativeAudio.setReverb(this.reverbMix, this.reverbPreset);
+      NovceptNativeAudio.setReverb(this.reverbMix, this.reverbRoom, this.reverbDecay);
     }
   }
 

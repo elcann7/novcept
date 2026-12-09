@@ -234,6 +234,15 @@ async function upsertTracks(tracks: Track[]) {
 
 let inFlight: Promise<{ ok: boolean; error?: string; patch?: CloudSyncPatch }> | null = null;
 
+export async function clearCloudPlays(uid: string): Promise<void> {
+  if (!supabase || !uid) return;
+  try {
+    await supabase.from("plays").delete().eq("user_id", uid);
+  } catch {
+    // ignore
+  }
+}
+
 export function runCloudSync(
   uid: string,
   snap: CloudSyncSnapshot,
@@ -622,10 +631,17 @@ async function performSync(
   }
 
   if (playsToPull.length) {
+    const existingKeys = new Set(snap.playLog.map((e) => `${e.trackId}|${Math.floor(e.at / 60_000)}`));
     const pulledLog: PlayLogEntry[] = [];
     for (const r of playsToPull) {
+      if ((r.listened_ms || 0) < 12_000) continue;
       const t = trackMap.get(r.video_id);
       if (!t) continue;
+      const at = Date.parse(r.started_at) || nowMs;
+      const k = `${t.id}|${Math.floor(at / 60_000)}`;
+      if (existingKeys.has(k)) continue;
+      existingKeys.add(k);
+      const maxMs = Math.max(30, t.durationS || 240) * 1000;
       pulledLog.push({
         trackId: t.id,
         title: t.title,
@@ -633,8 +649,8 @@ async function performSync(
         artistId: t.artistId,
         artwork: t.artwork,
         durationS: t.durationS || 180,
-        playedMs: r.listened_ms || 30_000,
-        at: Date.parse(r.started_at) || nowMs,
+        playedMs: Math.min(r.listened_ms || 30_000, maxMs),
+        at,
       });
     }
     if (pulledLog.length) {
