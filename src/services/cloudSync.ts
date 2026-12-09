@@ -134,6 +134,8 @@ async function uploadLocalImage(uid: string, fileNameBase: string, uri: string):
 
 export interface CloudSyncSnapshot {
   liked: Track[];
+  tasteLiked: Track[];
+  disliked: Track[];
   recent: Track[];
   playlists: Playlist[];
   playLog: PlayLogEntry[];
@@ -157,6 +159,8 @@ export interface CloudSyncSnapshot {
 
 export interface CloudSyncPatch {
   liked?: Track[];
+  tasteLiked?: Track[];
+  disliked?: Track[];
   recent?: Track[];
   playlists?: Playlist[];
   playLog?: PlayLogEntry[];
@@ -185,9 +189,22 @@ interface NovceptExtMeta {
   profileSections?: Partial<ProfileSections>;
   tasteGenres?: string[];
   tasteArtists?: string[];
+  tasteLiked?: Track[];
+  disliked?: Track[];
   themeSurface?: ThemeSurface;
   ambientGlow?: number;
   waveDiscovery?: "familiar" | "balanced" | "fresh";
+}
+
+function compactSyncTrack(t: Track): Track {
+  return {
+    id: t.id,
+    title: (t.title || "Untitled").slice(0, 120),
+    artist: (t.artist || "Unknown").slice(0, 120),
+    ...(t.artistId ? { artistId: t.artistId } : {}),
+    artwork: t.artwork || "",
+    durationS: t.durationS || 0,
+  };
 }
 
 async function fetchTrackMap(ids: string[]): Promise<Map<string, Track>> {
@@ -313,6 +330,8 @@ async function performSync(
       profileSections: snap.profileSections,
       tasteGenres: snap.tasteGenres,
       tasteArtists: snap.tasteArtists,
+      tasteLiked: snap.tasteLiked.filter(canSyncTrack).slice(0, 100).map(compactSyncTrack),
+      disliked: snap.disliked.filter(canSyncTrack).slice(0, 100).map(compactSyncTrack),
       themeSurface: snap.themeSurface,
       ambientGlow: snap.ambientGlow,
       waveDiscovery: snap.waveDiscovery,
@@ -327,6 +346,8 @@ async function performSync(
     }
     if (Array.isArray(remoteExt.tasteGenres)) patch.tasteGenres = remoteExt.tasteGenres;
     if (Array.isArray(remoteExt.tasteArtists)) patch.tasteArtists = remoteExt.tasteArtists;
+    if (Array.isArray(remoteExt.tasteLiked)) patch.tasteLiked = remoteExt.tasteLiked;
+    if (Array.isArray(remoteExt.disliked)) patch.disliked = remoteExt.disliked;
     if (remoteExt.themeSurface) patch.themeSurface = remoteExt.themeSurface;
     if (typeof remoteExt.ambientGlow === "number") patch.ambientGlow = remoteExt.ambientGlow;
     if (remoteExt.waveDiscovery) patch.waveDiscovery = remoteExt.waveDiscovery;

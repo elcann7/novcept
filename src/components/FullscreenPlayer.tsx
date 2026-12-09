@@ -26,6 +26,8 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
 } from "lucide-react-native";
 import { useAppStore } from "../store/useAppStore";
@@ -259,6 +261,8 @@ function FullscreenPlayerModal() {
   const repeat = useAppStore((s) => s.repeat);
   const bestParts = useAppStore((s) => s.bestParts);
   const liked = useAppStore((s) => s.liked);
+  const tasteLiked = useAppStore((s) => s.tasteLiked);
+  const disliked = useAppStore((s) => s.disliked);
   const effects = useAppStore((s) => s.effects);
   const downloadedTracks = useAppStore((s) => s.downloadedTracks);
   const downloadingIds = useAppStore((s) => s.downloadingIds);
@@ -272,6 +276,8 @@ function FullscreenPlayerModal() {
   const setShuffle = useAppStore((s) => s.setShuffle);
   const cycleRepeat = useAppStore((s) => s.cycleRepeat);
   const toggleLike = useAppStore((s) => s.toggleLike);
+  const toggleTasteLike = useAppStore((s) => s.toggleTasteLike);
+  const toggleDislike = useAppStore((s) => s.toggleDislike);
   const downloadTrack = useAppStore((s) => s.downloadTrack);
   const removeDownload = useAppStore((s) => s.removeDownload);
   const setBestParts = useAppStore((s) => s.setBestParts);
@@ -282,6 +288,8 @@ function FullscreenPlayerModal() {
 
   const track = queue[queueIndex];
   const isLiked = Boolean(track && liked.some((t) => t.id === track.id));
+  const isTasteLiked = Boolean(track && tasteLiked.some((t) => t.id === track.id));
+  const isDisliked = Boolean(track && disliked.some((t) => t.id === track.id));
   const isDownloaded = Boolean(track && downloadedTracks.some((d) => d.id === track.id));
   const isDownloading = Boolean(track && downloadingIds.includes(track.id));
 
@@ -397,28 +405,60 @@ function FullscreenPlayerModal() {
             </View>
 
             {track ? (
-              <View style={styles.inlineBtns}>
+              <View style={[styles.inlineBtns, { gap: 6 }]}>
+                <SpringPressable
+                  onPress={() => toggleTasteLike(track)}
+                  haptic
+                  scaleTo={0.86}
+                  style={[
+                    styles.squareIconBtn,
+                    {
+                      width: 36,
+                      height: 36,
+                      borderColor: isTasteLiked ? "rgba(255,255,255,0.28)" : "rgba(255,255,255,0.12)",
+                      backgroundColor: isTasteLiked ? "rgba(255,255,255,0.14)" : "rgba(255,255,255,0.06)",
+                    },
+                  ]}
+                >
+                  <ThumbsUp size={16} color={isTasteLiked ? p.text : p.text2} fill={isTasteLiked ? p.text : "none"} />
+                </SpringPressable>
+                <SpringPressable
+                  onPress={() => toggleDislike(track)}
+                  haptic
+                  scaleTo={0.86}
+                  style={[
+                    styles.squareIconBtn,
+                    {
+                      width: 36,
+                      height: 36,
+                      borderColor: isDisliked ? "rgba(229,72,77,0.45)" : "rgba(255,255,255,0.12)",
+                      backgroundColor: isDisliked ? "rgba(229,72,77,0.14)" : "rgba(255,255,255,0.06)",
+                    },
+                  ]}
+                >
+                  <ThumbsDown size={16} color={isDisliked ? "#E5484D" : p.text2} fill={isDisliked ? "#E5484D" : "none"} />
+                </SpringPressable>
                 <SpringPressable
                   onPress={() => toggleLike(track)}
                   haptic
                   scaleTo={0.86}
-                  style={[styles.squareIconBtn, { borderColor: "rgba(255,255,255,0.12)" }]}
+                  style={[styles.squareIconBtn, { width: 36, height: 36, borderColor: "rgba(255,255,255,0.12)" }]}
                 >
-                  <Heart size={18} color={isLiked ? p.text : p.text2} fill={isLiked ? p.text : "none"} />
+                  <Heart size={17} color={isLiked ? p.text : p.text2} fill={isLiked ? p.text : "none"} />
                 </SpringPressable>
                 <SpringPressable
                   disabled={isDownloading}
                   haptic
                   scaleTo={0.86}
                   onPress={() => void (isDownloaded ? removeDownload(track.id) : downloadTrack(track))}
-                  style={[styles.squareIconBtn, { borderColor: "rgba(255,255,255,0.12)" }]}
+                  style={[styles.squareIconBtn, { width: 36, height: 36, borderColor: "rgba(255,255,255,0.12)" }]}
                 >
                   {isDownloading ? (
                     <ActivityIndicator size="small" color={p.text} />
                   ) : isDownloaded ? (
-                    <CheckCircle2 size={18} color={p.text} />
+                    <CheckCircle2 size={17} color={p.text} />
                   ) : (
-                    <Download size={18} color={p.text2} />
+                    <Download size={17} color={p.text2} />
                   )}
                 </SpringPressable>
               </View>

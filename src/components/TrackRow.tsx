@@ -11,7 +11,11 @@ export function useTrackActionSheet() {
   const playNext = useAppStore((s) => s.playNext);
   const addToQueue = useAppStore((s) => s.addToQueue);
   const toggleLike = useAppStore((s) => s.toggleLike);
+  const toggleTasteLike = useAppStore((s) => s.toggleTasteLike);
+  const toggleDislike = useAppStore((s) => s.toggleDislike);
   const liked = useAppStore((s) => s.liked);
+  const tasteLiked = useAppStore((s) => s.tasteLiked);
+  const disliked = useAppStore((s) => s.disliked);
   const playlists = useAppStore((s) => s.playlists);
   const addTrackToPlaylist = useAppStore((s) => s.addTrackToPlaylist);
   const createPlaylist = useAppStore((s) => s.createPlaylist);
@@ -24,6 +28,8 @@ export function useTrackActionSheet() {
 
   return (track: Track, extraItems: ActionSheetItem[] = []) => {
     const isLiked = liked.some((t) => t.id === track.id);
+    const isTasteLiked = tasteLiked.some((t) => t.id === track.id);
+    const isDisliked = disliked.some((t) => t.id === track.id);
     const isDownloaded = downloadedTracks.some((d) => d.id === track.id);
     const items: ActionSheetItem[] = [
       { label: "Play now", onSelect: () => void playTrack(track) },
@@ -32,6 +38,15 @@ export function useTrackActionSheet() {
       {
         label: isLiked ? "Remove from Liked Songs" : "Save to Liked Songs",
         onSelect: () => toggleLike(track),
+      },
+      {
+        label: isTasteLiked ? "Remove 'more like this'" : "More like this (Wave & Mixes)",
+        onSelect: () => toggleTasteLike(track),
+      },
+      {
+        label: isDisliked ? "Remove 'less like this'" : "Less like this (Wave & Mixes)",
+        danger: !isDisliked,
+        onSelect: () => toggleDislike(track),
       },
       isDownloaded
         ? { label: "Remove offline download", onSelect: () => void removeDownload(track.id) }
@@ -104,6 +119,7 @@ export function TrackRow({
   const current = useAppStore((s) => s.queue[s.queueIndex]);
   const playing = useAppStore((s) => s.playing);
   const liked = useAppStore((s) => s.liked);
+  const disliked = useAppStore((s) => s.disliked);
   const rowDensity = useAppStore((s) => s.rowDensity);
   const toggleLike = useAppStore((s) => s.toggleLike);
   const downloadTrack = useAppStore((s) => s.downloadTrack);
@@ -114,6 +130,7 @@ export function TrackRow({
 
   const isCurrent = current?.id === track.id;
   const isLiked = liked.some((t) => t.id === track.id);
+  const isDisliked = disliked.some((t) => t.id === track.id);
   const compact = rowDensity === "compact";
 
   return (
@@ -126,6 +143,7 @@ export function TrackRow({
         {
           paddingVertical: compact ? 6 : 9,
           backgroundColor: isCurrent ? "rgba(255,255,255,0.12)" : "transparent",
+          opacity: isDisliked ? 0.55 : 1,
         },
       ]}
     >

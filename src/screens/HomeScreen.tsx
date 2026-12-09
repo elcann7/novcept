@@ -217,6 +217,7 @@ export function HomeScreen() {
 
   const recent = useAppStore((s) => s.recent);
   const liked = useAppStore((s) => s.liked);
+  const disliked = useAppStore((s) => s.disliked);
   const playTracks = useAppStore((s) => s.playTracks);
   const navigate = useAppStore((s) => s.navigate);
   const setAuthModalOpen = useAppStore((s) => s.setAuthModalOpen);
@@ -224,13 +225,26 @@ export function HomeScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
 
-  const quickPicks = (catalog?.topTracks || []).slice(0, 6);
-  const trendingTracks = useMemo(() => dedupeTracks((catalog?.topTracks || []).slice(6, 26)).slice(0, 14), [catalog]);
-  const nocturnalTracks = useMemo(
-    () => dedupeTracks([...(catalog?.night || []).slice(0, 8), ...(catalog?.alt || []).slice(0, 8)]).slice(0, 12),
-    [catalog],
+  const dislikedIds = useMemo(() => new Set(disliked.map((t) => t.id)), [disliked]);
+  const quickPicks = useMemo(
+    () => (catalog?.topTracks || []).filter((t) => !dislikedIds.has(t.id)).slice(0, 6),
+    [catalog, dislikedIds],
   );
-  const synthTracks = useMemo(() => dedupeTracks(catalog?.synth || []), [catalog]);
+  const trendingTracks = useMemo(
+    () => dedupeTracks((catalog?.topTracks || []).filter((t) => !dislikedIds.has(t.id)).slice(6, 28)).slice(0, 14),
+    [catalog, dislikedIds],
+  );
+  const nocturnalTracks = useMemo(
+    () =>
+      dedupeTracks([...(catalog?.night || []).slice(0, 8), ...(catalog?.alt || []).slice(0, 8)])
+        .filter((t) => !dislikedIds.has(t.id))
+        .slice(0, 12),
+    [catalog, dislikedIds],
+  );
+  const synthTracks = useMemo(
+    () => dedupeTracks(catalog?.synth || []).filter((t) => !dislikedIds.has(t.id)),
+    [catalog, dislikedIds],
+  );
   const topAlbums = useMemo(() => dedupeAlbums(catalog?.topAlbums || []), [catalog]);
   const featured = current || recent[0] || liked[0] || catalog?.topTracks?.[0];
 

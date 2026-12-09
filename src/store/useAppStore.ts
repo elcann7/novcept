@@ -82,6 +82,8 @@ export interface ActionSheetItem {
 
 interface PersistedData {
   liked: Track[];
+  tasteLiked?: Track[];
+  disliked?: Track[];
   recent: Track[];
   playlists: Playlist[];
   playLog: PlayLogEntry[];
@@ -156,6 +158,8 @@ function savePersisted(getState: () => AppState) {
       const s = getState();
       const payload: PersistedData = {
         liked: s.liked.slice(0, 500),
+        tasteLiked: s.tasteLiked.slice(0, 300),
+        disliked: s.disliked.slice(0, 300),
         recent: s.recent.slice(0, 60),
         playlists: s.playlists.slice(0, 100),
         playLog: s.playLog.slice(0, 1000),
@@ -209,14 +213,89 @@ function dedupeTracks(list: Track[]): Track[] {
   });
 }
 
-function buildMixes(cat: HomeCatalog): Mix[] {
+function buildMixes(
+  cat: HomeCatalog,
+  liked: Track[] = [],
+  disliked: Track[] = [],
+  playLog: PlayLogEntry[] = [],
+  tasteArtists: string[] = [],
+  tasteLiked: Track[] = [],
+): Mix[] {
+  const taste = buildTaste(liked, [], playLog, tasteArtists, disliked, tasteLiked);
+  const allowed = (t: Track) =>
+    !taste.dislikedIds.has(t.id) && !taste.dislikedArtists.has(artistKey(t.artist));
+  const tasteTier = (t: Track) => {
+    const score = (taste.likedIds.has(t.id) ? 6 : 0) + Math.max(0, taste.artistScore.get(artistKey(t.artist)) ?? 0);
+    return score >= 6 ? 3 : score >= 3 ? 2 : score > 0 ? 1 : 0;
+  };
+  const curate = (pool: Track[], max = 18): Track[] => {
+    const clean = dedupeTracks(pool).filter(allowed);
+    return clean
+      .map((t, idx) => ({ t, idx, tier: tasteTier(t) }))
+      .sort((a, b) => b.tier - a.tier || a.idx - b.idx)
+      .map((x) => x.t)
+      .slice(0, max);
+  };
+
+  const allCat = dedupeTracks([...cat.indie, ...cat.night, ...cat.alt, ...cat.synth, ...cat.topTracks]).filter(allowed);
+  const likedArtistMatches = allCat.filter(
+    (t) => !taste.likedIds.has(t.id) && (taste.artistScore.get(artistKey(t.artist)) ?? 0) > 0,
+  );
+  const positiveSeeds = dedupeTracks([...tasteLiked, ...liked]).filter(allowed);
+  const mix1Seed: Track[] = [];
+  if (positiveSeeds.length > 0) {
+    const picks = positiveSeeds.slice(0, 8);
+    const matches = likedArtistMatches.slice(0, 10);
+    const len = Math.max(picks.length, matches.length);
+    for (let i = 0; i < len; i++) {
+      if (picks[i]) mix1Seed.push(picks[i]!);
+      if (matches[i]) mix1Seed.push(matches[i]!);
+    }
+  }
+
   const defs = [
-    { id: "mix-1", num: "01", title: "Daily Mix 1", rgb: "204, 86, 82", tracks: dedupeTracks([...cat.indie.slice(0, 10), ...cat.topTracks.slice(0, 6)]) },
-    { id: "mix-2", num: "02", title: "Daily Mix 2", rgb: "164, 96, 194", tracks: dedupeTracks([...cat.night.slice(0, 10), ...cat.topTracks.slice(4, 10)]) },
-    { id: "mix-3", num: "03", title: "Daily Mix 3", rgb: "68, 152, 114", tracks: dedupeTracks([...cat.alt.slice(0, 10), ...cat.night.slice(2, 8)]) },
-    { id: "mix-4", num: "04", title: "Daily Mix 4", rgb: "198, 142, 74", tracks: dedupeTracks([...cat.synth.slice(0, 10), ...cat.topTracks.slice(2, 8)]) },
-    { id: "mix-5", num: "05", title: "Daily Mix 5", rgb: "194, 78, 134", tracks: dedupeTracks([...cat.indie.slice(4, 14), ...cat.alt.slice(2, 8)]) },
-    { id: "mix-6", num: "06", title: "Daily Mix 6", rgb: "74, 128, 198", tracks: dedupeTracks([...cat.topTracks.slice(6, 16), ...cat.night.slice(4, 10)]) },
+    {
+      id: "mix-1",
+      num: "01",
+      title: "Daily Mix 1",
+      rgb: "204, 86, 82",
+      tracks: curate([...mix1Seed, ...cat.indie.slice(0, 10), ...cat.topTracks.slice(0, 6)]),
+    },
+    {
+      id: "mix-2",
+      num: "02",
+      title: "Daily Mix 2",
+      rgb: "164, 96, 194",
+      tracks: curate([...cat.night.slice(0, 12), ...positiveSeeds.slice(2, 5), ...cat.topTracks.slice(4, 10)]),
+    },
+    {
+      id: "mix-3",
+      num: "03",
+      title: "Daily Mix 3",
+      rgb: "68, 152, 114",
+      tracks: curate([...cat.alt.slice(0, 12), ...positiveSeeds.slice(5, 8), ...cat.night.slice(2, 8)]),
+    },
+    {
+      id: "mix-4",
+      num: "04",
+      title: "Daily Mix 4",
+      rgb: "198, 142, 74",
+      tracks: curate([...cat.synth.slice(0, 12), ...cat.topTracks.slice(2, 8)]),
+    },
+    {
+      id: "mix-5",
+      num: "05",
+      title: "Daily Mix 5",
+      rgb: "194, 78, 134",
+      tracks: curate([...cat.indie.slice(4, 14), ...cat.alt.slice(2, 8)]),
+    },
+    {
+      id: "mix-6",
+      num: "06",
+      title: "Daily Mix 6",
+      rgb: "74, 128, 198",
+      tracks: curate([...cat.topTracks.slice(6, 16), ...cat.night.slice(4, 10)]),
+    },
   ];
   return defs
     .filter((d) => d.tracks.length > 0)
@@ -353,10 +432,15 @@ export interface AppState {
 
   // Library & Playlists
   liked: Track[];
+  /** Pure taste-feedback signals (Thumbs Up / Down) — never modify Liked Songs library */
+  tasteLiked: Track[];
+  disliked: Track[];
   recent: Track[];
   playlists: Playlist[];
   playLog: PlayLogEntry[];
   toggleLike: (track: Track) => void;
+  toggleTasteLike: (track: Track) => void;
+  toggleDislike: (track: Track) => void;
   createPlaylist: (opts?: string | { name?: string; description?: string; cover?: string; pinned?: boolean }) => Playlist;
   renamePlaylist: (id: string, name: string, description?: string, cover?: string | null) => void;
   deletePlaylist: (id: string) => void;
@@ -462,6 +546,33 @@ export const useAppStore = create<AppState>((set, get) => {
     }, 2200);
   };
 
+  const rebuildMixes = () => {
+    const s = get();
+    if (!s.catalog) return;
+    set({ mixes: buildMixes(s.catalog, s.liked, s.disliked, s.playLog, s.tasteArtists, s.tasteLiked) });
+  };
+
+  const refreshUpcomingWave = () => {
+    const s = get();
+    const cur = s.queue[s.queueIndex];
+    if (!cur || !waveIds.has(cur.id)) return;
+    void generateWave({
+      mood: s.waveMood,
+      discovery: s.waveDiscovery,
+      taste: buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists, s.disliked, s.tasteLiked),
+      exclude: new Set([cur.id, ...s.recent.slice(0, 30).map((t) => t.id)]),
+      fallback: s.catalog?.topTracks || [],
+      size: 24,
+    })
+      .then((next) => {
+        const now = get();
+        if (!next.length || now.queue[now.queueIndex]?.id !== cur.id) return;
+        next.forEach((t) => waveIds.add(t.id));
+        set({ queue: [...now.queue.slice(0, now.queueIndex + 1), ...next] });
+      })
+      .catch(() => {});
+  };
+
   const refillRadioIfNeeded = async () => {
     const { radio, autoplay, queue, queueIndex } = get();
     if (!radio || !autoplay || queue.length - queueIndex > 4) return;
@@ -473,7 +584,7 @@ export const useAppStore = create<AppState>((set, get) => {
         const more = await generateWave({
           mood: s.waveMood,
           discovery: s.waveDiscovery,
-          taste: buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists),
+          taste: buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists, s.disliked, s.tasteLiked),
           exclude: new Set([...s.queue.map((t) => t.id), ...s.recent.slice(0, 30).map((t) => t.id)]),
           fallback: s.catalog?.topTracks || [],
           size: 16,
@@ -489,8 +600,12 @@ export const useAppStore = create<AppState>((set, get) => {
     }
     try {
       const more = await fetchRadioTracks({ artistId: seed.artistId, artist: seed.artist });
-      const have = new Set(get().queue.map((t) => t.id));
-      const fresh = more.filter((t) => !have.has(t.id)).slice(0, 14);
+      const s = get();
+      const taste = buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists, s.disliked, s.tasteLiked);
+      const have = new Set(s.queue.map((t) => t.id));
+      const fresh = more
+        .filter((t) => !have.has(t.id) && !taste.dislikedIds.has(t.id) && !taste.dislikedArtists.has(artistKey(t.artist)))
+        .slice(0, 14);
       if (fresh.length) set({ queue: [...get().queue, ...fresh] });
     } catch {
       // ignore
@@ -815,11 +930,18 @@ export const useAppStore = create<AppState>((set, get) => {
       set({ catalogLoading: true, catalogError: null });
       try {
         const s0 = get();
-        const listened = buildTaste(s0.liked, s0.recent, s0.playLog).artists.slice(0, 8).map((a) => a.name);
+        const listened = buildTaste(s0.liked, s0.recent, s0.playLog, s0.tasteArtists, s0.disliked, s0.tasteLiked)
+          .artists.slice(0, 8)
+          .map((a) => a.name);
         const artists = [...new Set([...listened, ...s0.tasteArtists])];
         const cat = await fetchHomeCatalog({ genres: s0.tasteGenres, artists });
         if (token !== catalogToken) return;
-        set({ catalog: cat, mixes: buildMixes(cat), catalogLoading: false });
+        const s1 = get();
+        set({
+          catalog: cat,
+          mixes: buildMixes(cat, s1.liked, s1.disliked, s1.playLog, s1.tasteArtists, s1.tasteLiked),
+          catalogLoading: false,
+        });
       } catch (err) {
         if (token !== catalogToken) return;
         set({ catalogLoading: false, catalogError: err instanceof Error ? err.message : "Failed to load catalog" });
@@ -1117,7 +1239,7 @@ export const useAppStore = create<AppState>((set, get) => {
         const tracks = await generateWave({
           mood,
           discovery: s.waveDiscovery,
-          taste: buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists),
+          taste: buildTaste(s.liked, s.recent, s.playLog, s.tasteArtists, s.disliked, s.tasteLiked),
           exclude: new Set(s.recent.slice(0, 20).map((t) => t.id)),
           fallback: s.catalog?.topTracks || [],
           size: 30,
@@ -1133,6 +1255,8 @@ export const useAppStore = create<AppState>((set, get) => {
     },
 
     liked: persisted.liked || [],
+    tasteLiked: persisted.tasteLiked || [],
+    disliked: persisted.disliked || [],
     recent: persisted.recent || [],
     playlists: persisted.playlists || [],
     playLog: persisted.playLog || [],
@@ -1146,8 +1270,82 @@ export const useAppStore = create<AppState>((set, get) => {
       else delete nextDel[track.id];
       set({ liked, deletedLikes: nextDel });
       persist();
+      rebuildMixes();
       scheduleSync();
       get().showToast(has ? "Removed from Liked Songs" : "Saved to Liked Songs");
+    },
+    toggleTasteLike: (track) => {
+      hapticLight();
+      const s = get();
+      const has = s.tasteLiked.some((t) => t.id === track.id);
+      if (has) {
+        set({
+          tasteLiked: s.tasteLiked.filter((t) => t.id !== track.id),
+          profileUpdatedAt: Date.now(),
+        });
+        persist();
+        rebuildMixes();
+        scheduleSync();
+        get().showToast("Removed from taste preferences");
+        return;
+      }
+      const nextTasteLiked = [track, ...s.tasteLiked.filter((t) => t.id !== track.id)].slice(0, 300);
+      const nextDisliked = s.disliked.filter((t) => t.id !== track.id);
+      set({
+        tasteLiked: nextTasteLiked,
+        disliked: nextDisliked,
+        profileUpdatedAt: Date.now(),
+      });
+      persist();
+      rebuildMixes();
+      refreshUpcomingWave();
+      scheduleSync();
+      get().showToast(`Noted · More like ${track.artist} in Wave & Mixes`);
+    },
+    toggleDislike: (track) => {
+      hapticLight();
+      const s = get();
+      const has = s.disliked.some((t) => t.id === track.id);
+      if (has) {
+        set({
+          disliked: s.disliked.filter((t) => t.id !== track.id),
+          profileUpdatedAt: Date.now(),
+        });
+        persist();
+        rebuildMixes();
+        scheduleSync();
+        get().showToast("Removed dislike");
+        return;
+      }
+
+      const nextTasteLiked = s.tasteLiked.filter((t) => t.id !== track.id);
+      const nextDisliked = [track, ...s.disliked.filter((t) => t.id !== track.id)].slice(0, 300);
+
+      const cur = s.queue[s.queueIndex];
+      const badArtist = artistKey(track.artist);
+      const head = s.queue.slice(0, s.queueIndex + 1);
+      const tail = s.queue.slice(s.queueIndex + 1).filter((t) => {
+        if (t.id === track.id) return false;
+        if (waveIds.has(t.id) && artistKey(t.artist) === badArtist) return false;
+        return true;
+      });
+
+      set({
+        tasteLiked: nextTasteLiked,
+        disliked: nextDisliked,
+        queue: [...head, ...tail],
+        profileUpdatedAt: Date.now(),
+      });
+      persist();
+      rebuildMixes();
+      scheduleSync();
+      get().showToast(`Noted · Less like ${track.artist} in Wave & Mixes`);
+
+      if (cur?.id === track.id) {
+        void get().nextTrack();
+      } else {
+        refreshUpcomingWave();
+      }
     },
     createPlaylist: (opts) => {
       const idx = get().playlists.length + 1;
@@ -1304,6 +1502,8 @@ export const useAppStore = create<AppState>((set, get) => {
       set({ syncStatus: "syncing", syncError: null });
       const res = await runCloudSync(s.authUser.id, {
         liked: s.liked,
+        tasteLiked: s.tasteLiked,
+        disliked: s.disliked,
         recent: s.recent,
         playlists: s.playlists,
         playLog: s.playLog,
@@ -1338,6 +1538,8 @@ export const useAppStore = create<AppState>((set, get) => {
       const tasteChanged = Boolean(p.tasteArtists?.length || p.tasteGenres?.length);
       set({
         ...(p.liked ? { liked: p.liked } : {}),
+        ...(p.tasteLiked ? { tasteLiked: p.tasteLiked } : {}),
+        ...(p.disliked ? { disliked: p.disliked } : {}),
         ...(p.recent ? { recent: p.recent } : {}),
         ...(p.playlists ? { playlists: p.playlists } : {}),
         ...(p.playLog ? { playLog: p.playLog } : {}),
@@ -1361,6 +1563,7 @@ export const useAppStore = create<AppState>((set, get) => {
         syncError: null,
       });
       persist();
+      if (p.liked || p.tasteLiked || p.disliked) rebuildMixes();
       if (tasteChanged) void get().loadCatalog(true);
       if (!silent) get().showToast("Synced with novcept.com cloud");
     },
