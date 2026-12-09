@@ -2,8 +2,8 @@ node_modules/
 .expo/
 .expo-export-check/
 dist/
-ios/
-android/
+/ios/
+/android/
 release/
 .env.local
 *.jks

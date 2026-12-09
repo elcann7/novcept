@@ -1,12 +1,13 @@
 {
   "name": "novcept-mobile",
-  "version": "3.3.2",
+  "version": "3.3.3",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
     "go": "expo start --go",
     "ios": "expo start --ios",
+    "android": "expo start --android",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "export:ios": "expo export --platform ios",

@@ -797,7 +797,7 @@ export const useAppStore = create<AppState>((set, get) => {
           }
           lastListenTickMs = now;
 
-          const needed = Math.min(30, Math.max(15, (dur || cur.durationS || 60) * 0.5));
+          const needed = Math.min(120, Math.max(15, (dur || cur.durationS || 60) * 0.5));
           const maxTrackMs = Math.max(30, dur || cur.durationS || 240) * 1000;
           const cappedPlayedMs = Math.min(Math.round(activeListenSec * 1000), maxTrackMs);
           if (loggedTrackKey !== key && activeListenSec >= needed) {

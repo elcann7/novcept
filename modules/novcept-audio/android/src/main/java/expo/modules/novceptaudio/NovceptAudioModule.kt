@@ -1,0 +1,584 @@
+package expo.modules.novceptaudio
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.MediaPlayer
+import android.media.PlaybackParams
+import android.media.audiofx.EnvironmentalReverb
+import android.media.audiofx.Equalizer
+import android.media.audiofx.PresetReverb
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+class NovceptAudioModule : Module() {
+  private val mainHandler = Handler(Looper.getMainLooper())
+  private val loadGeneration = AtomicInteger(0)
+  private val playerLock = Any()
+
+  private var mediaPlayer: MediaPlayer? = null
+  private var equalizer: Equalizer? = null
+  private var envReverb: EnvironmentalReverb? = null
+  private var presetReverb: PresetReverb? = null
+  private var mediaSession: MediaSession? = null
+  private var audioFocusRequest: AudioFocusRequest? = null
+
+  private var isPrepared = false
+  private var isPlaying = false
+  private var isBuffering = false
+  private var durationS: Double = 0.0
+  private var lastKnownPositionS: Double = 0.0
+
+  private var currentVolume: Float = 1.0f
+  private var currentRate: Float = 1.0f
+  private var currentLinked: Boolean = true
+  private var currentSemitones: Float = 0.0f
+  private var currentReverbMix: Float = 0.0f
+  private var currentReverbRoom: Float = 3.2f
+  private var currentReverbDecay: Float = 2.4f
+  private var currentEqEnabled: Boolean = false
+  private var currentEqGains: FloatArray = FloatArray(10) { 0f }
+
+  private var nowPlayingTitle: String = ""
+  private var nowPlayingArtist: String = ""
+  private var nowPlayingAlbum: String = ""
+
+  private val eqFreqsHz = floatArrayOf(32f, 64f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+
+  private val statusRunnable = object : Runnable {
+    override fun run() {
+      emitStatus()
+      if (isPlaying || isBuffering) {
+        mainHandler.postDelayed(this, 250L)
+      }
+    }
+  }
+
+  private val audioFocusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+    when (focusChange) {
+      AudioManager.AUDIOFOCUS_LOSS, AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+        mainHandler.post {
+          if (isPlaying) {
+            pauseInternal()
+            sendEvent("onRemoteCommand", mapOf("command" to "pause"))
+          }
+        }
+      }
+      AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+        synchronized(playerLock) {
+          val duck = (currentVolume * 0.3f).coerceIn(0f, 1f)
+          runCatching { mediaPlayer?.setVolume(duck, duck) }
+        }
+      }
+      AudioManager.AUDIOFOCUS_GAIN -> {
+        synchronized(playerLock) {
+          runCatching { mediaPlayer?.setVolume(currentVolume, currentVolume) }
+        }
+      }
+    }
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("NovceptAudio")
+
+    Events("onStatus", "onEnded", "onRemoteCommand")
+
+    OnCreate {
+      mainHandler.post { setupMediaSession() }
+    }
+
+    OnDestroy {
+      mainHandler.post {
+        stopTimer()
+        releasePlayer()
+        abandonAudioFocus()
+        runCatching {
+          mediaSession?.isActive = false
+          mediaSession?.release()
+        }
+        mediaSession = null
+      }
+    }
+
+    AsyncFunction("load") { uri: String, startAt: Double, autoplay: Boolean, title: String, artist: String, album: String, artworkUrl: String?, userAgent: String? ->
+      val gen = loadGeneration.incrementAndGet()
+      nowPlayingTitle = title
+      nowPlayingArtist = artist
+      nowPlayingAlbum = album
+      isBuffering = true
+      isPlaying = false
+      isPrepared = false
+      lastKnownPositionS = 0.0
+      mainHandler.post { emitStatus() }
+
+      val ctx = appContext.reactContext ?: throw IllegalStateException("React context unavailable")
+      val nextPlayer = MediaPlayer()
+      nextPlayer.setAudioAttributes(
+        AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_MEDIA)
+          .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+          .build()
+      )
+      runCatching { nextPlayer.setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK) }
+
+      try {
+        if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
+          val headers = mutableMapOf<String, String>()
+          if (!userAgent.isNullOrBlank()) {
+            headers["User-Agent"] = userAgent
+          }
+          nextPlayer.setDataSource(ctx, Uri.parse(uri), headers)
+        } else if (uri.startsWith("file://", ignoreCase = true)) {
+          nextPlayer.setDataSource(ctx, Uri.parse(uri))
+        } else {
+          nextPlayer.setDataSource(uri)
+        }
+        nextPlayer.prepare()
+      } catch (e: Exception) {
+        runCatching { nextPlayer.release() }
+        if (gen == loadGeneration.get()) {
+          isBuffering = false
+          mainHandler.post { emitStatus() }
+        }
+        throw e
+      }
+
+      if (gen != loadGeneration.get()) {
+        runCatching { nextPlayer.release() }
+        return@AsyncFunction -1.0
+      }
+
+      val durSec = (nextPlayer.duration.coerceAtLeast(0)) / 1000.0
+      val clampedStartMs = (startAt.coerceIn(0.0, (durSec - 0.5).coerceAtLeast(0.0)) * 1000.0).roundToInt()
+
+      synchronized(playerLock) {
+        releasePlayerLocked()
+        mediaPlayer = nextPlayer
+        durationS = durSec
+        lastKnownPositionS = clampedStartMs / 1000.0
+        isPrepared = true
+        isBuffering = false
+
+        nextPlayer.setOnCompletionListener {
+          if (gen != loadGeneration.get()) return@setOnCompletionListener
+          isPlaying = false
+          lastKnownPositionS = durationS
+          mainHandler.post {
+            stopTimer()
+            updateMediaSessionState()
+            emitStatus()
+            sendEvent("onEnded", emptyMap<String, Any>())
+          }
+        }
+
+        nextPlayer.setOnInfoListener { _, what, _ ->
+          if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+            isBuffering = true
+            mainHandler.post { emitStatus() }
+          } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) {
+            isBuffering = false
+            mainHandler.post { emitStatus() }
+          }
+          false
+        }
+
+        runCatching { nextPlayer.setVolume(currentVolume, currentVolume) }
+        attachDspLocked(nextPlayer)
+        applyAllDspLocked(nextPlayer)
+
+        if (clampedStartMs > 250) {
+          runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              nextPlayer.seekTo(clampedStartMs.toLong(), MediaPlayer.SEEK_CLOSEST)
+            } else {
+              nextPlayer.seekTo(clampedStartMs)
+            }
+          }
+        }
+
+        if (autoplay) {
+          requestAudioFocus(ctx)
+          runCatching { nextPlayer.start() }
+          applySpeedAndPitchLocked(nextPlayer)
+          isPlaying = runCatching { nextPlayer.isPlaying }.getOrDefault(true)
+        } else {
+          isPlaying = false
+        }
+      }
+
+      mainHandler.post {
+        updateMediaSessionMetadata()
+        updateMediaSessionState()
+        if (isPlaying) startTimer()
+        emitStatus()
+      }
+
+      return@AsyncFunction durSec
+    }
+
+    Function("play") {
+      mainHandler.post {
+        synchronized(playerLock) {
+          val mp = mediaPlayer ?: return@post
+          if (!isPrepared) return@post
+          appContext.reactContext?.let { requestAudioFocus(it) }
+          runCatching { mp.start() }
+          applyAllDspLocked(mp)
+          isPlaying = true
+        }
+        updateMediaSessionState()
+        startTimer()
+        emitStatus()
+      }
+    }
+
+    Function("pause") {
+      mainHandler.post { pauseInternal() }
+    }
+
+    Function("seek") { seconds: Double ->
+      mainHandler.post {
+        synchronized(playerLock) {
+          val mp = mediaPlayer ?: return@post
+          if (!isPrepared) return@post
+          val clampedS = seconds.coerceIn(0.0, (durationS - 0.3).coerceAtLeast(0.0))
+          val targetMs = (clampedS * 1000.0).roundToInt()
+          lastKnownPositionS = clampedS
+          runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              mp.seekTo(targetMs.toLong(), MediaPlayer.SEEK_CLOSEST)
+            } else {
+              mp.seekTo(targetMs)
+            }
+          }
+        }
+        updateMediaSessionState()
+        emitStatus()
+      }
+    }
+
+    Function("setVolume") { volume: Double ->
+      currentVolume = volume.toFloat().coerceIn(0f, 1f)
+      synchronized(playerLock) {
+        runCatching { mediaPlayer?.setVolume(currentVolume, currentVolume) }
+      }
+    }
+
+    Function("setSpeedAndPitch") { rate: Double, linked: Boolean, semitones: Double ->
+      currentRate = rate.toFloat().coerceIn(0.5f, 1.5f)
+      currentLinked = linked
+      currentSemitones = semitones.toFloat().coerceIn(-12f, 12f)
+      synchronized(playerLock) {
+        mediaPlayer?.let { if (isPrepared) applySpeedAndPitchLocked(it) }
+      }
+      mainHandler.post { updateMediaSessionState() }
+    }
+
+    Function("setReverb") { wetMixPercent: Double, roomSize: Double, decay: Double ->
+      currentReverbMix = wetMixPercent.toFloat().coerceIn(0f, 100f)
+      currentReverbRoom = roomSize.toFloat().coerceIn(0.6f, 6.0f)
+      currentReverbDecay = decay.toFloat().coerceIn(0.8f, 5.0f)
+      synchronized(playerLock) {
+        mediaPlayer?.let { if (isPrepared) applyReverbLocked(it) }
+      }
+    }
+
+    Function("setEqualizer") { enabled: Boolean, gains: List<Double> ->
+      currentEqEnabled = enabled
+      for (i in 0 until 10) {
+        currentEqGains[i] = if (i < gains.size) gains[i].toFloat().coerceIn(-12f, 12f) else 0f
+      }
+      synchronized(playerLock) {
+        if (isPrepared) applyEqualizerLocked()
+      }
+    }
+  }
+
+  private fun pauseInternal() {
+    synchronized(playerLock) {
+      val mp = mediaPlayer
+      if (mp != null && isPrepared) {
+        lastKnownPositionS = runCatching { mp.currentPosition / 1000.0 }.getOrDefault(lastKnownPositionS)
+        runCatching { if (mp.isPlaying) mp.pause() }
+      }
+      isPlaying = false
+    }
+    stopTimer()
+    updateMediaSessionState()
+    emitStatus()
+  }
+
+  private fun attachDspLocked(mp: MediaPlayer) {
+    val sessionId = runCatching { mp.audioSessionId }.getOrDefault(0)
+    if (sessionId <= 0) return
+
+    equalizer = runCatching { Equalizer(0, sessionId) }.getOrNull()
+    envReverb = runCatching { EnvironmentalReverb(0, sessionId) }.getOrNull()
+    if (envReverb == null) {
+      presetReverb = runCatching { PresetReverb(0, sessionId) }.getOrNull()
+    }
+  }
+
+  private fun applyAllDspLocked(mp: MediaPlayer) {
+    applySpeedAndPitchLocked(mp)
+    applyEqualizerLocked()
+    applyReverbLocked(mp)
+  }
+
+  private fun applySpeedAndPitchLocked(mp: MediaPlayer) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+    runCatching {
+      val pitch = if (currentLinked) {
+        currentRate
+      } else {
+        2.0.pow(currentSemitones / 12.0).toFloat()
+      }.coerceIn(0.5f, 2.0f)
+
+      val wasPlaying = mp.isPlaying
+      val params: PlaybackParams = runCatching { mp.playbackParams }.getOrDefault(PlaybackParams())
+      params.speed = currentRate.coerceIn(0.5f, 1.5f)
+      params.pitch = pitch
+      mp.playbackParams = params
+      if (!wasPlaying && mp.isPlaying) {
+        mp.pause()
+      }
+    }
+  }
+
+  private fun applyEqualizerLocked() {
+    val eq = equalizer ?: return
+    runCatching {
+      eq.enabled = currentEqEnabled
+      if (!currentEqEnabled) return
+
+      val numBands = eq.numberOfBands.toInt()
+      val range = eq.bandLevelRange
+      val minMb = range[0].toInt()
+      val maxMb = range[1].toInt()
+
+      for (b in 0 until numBands) {
+        val centerHz = eq.getCenterFreq(b.toShort()) / 1000f
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        for (i in eqFreqsHz.indices) {
+          val dist = abs(centerHz - eqFreqsHz[i])
+          if (dist < bestDist) {
+            bestDist = dist
+            bestIdx = i
+          }
+        }
+        val db = currentEqGains[bestIdx]
+        val mb = (db * 100f).roundToInt().coerceIn(minMb, maxMb).toShort()
+        eq.setBandLevel(b.toShort(), mb)
+      }
+    }
+  }
+
+  private fun applyReverbLocked(mp: MediaPlayer) {
+    val wetNorm = (currentReverbMix / 100f).coerceIn(0f, 1f)
+    val active = wetNorm > 0.005f
+
+    val er = envReverb
+    if (er != null) {
+      runCatching {
+        er.enabled = active
+        if (active) {
+          val decayMs = (currentReverbRoom * 1000f).roundToInt().coerceIn(200, 12000)
+          val hfRatio = ((currentReverbDecay / 5.0f) * 900f + 100f).roundToInt().coerceIn(100, 1000).toShort()
+          val reverbLevelMb = (-2400f + wetNorm * 3600f).roundToInt().coerceIn(-9000, 2000).toShort()
+          val reflectionsMb = (-2600f + wetNorm * 2800f).roundToInt().coerceIn(-9000, 1000).toShort()
+          er.roomLevel = (-400).toShort()
+          er.roomHFLevel = (-200).toShort()
+          er.decayTime = decayMs
+          er.decayHFRatio = hfRatio
+          er.reflectionsLevel = reflectionsMb
+          er.reverbLevel = reverbLevelMb
+          er.diffusion = 1000.toShort()
+          er.density = 1000.toShort()
+        }
+      }
+      return
+    }
+
+    val pr = presetReverb ?: return
+    runCatching {
+      pr.enabled = active
+      if (active) {
+        pr.preset = when {
+          currentReverbRoom >= 4.2f -> PresetReverb.PRESET_LARGEHALL
+          currentReverbRoom >= 2.8f -> PresetReverb.PRESET_MEDIUMHALL
+          currentReverbRoom >= 1.6f -> PresetReverb.PRESET_LARGEROOM
+          else -> PresetReverb.PRESET_MEDIUMROOM
+        }
+      }
+    }
+  }
+
+  private fun releasePlayer() {
+    synchronized(playerLock) {
+      releasePlayerLocked()
+    }
+  }
+
+  private fun releasePlayerLocked() {
+    runCatching { equalizer?.release() }
+    equalizer = null
+    runCatching { envReverb?.release() }
+    envReverb = null
+    runCatching { presetReverb?.release() }
+    presetReverb = null
+    runCatching {
+      mediaPlayer?.stop()
+      mediaPlayer?.reset()
+      mediaPlayer?.release()
+    }
+    mediaPlayer = null
+    isPrepared = false
+    isPlaying = false
+  }
+
+  private fun requestAudioFocus(ctx: Context) {
+    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+    runCatching {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+          .setAudioAttributes(
+            AudioAttributes.Builder()
+              .setUsage(AudioAttributes.USAGE_MEDIA)
+              .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+              .build()
+          )
+          .setOnAudioFocusChangeListener(audioFocusChangeListener)
+          .build()
+        audioFocusRequest = req
+        am.requestAudioFocus(req)
+      } else {
+        @Suppress("DEPRECATION")
+        am.requestAudioFocus(audioFocusChangeListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+      }
+    }
+  }
+
+  private fun abandonAudioFocus() {
+    val ctx = appContext.reactContext ?: return
+    val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+    runCatching {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+      } else {
+        @Suppress("DEPRECATION")
+        am.abandonAudioFocus(audioFocusChangeListener)
+      }
+    }
+  }
+
+  private fun setupMediaSession() {
+    val ctx = appContext.reactContext ?: return
+    runCatching {
+      val session = MediaSession(ctx, "NovceptAudioSession")
+      session.setCallback(object : MediaSession.Callback() {
+        override fun onPlay() {
+          sendEvent("onRemoteCommand", mapOf("command" to "play"))
+        }
+
+        override fun onPause() {
+          sendEvent("onRemoteCommand", mapOf("command" to "pause"))
+        }
+
+        override fun onSkipToNext() {
+          sendEvent("onRemoteCommand", mapOf("command" to "next"))
+        }
+
+        override fun onSkipToPrevious() {
+          sendEvent("onRemoteCommand", mapOf("command" to "previous"))
+        }
+
+        override fun onSeekTo(pos: Long) {
+          sendEvent("onRemoteCommand", mapOf("command" to "seek", "position" to (pos / 1000.0)))
+        }
+      })
+      session.isActive = true
+      mediaSession = session
+    }
+  }
+
+  private fun updateMediaSessionMetadata() {
+    val session = mediaSession ?: return
+    runCatching {
+      val meta = MediaMetadata.Builder()
+        .putString(MediaMetadata.METADATA_KEY_TITLE, nowPlayingTitle)
+        .putString(MediaMetadata.METADATA_KEY_ARTIST, nowPlayingArtist)
+        .putString(MediaMetadata.METADATA_KEY_ALBUM, nowPlayingAlbum)
+        .putLong(MediaMetadata.METADATA_KEY_DURATION, (durationS * 1000.0).roundToInt().toLong())
+        .build()
+      session.setMetadata(meta)
+    }
+  }
+
+  private fun updateMediaSessionState() {
+    val session = mediaSession ?: return
+    runCatching {
+      val posMs = (currentPositionSeconds() * 1000.0).roundToInt().toLong()
+      val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+      val actions = PlaybackState.ACTION_PLAY or
+        PlaybackState.ACTION_PAUSE or
+        PlaybackState.ACTION_PLAY_PAUSE or
+        PlaybackState.ACTION_SKIP_TO_NEXT or
+        PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+        PlaybackState.ACTION_SEEK_TO
+      val playbackState = PlaybackState.Builder()
+        .setActions(actions)
+        .setState(state, posMs, if (isPlaying) currentRate else 0f)
+        .build()
+      session.setPlaybackState(playbackState)
+    }
+  }
+
+  private fun currentPositionSeconds(): Double {
+    synchronized(playerLock) {
+      val mp = mediaPlayer
+      if (mp != null && isPrepared) {
+        val pos = runCatching { mp.currentPosition / 1000.0 }.getOrDefault(lastKnownPositionS)
+        if (pos >= 0.0) {
+          lastKnownPositionS = pos
+          return pos
+        }
+      }
+      return lastKnownPositionS
+    }
+  }
+
+  private fun startTimer() {
+    mainHandler.removeCallbacks(statusRunnable)
+    mainHandler.postDelayed(statusRunnable, 250L)
+  }
+
+  private fun stopTimer() {
+    mainHandler.removeCallbacks(statusRunnable)
+  }
+
+  private fun emitStatus() {
+    sendEvent(
+      "onStatus",
+      mapOf(
+        "position" to currentPositionSeconds(),
+        "duration" to durationS,
+        "playing" to isPlaying,
+        "buffering" to isBuffering
+      )
+    )
+  }
+}
