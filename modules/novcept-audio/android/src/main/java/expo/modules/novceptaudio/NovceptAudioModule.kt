@@ -323,12 +323,41 @@ class NovceptAudioModule : Module() {
 
   private fun attachDspLocked(mp: MediaPlayer) {
     val sessionId = runCatching { mp.audioSessionId }.getOrDefault(0)
-    if (sessionId <= 0) return
+    if (sessionId > 0) {
+      equalizer = runCatching { Equalizer(0, sessionId) }.getOrNull()
+    }
 
-    equalizer = runCatching { Equalizer(0, sessionId) }.getOrNull()
-    envReverb = runCatching { EnvironmentalReverb(0, sessionId) }.getOrNull()
-    if (envReverb == null) {
-      presetReverb = runCatching { PresetReverb(0, sessionId) }.getOrNull()
+    // Android EnvironmentalReverb / PresetReverb are AUXILIARY effects:
+    // they MUST be created on session 0 and attached via attachAuxEffect(id) + setAuxEffectSendLevel(level).
+    val er = runCatching { EnvironmentalReverb(0, 0) }.getOrNull()
+    if (er != null) {
+      val attached = runCatching {
+        er.enabled = true
+        mp.attachAuxEffect(er.id)
+        mp.setAuxEffectSendLevel(0f)
+        true
+      }.getOrDefault(false)
+      if (attached) {
+        envReverb = er
+        return
+      } else {
+        runCatching { er.release() }
+      }
+    }
+
+    val pr = runCatching { PresetReverb(0, 0) }.getOrNull()
+    if (pr != null) {
+      val attached = runCatching {
+        pr.enabled = true
+        mp.attachAuxEffect(pr.id)
+        mp.setAuxEffectSendLevel(0f)
+        true
+      }.getOrDefault(false)
+      if (attached) {
+        presetReverb = pr
+      } else {
+        runCatching { pr.release() }
+      }
     }
   }
 
@@ -394,20 +423,28 @@ class NovceptAudioModule : Module() {
     val er = envReverb
     if (er != null) {
       runCatching {
-        er.enabled = active
-        if (active) {
-          val decayMs = (currentReverbRoom * 1000f).roundToInt().coerceIn(200, 12000)
-          val hfRatio = ((currentReverbDecay / 5.0f) * 900f + 100f).roundToInt().coerceIn(100, 1000).toShort()
-          val reverbLevelMb = (-2400f + wetNorm * 3600f).roundToInt().coerceIn(-9000, 2000).toShort()
-          val reflectionsMb = (-2600f + wetNorm * 2800f).roundToInt().coerceIn(-9000, 1000).toShort()
-          er.roomLevel = (-400).toShort()
-          er.roomHFLevel = (-200).toShort()
+        if (!active) {
+          mp.setAuxEffectSendLevel(0f)
+          er.enabled = false
+        } else {
+          er.enabled = true
+          val decayMs = (currentReverbRoom * 1000f).roundToInt().coerceIn(400, 12000)
+          // Lower Decay slider = longer bright hall tail (matching PC convolution curve)
+          val hfRatio = (((5.4f - currentReverbDecay) / 4.6f) * 800f + 200f).roundToInt().coerceIn(150, 1000).toShort()
+          val reverbLevelMb = (-400f + wetNorm * 2200f).roundToInt().coerceIn(-2000, 2000).toShort()
+          val reflectionsMb = (-800f + wetNorm * 1600f).roundToInt().coerceIn(-2000, 1000).toShort()
+          er.roomLevel = 0.toShort()
+          er.roomHFLevel = (-100).toShort()
           er.decayTime = decayMs
           er.decayHFRatio = hfRatio
           er.reflectionsLevel = reflectionsMb
+          er.reflectionsDelay = 25
           er.reverbLevel = reverbLevelMb
+          er.reverbDelay = (18 + (currentReverbRoom * 8f).roundToInt()).coerceIn(15, 80)
           er.diffusion = 1000.toShort()
           er.density = 1000.toShort()
+          mp.attachAuxEffect(er.id)
+          mp.setAuxEffectSendLevel(wetNorm)
         }
       }
       return
@@ -415,14 +452,19 @@ class NovceptAudioModule : Module() {
 
     val pr = presetReverb ?: return
     runCatching {
-      pr.enabled = active
-      if (active) {
+      if (!active) {
+        mp.setAuxEffectSendLevel(0f)
+        pr.enabled = false
+      } else {
+        pr.enabled = true
         pr.preset = when {
           currentReverbRoom >= 4.2f -> PresetReverb.PRESET_LARGEHALL
-          currentReverbRoom >= 2.8f -> PresetReverb.PRESET_MEDIUMHALL
-          currentReverbRoom >= 1.6f -> PresetReverb.PRESET_LARGEROOM
+          currentReverbRoom >= 2.6f -> PresetReverb.PRESET_MEDIUMHALL
+          currentReverbRoom >= 1.5f -> PresetReverb.PRESET_LARGEROOM
           else -> PresetReverb.PRESET_MEDIUMROOM
         }
+        mp.attachAuxEffect(pr.id)
+        mp.setAuxEffectSendLevel(wetNorm)
       }
     }
   }

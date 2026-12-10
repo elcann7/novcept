@@ -2,7 +2,7 @@
   "expo": {
     "name": "Novcept",
     "slug": "novcept",
-    "version": "3.3.3",
+    "version": "3.3.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "novcept",
@@ -26,7 +26,7 @@
     },
     "android": {
       "package": "com.novcept.mobile",
-      "versionCode": 4,
+      "versionCode": 5,
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
