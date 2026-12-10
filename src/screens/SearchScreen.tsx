@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Play, Search, X } from "lucide-react-native";
+import { ArrowLeft, Play, RefreshCw, Search, Shuffle, X } from "lucide-react-native";
 import { useAppStore } from "../store/useAppStore";
 import { searchCatalog } from "../services/catalog";
 import { Artwork, Chip, SectionHeader, SpringPressable, usePalette } from "../components/NovceptKit";
@@ -9,16 +9,72 @@ import { TrackRow, useTrackActionSheet } from "../components/TrackRow";
 import { PlayableCard } from "./HomeScreen";
 import type { Album, Artist, Track } from "../types/music";
 
-const BROWSE: Array<{ label: string; query: string; colors: [string, string] }> = [
-  { label: "Pop", query: "pop hits", colors: ["#5B2C6F", "#241332"] },
-  { label: "Hip-hop", query: "hip hop", colors: ["#8A3B24", "#2E150F"] },
-  { label: "Azərbaycan", query: "azərbaycan mahnıları", colors: ["#1C5A6E", "#0E2530"] },
-  { label: "Türkçe pop", query: "türkçe pop", colors: ["#7A283B", "#2A1118"] },
-  { label: "Electronic", query: "electronic", colors: ["#245A4A", "#10241E"] },
-  { label: "Rock", query: "rock", colors: ["#4A4E59", "#1B1D22"] },
-  { label: "R&B", query: "r&b", colors: ["#6B3A5C", "#251522"] },
-  { label: "Chill", query: "chill", colors: ["#2C4A70", "#111D2D"] },
+interface BrowseGenre {
+  label: string;
+  subtitle: string;
+  queries: string[];
+  colors: [string, string];
+}
+
+const BROWSE: BrowseGenre[] = [
+  {
+    label: "Pop",
+    subtitle: "Fresh global pop, synth hooks & chart anthems",
+    queries: ["pop hits 2025", "synth pop classics", "top global pop", "indie pop anthems", "dance pop hits"],
+    colors: ["#5B2C6F", "#241332"],
+  },
+  {
+    label: "Hip-hop",
+    subtitle: "Modern rap, melodic trap & timeless bars",
+    queries: ["hip hop hits 2025", "melodic trap", "rap anthems", "classic hip hop", "chill rap vibes"],
+    colors: ["#8A3B24", "#2E150F"],
+  },
+  {
+    label: "Azərbaycan",
+    subtitle: "Yeni Azərbaycan hitləri, lirika və Bakı gecələri",
+    queries: ["azərbaycan yeni mahnılar", "azərbaycan pop", "azərbaycan rap", "azərbaycan lirika", "bakı gecə mahnıları"],
+    colors: ["#1C5A6E", "#0E2530"],
+  },
+  {
+    label: "Türkçe pop",
+    subtitle: "Türkçe pop, alternativ və nostalji hitlər",
+    queries: ["türkçe pop 2025", "türkçe hit şarkılar", "türkçe alternatif", "türkçe 2000ler pop", "türkçe slow pop"],
+    colors: ["#7A283B", "#2A1118"],
+  },
+  {
+    label: "Electronic",
+    subtitle: "House, melodic techno, synthwave & late-night club",
+    queries: ["electronic dance hits", "melodic house", "synthwave retrowave", "deep house chill", "electro pop"],
+    colors: ["#245A4A", "#10241E"],
+  },
+  {
+    label: "Rock",
+    subtitle: "Indie rock, alternative anthems & guitar classics",
+    queries: ["indie rock anthems", "alternative rock hits", "classic rock essentials", "modern rock 2025", "post punk indie"],
+    colors: ["#4A4E59", "#1B1D22"],
+  },
+  {
+    label: "R&B",
+    subtitle: "Smooth R&B, neo-soul & midnight vocals",
+    queries: ["r&b hits 2025", "dark r&b vibes", "neo soul chill", "late night r&b", "modern soul vocals"],
+    colors: ["#6B3A5C", "#251522"],
+  },
+  {
+    label: "Chill",
+    subtitle: "Lo-fi, ambient beats & calm late-night focus",
+    queries: ["chill vibes music", "lo-fi beats study", "dream pop ambient", "late night drive music", "acoustic chill"],
+    colors: ["#2C4A70", "#111D2D"],
+  },
 ];
+
+function shuffleList<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
 
 export function SearchScreen() {
   const p = usePalette();
@@ -38,9 +94,52 @@ export function SearchScreen() {
     albums: [],
     artists: [],
   });
+  const [activeGenre, setActiveGenre] = useState<BrowseGenre | null>(null);
+  const [genreLoading, setGenreLoading] = useState(false);
+  const [genreData, setGenreData] = useState<{ tracks: Track[]; albums: Album[]; artists: Artist[] }>({
+    tracks: [],
+    albums: [],
+    artists: [],
+  });
+
+  const loadGenre = useCallback((genre: BrowseGenre) => {
+    setActiveGenre(genre);
+    setGenreLoading(true);
+    const picked = shuffleList(genre.queries).slice(0, 2);
+    void Promise.all(picked.map((q) => searchCatalog(q).catch(() => ({ tracks: [], albums: [], artists: [] }))))
+      .then((chunks) => {
+        const seenT = new Set<string>();
+        const seenA = new Set<string>();
+        const seenAr = new Set<string>();
+        const tracks: Track[] = [];
+        const albums: Album[] = [];
+        const artists: Artist[] = [];
+        for (const c of chunks) {
+          for (const t of c.tracks) {
+            if (!seenT.has(t.id)) { seenT.add(t.id); tracks.push(t); }
+          }
+          for (const al of c.albums) {
+            if (!seenA.has(al.id)) { seenA.add(al.id); albums.push(al); }
+          }
+          for (const ar of c.artists) {
+            if (!seenAr.has(ar.id)) { seenAr.add(ar.id); artists.push(ar); }
+          }
+        }
+        setGenreData({
+          tracks: shuffleList(tracks).slice(0, 22),
+          albums: shuffleList(albums).slice(0, 10),
+          artists: shuffleList(artists).slice(0, 10),
+        });
+        setGenreLoading(false);
+      })
+      .catch(() => setGenreLoading(false));
+  }, []);
 
   useEffect(() => {
     const q = searchQuery.trim();
+    if (q.length >= 2 && activeGenre) {
+      setActiveGenre(null);
+    }
     if (q.length < 2) {
       setResults({ tracks: [], albums: [], artists: [] });
       setLoading(false);
@@ -64,7 +163,7 @@ export function SearchScreen() {
       alive = false;
       clearTimeout(timer);
     };
-  }, [searchQuery, addSearchHistory]);
+  }, [searchQuery, addSearchHistory, activeGenre]);
 
   const hasQuery = searchQuery.trim().length >= 2;
   const topTrack = results.tracks[0];
@@ -110,7 +209,158 @@ export function SearchScreen() {
         ) : null}
       </View>
 
-      {!hasQuery ? (
+      {!hasQuery && activeGenre ? (
+        <View style={{ gap: 20 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <SpringPressable
+              onPress={() => setActiveGenre(null)}
+              haptic
+              scaleTo={0.94}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 13,
+                paddingVertical: 8,
+                borderRadius: 999,
+                backgroundColor: "rgba(255,255,255,0.09)",
+              }}
+            >
+              <ArrowLeft size={15} color={p.text} />
+              <Text style={{ fontSize: 13, fontWeight: "600", color: p.text }}>Browse</Text>
+            </SpringPressable>
+
+            <SpringPressable
+              onPress={() => loadGenre(activeGenre)}
+              haptic
+              scaleTo={0.94}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                paddingHorizontal: 13,
+                paddingVertical: 8,
+                borderRadius: 999,
+                backgroundColor: "rgba(255,255,255,0.09)",
+              }}
+            >
+              <RefreshCw size={14} color={p.text} />
+              <Text style={{ fontSize: 13, fontWeight: "600", color: p.text }}>Refresh</Text>
+            </SpringPressable>
+          </View>
+
+          <View style={{ borderRadius: 18, overflow: "hidden", padding: 18, gap: 6 }}>
+            <LinearGradient
+              colors={activeGenre.colors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 1.2, color: "rgba(255,255,255,0.68)", textTransform: "uppercase" }}>
+              Genre
+            </Text>
+            <Text style={{ fontSize: 30, fontWeight: "800", letterSpacing: -0.7, color: "#fff" }}>
+              {activeGenre.label}
+            </Text>
+            <Text style={{ fontSize: 13, color: "rgba(255,255,255,0.78)" }}>{activeGenre.subtitle}</Text>
+            {genreData.tracks.length > 0 ? (
+              <View style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+                <SpringPressable
+                  onPress={() => void playTracks(genreData.tracks, 0)}
+                  haptic
+                  scaleTo={0.95}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    paddingHorizontal: 18,
+                    paddingVertical: 10,
+                    borderRadius: 999,
+                    backgroundColor: "#fff",
+                  }}
+                >
+                  <Play size={14} color="#0b0b0d" fill="#0b0b0d" />
+                  <Text style={{ fontSize: 13.5, fontWeight: "700", color: "#0b0b0d" }}>Play</Text>
+                </SpringPressable>
+                <SpringPressable
+                  onPress={() => void playTracks(shuffleList(genreData.tracks), 0)}
+                  haptic
+                  scaleTo={0.95}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    borderRadius: 999,
+                    backgroundColor: "rgba(255,255,255,0.18)",
+                  }}
+                >
+                  <Shuffle size={14} color="#fff" />
+                  <Text style={{ fontSize: 13.5, fontWeight: "600", color: "#fff" }}>Shuffle</Text>
+                </SpringPressable>
+              </View>
+            ) : null}
+          </View>
+
+          {genreLoading ? (
+            <View style={{ paddingVertical: 44, alignItems: "center" }}>
+              <ActivityIndicator size="large" color={p.text} />
+            </View>
+          ) : (
+            <View style={{ gap: 24 }}>
+              {genreData.tracks.length > 0 ? (
+                <View>
+                  <SectionHeader title={`Fresh in ${activeGenre.label}`} />
+                  {genreData.tracks.map((t, i) => (
+                    <TrackRow
+                      key={t.id}
+                      track={t}
+                      index={i}
+                      onPlay={() => void playTracks(genreData.tracks, i)}
+                    />
+                  ))}
+                </View>
+              ) : null}
+
+              {genreData.artists.length > 0 ? (
+                <View>
+                  <SectionHeader title="Artists" />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+                    {genreData.artists.map((ar) => (
+                      <PlayableCard
+                        key={ar.id}
+                        round
+                        cover={ar.artwork}
+                        title={ar.name}
+                        subtitle="Artist"
+                        onPress={() => navigate({ name: "artist", id: ar.id, artist: ar })}
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              {genreData.albums.length > 0 ? (
+                <View>
+                  <SectionHeader title="Albums" />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 }}>
+                    {genreData.albums.map((al) => (
+                      <PlayableCard
+                        key={al.id}
+                        cover={al.artwork}
+                        title={al.title}
+                        subtitle={al.artist}
+                        onPress={() => navigate({ name: "album", id: al.id, album: al })}
+                      />
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+            </View>
+          )}
+        </View>
+      ) : !hasQuery ? (
         <>
           {searchHistory.length > 0 ? (
             <View style={{ marginBottom: 24 }}>
@@ -128,7 +378,7 @@ export function SearchScreen() {
             {BROWSE.map((g, i) => (
               <SpringPressable
                 key={g.label}
-                onPress={() => setSearchQuery(g.query)}
+                onPress={() => loadGenre(g)}
                 scaleTo={0.955}
                 haptic
                 style={styles.browseTile}
