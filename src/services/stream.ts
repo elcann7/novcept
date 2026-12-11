@@ -183,36 +183,62 @@ export async function findYouTubeSongId(title: string, artist: string, expectedD
   throw new Error("No playable YouTube match found");
 }
 
-async function playerRequest(videoId: string, client: PlayerClient, visitorId: string) {
+async function playerRequest(videoId: string, client: PlayerClient, visitorId: string | null, gl = "US") {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "user-agent": client.userAgent,
+    "x-youtube-client-name": client.id,
+    "x-youtube-client-version": client.version,
+    origin: "https://www.youtube.com",
+  };
+  if (visitorId) headers["x-goog-visitor-id"] = visitorId;
+
+  const clientCtx: Record<string, string | number> = {
+    clientName: client.name,
+    clientVersion: client.version,
+    hl: "en",
+    gl,
+    userAgent: client.userAgent,
+    ...client.extra,
+  };
+  if (visitorId) clientCtx.visitorData = visitorId;
+
   const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
     method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "user-agent": client.userAgent,
-      "x-youtube-client-name": client.id,
-      "x-youtube-client-version": client.version,
-      "x-goog-visitor-id": visitorId,
-      origin: "https://www.youtube.com",
-    },
+    headers,
     body: JSON.stringify({
       videoId,
       contentCheckOk: true,
       racyCheckOk: true,
-      context: {
-        client: {
-          clientName: client.name,
-          clientVersion: client.version,
-          hl: "en",
-          gl: "AZ",
-          visitorData: visitorId,
-          userAgent: client.userAgent,
-          ...client.extra,
-        },
-      },
+      context: { client: clientCtx },
     }),
   });
   if (!res.ok) throw new Error(`player HTTP ${res.status}`);
   return res.json();
+}
+
+function pickPlayableFormat(data: any): { url: string; contentLength?: string; approxDurationMs?: string } | null {
+  const adaptive: Array<{ itag?: number; url?: string; mimeType?: string; contentLength?: string; approxDurationMs?: string }> =
+    data?.streamingData?.adaptiveFormats ?? [];
+  const muxed: Array<{ itag?: number; url?: string; mimeType?: string; contentLength?: string; approxDurationMs?: string }> =
+    data?.streamingData?.formats ?? [];
+
+  // 1. Prefer pure AAC M4A (140 = 128kbps, 139 = 48kbps)
+  for (const itag of AAC_ITAGS) {
+    const f = adaptive.find((x) => x.itag === itag && typeof x.url === "string");
+    if (f?.url) return { url: f.url, contentLength: f.contentLength, approxDurationMs: f.approxDurationMs };
+  }
+  // 2. Any other audio/mp4 adaptive stream (e.g. 141, 256, 258)
+  const anyMp4Audio = adaptive.find((x) => typeof x.url === "string" && (x.mimeType || "").startsWith("audio/mp4"));
+  if (anyMp4Audio?.url) {
+    return { url: anyMp4Audio.url, contentLength: anyMp4Audio.contentLength, approxDurationMs: anyMp4Audio.approxDurationMs };
+  }
+  // 3. Fallback to muxed MP4/AAC (e.g. itag 18) — native AVAudioFile/MediaPlayer extracts audio cleanly
+  const muxedMp4 = muxed.find((x) => typeof x.url === "string" && (x.mimeType || "").includes("mp4"));
+  if (muxedMp4?.url) {
+    return { url: muxedMp4.url, contentLength: muxedMp4.contentLength, approxDurationMs: muxedMp4.approxDurationMs };
+  }
+  return null;
 }
 
 async function servesWholeFile(url: string, length?: number): Promise<boolean> {
@@ -238,27 +264,23 @@ export async function resolveVideoStream(videoId: string): Promise<{
 
   const failures: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
-    const visitorId = await getVisitorData();
+    const visitorId = await getVisitorData().catch(() => null);
+    const gl = attempt === 0 ? "US" : "AZ";
     for (const client of CLIENTS) {
       try {
-        const data = await playerRequest(videoId, client, visitorId);
+        const data = await playerRequest(videoId, client, visitorId, gl);
         const status = data?.playabilityStatus?.status;
         if (status !== "OK") {
           failures.push(`${client.name}: ${data?.playabilityStatus?.reason || status}`);
           continue;
         }
-        const formats: Array<{ itag?: number; url?: string; contentLength?: string; approxDurationMs?: string }> =
-          data?.streamingData?.adaptiveFormats ?? [];
-        const format = AAC_ITAGS.map((itag) =>
-          formats.find((f) => f.itag === itag && typeof f.url === "string"),
-        ).find(Boolean);
+        const format = pickPlayableFormat(data);
         if (!format?.url) {
-          failures.push(`${client.name}: no aac url`);
+          failures.push(`${client.name}: no playable mp4/aac url`);
           continue;
         }
         const length = Number(format.contentLength) > 0 ? Number(format.contentLength) : undefined;
-        // Skip extra range-probe round-trip when YouTube returns a full contentLength on VISIONOS/IOS itag 140/139
-        // (saves ~400-600ms per song startup on mobile networks).
+        // Skip extra range-probe round-trip when YouTube returns a full contentLength on VISIONOS/IOS
         if (!length && !(await servesWholeFile(format.url, length))) {
           failures.push(`${client.name}: partial stream`);
           continue;
@@ -284,6 +306,38 @@ export async function resolveVideoStream(videoId: string): Promise<{
   throw new Error(`Stream unavailable (${failures.slice(0, 2).join("; ")})`);
 }
 
+async function findAlternateYouTubeId(title: string, artist: string, excludeId: string): Promise<string | null> {
+  try {
+    const res = await fetch("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://music.youtube.com",
+        Referer: "https://music.youtube.com/",
+      },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: "WEB_REMIX",
+            clientVersion: "1.20250219.01.00",
+            hl: "en",
+            gl: "US",
+          },
+        },
+        query: `${artist} ${title} official audio`,
+      }),
+    });
+    const text = await res.text();
+    const matches = [...text.matchAll(/"videoId":"([a-zA-Z0-9_-]{11})"/g)].map((m) => m[1]!);
+    for (const id of matches) {
+      if (id !== excludeId) return id;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export async function resolveTrackStream(track: Track): Promise<{
   url: string;
   durationS: number;
@@ -300,5 +354,13 @@ export async function resolveTrackStream(track: Track): Promise<{
   if (!vid) {
     vid = await findYouTubeSongId(track.title, track.artist, track.durationS);
   }
-  return resolveVideoStream(vid);
+  try {
+    return await resolveVideoStream(vid);
+  } catch (primaryErr) {
+    const alt = await findAlternateYouTubeId(track.title, track.artist, vid);
+    if (alt) {
+      return resolveVideoStream(alt);
+    }
+    throw primaryErr;
+  }
 }

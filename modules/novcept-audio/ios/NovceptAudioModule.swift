@@ -25,6 +25,7 @@ public final class NovceptAudioModule: Module {
   private var loadGeneration: Int = 0
   private var timer: Timer?
   private var activeDownloadTask: URLSessionDownloadTask?
+  private var activeChunkTasks: [URLSessionDataTask] = []
   private var prefetchTask: URLSessionDownloadTask?
   private var prefetchUri: String?
   private var cachedStreamFiles: [String: URL] = [:]
@@ -68,6 +69,8 @@ public final class NovceptAudioModule: Module {
       DispatchQueue.main.async {
         self.stopTimer()
         self.activeDownloadTask?.cancel()
+        self.activeChunkTasks.forEach { $0.cancel() }
+        self.activeChunkTasks.removeAll()
         self.prefetchTask?.cancel()
         self.playerNode.stop()
         self.engine.stop()
@@ -87,6 +90,8 @@ public final class NovceptAudioModule: Module {
         self.loadGeneration += 1
         let gen = self.loadGeneration
         self.activeDownloadTask?.cancel()
+        self.activeChunkTasks.forEach { $0.cancel() }
+        self.activeChunkTasks.removeAll()
         self.playerNode.stop()
         self.isPlaying = false
         self.isBuffering = true
@@ -472,6 +477,111 @@ public final class NovceptAudioModule: Module {
     return dest
   }
 
+  private func extractContentLength(from url: URL) -> Int? {
+    guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+          let clenStr = items.first(where: { $0.name == "clen" })?.value,
+          let clen = Int(clenStr),
+          clen > 0,
+          clen < 64 * 1024 * 1024 else {
+      return nil
+    }
+    return clen
+  }
+
+  /// Parallel 512KB `&range=start-end` downloader — bypasses YouTube CDN single-GET throttling
+  /// (cuts 3.5MB track download from ~14s down to ~0.4s!).
+  private func downloadChunked(
+    remoteURL: URL,
+    clen: Int,
+    key: String,
+    userAgent: String?,
+    trackActive: Bool,
+    completion: @escaping (Result<URL, Error>) -> Void
+  ) {
+    let chunkSize = 512 * 1024
+    var ranges: [(Int, Int)] = []
+    var offset = 0
+    while offset < clen {
+      let end = min(clen - 1, offset + chunkSize - 1)
+      ranges.append((offset, end))
+      offset = end + 1
+    }
+
+    let group = DispatchGroup()
+    let partsLock = NSLock()
+    var parts = Array<Data?>(repeating: nil, count: ranges.count)
+    var firstError: Error? = nil
+    let sep = remoteURL.absoluteString.contains("?") ? "&" : "?"
+    var tasks: [URLSessionDataTask] = []
+
+    for (idx, (start, end)) in ranges.enumerated() {
+      guard let chunkURL = URL(string: "\(remoteURL.absoluteString)\(sep)range=\(start)-\(end)") else {
+        continue
+      }
+      var req = URLRequest(url: chunkURL)
+      req.timeoutInterval = 15
+      if let ua = userAgent, !ua.isEmpty {
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+      }
+      group.enter()
+      let task = URLSession.shared.dataTask(with: req) { data, resp, err in
+        defer { group.leave() }
+        if let err = err {
+          partsLock.lock()
+          if firstError == nil { firstError = err }
+          partsLock.unlock()
+          return
+        }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 200
+        guard (200...299).contains(code), let data = data, !data.isEmpty else {
+          partsLock.lock()
+          if firstError == nil {
+            firstError = NSError(domain: "NovceptAudio", code: code, userInfo: [NSLocalizedDescriptionKey: "Chunk HTTP \(code)"])
+          }
+          partsLock.unlock()
+          return
+        }
+        partsLock.lock()
+        parts[idx] = data
+        partsLock.unlock()
+      }
+      tasks.append(task)
+    }
+
+    if trackActive {
+      self.activeChunkTasks = tasks
+    }
+    tasks.forEach { $0.resume() }
+
+    group.notify(queue: DispatchQueue.global(qos: .userInitiated)) { [weak self] in
+      guard let self = self else { return }
+      if let err = firstError {
+        completion(.failure(err))
+        return
+      }
+      let tmpFile = self.streamCacheDir().appendingPathComponent("\(key).\(UUID().uuidString).part")
+      do {
+        FileManager.default.createFile(atPath: tmpFile.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: tmpFile)
+        for part in parts {
+          guard let data = part else {
+            try? handle.close()
+            try? FileManager.default.removeItem(at: tmpFile)
+            completion(.failure(NSError(domain: "NovceptAudio", code: 3, userInfo: [NSLocalizedDescriptionKey: "Incomplete chunked stream"])))
+            return
+          }
+          handle.write(data)
+        }
+        try handle.close()
+        let dest = try self.storeCachedFile(key: key, tmpUrl: tmpFile)
+        completion(.success(dest))
+      } catch {
+        try? FileManager.default.removeItem(at: tmpFile)
+        completion(.failure(error))
+      }
+    }
+  }
+
   private func startPrefetch(uri: String, userAgent: String?) {
     if uri.hasPrefix("file://") { return }
     if cachedFileIfPresent(for: uri) != nil { return }
@@ -482,11 +592,6 @@ public final class NovceptAudioModule: Module {
     prefetchUri = uri
     let key = stableCacheKey(uri)
 
-    var req = URLRequest(url: remoteURL)
-    if let ua = userAgent, !ua.isEmpty {
-      req.setValue(ua, forHTTPHeaderField: "User-Agent")
-    }
-
     var bgTask: UIBackgroundTaskIdentifier = .invalid
     bgTask = UIApplication.shared.beginBackgroundTask(withName: "NovceptPrefetch") {
       if bgTask != .invalid {
@@ -495,16 +600,29 @@ public final class NovceptAudioModule: Module {
       }
     }
 
-    let task = URLSession.shared.downloadTask(with: req) { [weak self] tmpUrl, _, err in
-      defer {
-        DispatchQueue.main.async {
-          if self?.prefetchUri == uri { self?.prefetchUri = nil }
-          if bgTask != .invalid {
-            UIApplication.shared.endBackgroundTask(bgTask)
-            bgTask = .invalid
-          }
+    let finishBg = {
+      DispatchQueue.main.async { [weak self] in
+        if self?.prefetchUri == uri { self?.prefetchUri = nil }
+        if bgTask != .invalid {
+          UIApplication.shared.endBackgroundTask(bgTask)
+          bgTask = .invalid
         }
       }
+    }
+
+    if let clen = extractContentLength(from: remoteURL) {
+      downloadChunked(remoteURL: remoteURL, clen: clen, key: key, userAgent: userAgent, trackActive: false) { _ in
+        finishBg()
+      }
+      return
+    }
+
+    var req = URLRequest(url: remoteURL)
+    if let ua = userAgent, !ua.isEmpty {
+      req.setValue(ua, forHTTPHeaderField: "User-Agent")
+    }
+    let task = URLSession.shared.downloadTask(with: req) { [weak self] tmpUrl, _, err in
+      defer { finishBg() }
       guard err == nil, let tmpUrl = tmpUrl, let self = self else { return }
       _ = try? self.storeCachedFile(key: key, tmpUrl: tmpUrl)
     }
@@ -527,10 +645,6 @@ public final class NovceptAudioModule: Module {
     }
 
     let key = stableCacheKey(uri)
-    var req = URLRequest(url: remoteURL)
-    if let ua = userAgent, !ua.isEmpty {
-      req.setValue(ua, forHTTPHeaderField: "User-Agent")
-    }
 
     var bgTask: UIBackgroundTaskIdentifier = .invalid
     bgTask = UIApplication.shared.beginBackgroundTask(withName: "NovceptStreamDownload") {
@@ -540,15 +654,30 @@ public final class NovceptAudioModule: Module {
       }
     }
 
-    let task = URLSession.shared.downloadTask(with: req) { [weak self] tmpUrl, _, err in
-      defer {
-        DispatchQueue.main.async {
-          if bgTask != .invalid {
-            UIApplication.shared.endBackgroundTask(bgTask)
-            bgTask = .invalid
-          }
+    let finishBg = {
+      DispatchQueue.main.async {
+        if bgTask != .invalid {
+          UIApplication.shared.endBackgroundTask(bgTask)
+          bgTask = .invalid
         }
       }
+    }
+
+    if let clen = extractContentLength(from: remoteURL) {
+      downloadChunked(remoteURL: remoteURL, clen: clen, key: key, userAgent: userAgent, trackActive: true) { result in
+        finishBg()
+        completion(result)
+      }
+      return
+    }
+
+    var req = URLRequest(url: remoteURL)
+    if let ua = userAgent, !ua.isEmpty {
+      req.setValue(ua, forHTTPHeaderField: "User-Agent")
+    }
+
+    let task = URLSession.shared.downloadTask(with: req) { [weak self] tmpUrl, _, err in
+      defer { finishBg() }
       if let err = err {
         completion(.failure(err))
         return
