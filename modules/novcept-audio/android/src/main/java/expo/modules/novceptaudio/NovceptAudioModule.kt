@@ -1,6 +1,11 @@
 package expo.modules.novceptaudio
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -19,6 +24,11 @@ import android.os.Looper
 import android.os.PowerManager
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.pow
@@ -26,8 +36,10 @@ import kotlin.math.roundToInt
 
 class NovceptAudioModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
+  private val ioExecutor = Executors.newCachedThreadPool()
   private val loadGeneration = AtomicInteger(0)
   private val playerLock = Any()
+  private val cacheLock = Any()
 
   private var mediaPlayer: MediaPlayer? = null
   private var equalizer: Equalizer? = null
@@ -35,6 +47,7 @@ class NovceptAudioModule : Module() {
   private var presetReverb: PresetReverb? = null
   private var mediaSession: MediaSession? = null
   private var audioFocusRequest: AudioFocusRequest? = null
+  private var noisyReceiverRegistered = false
 
   private var isPrepared = false
   private var isPlaying = false
@@ -55,8 +68,22 @@ class NovceptAudioModule : Module() {
   private var nowPlayingTitle: String = ""
   private var nowPlayingArtist: String = ""
   private var nowPlayingAlbum: String = ""
+  private var nowPlayingArtwork: Bitmap? = null
+  private val cachedStreamOrder = ArrayDeque<String>()
+  @Volatile private var prefetchingKey: String? = null
 
   private val eqFreqsHz = floatArrayOf(32f, 64f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+
+  private val becomingNoisyReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && isPlaying) {
+        mainHandler.post {
+          pauseInternal()
+          sendEvent("onRemoteCommand", mapOf("command" to "pause"))
+        }
+      }
+    }
+  }
 
   private val statusRunnable = object : Runnable {
     override fun run() {
@@ -97,7 +124,10 @@ class NovceptAudioModule : Module() {
     Events("onStatus", "onEnded", "onRemoteCommand")
 
     OnCreate {
-      mainHandler.post { setupMediaSession() }
+      mainHandler.post {
+        setupMediaSession()
+        registerNoisyReceiver()
+      }
     }
 
     OnDestroy {
@@ -105,6 +135,10 @@ class NovceptAudioModule : Module() {
         stopTimer()
         releasePlayer()
         abandonAudioFocus()
+        unregisterNoisyReceiver()
+        appContext.reactContext?.let { NovceptPlaybackService.stopService(it) }
+        NovceptPlaybackService.commandHandler = null
+        NovceptPlaybackService.sessionToken = null
         runCatching {
           mediaSession?.isActive = false
           mediaSession?.release()
@@ -118,6 +152,8 @@ class NovceptAudioModule : Module() {
       nowPlayingTitle = title
       nowPlayingArtist = artist
       nowPlayingAlbum = album
+      nowPlayingArtwork = null
+      loadArtworkAsync(artworkUrl, gen)
       isBuffering = true
       isPlaying = false
       isPrepared = false
@@ -135,7 +171,13 @@ class NovceptAudioModule : Module() {
       runCatching { nextPlayer.setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK) }
 
       try {
-        if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
+        val cachedFile = if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
+          cachedFileIfPresent(ctx, uri)
+        } else null
+
+        if (cachedFile != null) {
+          nextPlayer.setDataSource(cachedFile.absolutePath)
+        } else if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
           val headers = mutableMapOf<String, String>()
           if (!userAgent.isNullOrBlank()) {
             headers["User-Agent"] = userAgent
@@ -304,6 +346,11 @@ class NovceptAudioModule : Module() {
       synchronized(playerLock) {
         if (isPrepared) applyEqualizerLocked()
       }
+    }
+
+    Function("prefetch") { uri: String, userAgent: String? ->
+      val ctx = appContext.reactContext ?: return@Function
+      startPrefetch(ctx, uri, userAgent)
     }
   }
 
@@ -527,6 +574,117 @@ class NovceptAudioModule : Module() {
     }
   }
 
+  private fun registerNoisyReceiver() {
+    if (noisyReceiverRegistered) return
+    val ctx = appContext.reactContext ?: return
+    runCatching {
+      val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ctx.registerReceiver(becomingNoisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+      } else {
+        ctx.registerReceiver(becomingNoisyReceiver, filter)
+      }
+      noisyReceiverRegistered = true
+    }
+  }
+
+  private fun unregisterNoisyReceiver() {
+    if (!noisyReceiverRegistered) return
+    val ctx = appContext.reactContext ?: return
+    runCatching { ctx.unregisterReceiver(becomingNoisyReceiver) }
+    noisyReceiverRegistered = false
+  }
+
+  private fun stableCacheKey(uri: String): String {
+    var h = -3750763034362895579L // FNV-1a 64-bit offset basis
+    for (b in uri.toByteArray(Charsets.UTF_8)) {
+      h = h xor (b.toLong() and 0xffL)
+      h *= 1099511628211L
+    }
+    return java.lang.Long.toHexString(h)
+  }
+
+  private fun streamCacheDir(ctx: Context): File {
+    val dir = File(ctx.cacheDir, "novcept-stream")
+    if (!dir.exists()) dir.mkdirs()
+    return dir
+  }
+
+  private fun cachedFileIfPresent(ctx: Context, uri: String): File? {
+    val key = stableCacheKey(uri)
+    synchronized(cacheLock) {
+      val f = File(streamCacheDir(ctx), "$key.m4a")
+      return if (f.exists() && f.length() > 8192L) f else null
+    }
+  }
+
+  private fun startPrefetch(ctx: Context, uri: String, userAgent: String?) {
+    if (!uri.startsWith("http://", ignoreCase = true) && !uri.startsWith("https://", ignoreCase = true)) return
+    val key = stableCacheKey(uri)
+    if (cachedFileIfPresent(ctx, uri) != null) return
+    if (prefetchingKey == key) return
+    prefetchingKey = key
+
+    ioExecutor.execute {
+      try {
+        val conn = URL(uri).openConnection() as HttpURLConnection
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 20_000
+        if (!userAgent.isNullOrBlank()) {
+          conn.setRequestProperty("User-Agent", userAgent)
+        }
+        conn.connect()
+        if (conn.responseCode in 200..299) {
+          val dir = streamCacheDir(ctx)
+          val tmp = File(dir, "$key.part")
+          val dest = File(dir, "$key.m4a")
+          conn.inputStream.use { input ->
+            FileOutputStream(tmp).use { output ->
+              input.copyTo(output, bufferSize = 32 * 1024)
+            }
+          }
+          synchronized(cacheLock) {
+            if (dest.exists()) dest.delete()
+            tmp.renameTo(dest)
+            cachedStreamOrder.remove(key)
+            cachedStreamOrder.addLast(key)
+            while (cachedStreamOrder.size > 8) {
+              val oldest = cachedStreamOrder.removeFirst()
+              if (oldest != key) {
+                File(dir, "$oldest.m4a").delete()
+              }
+            }
+          }
+        }
+        conn.disconnect()
+      } catch (_: Exception) {
+        // best-effort prefetch
+      } finally {
+        if (prefetchingKey == key) prefetchingKey = null
+      }
+    }
+  }
+
+  private fun loadArtworkAsync(artworkUrl: String?, gen: Int) {
+    if (artworkUrl.isNullOrBlank()) return
+    ioExecutor.execute {
+      val bmp = runCatching {
+        val conn = URL(artworkUrl).openConnection() as HttpURLConnection
+        conn.connectTimeout = 6_000
+        conn.readTimeout = 8_000
+        conn.connect()
+        conn.inputStream.use { BitmapFactory.decodeStream(it) }
+      }.getOrNull() ?: return@execute
+
+      mainHandler.post {
+        if (gen != loadGeneration.get()) return@post
+        nowPlayingArtwork = bmp
+        updateMediaSessionMetadata()
+        syncForegroundNotification()
+      }
+    }
+  }
+
   private fun setupMediaSession() {
     val ctx = appContext.reactContext ?: return
     runCatching {
@@ -554,19 +712,34 @@ class NovceptAudioModule : Module() {
       })
       session.isActive = true
       mediaSession = session
+      NovceptPlaybackService.sessionToken = session.sessionToken
+      NovceptPlaybackService.commandHandler = { cmd ->
+        mainHandler.post {
+          sendEvent("onRemoteCommand", mapOf("command" to cmd))
+        }
+      }
     }
+  }
+
+  private fun syncForegroundNotification() {
+    val ctx = appContext.reactContext ?: return
+    NovceptPlaybackService.currentTitle = nowPlayingTitle
+    NovceptPlaybackService.currentArtist = nowPlayingArtist
+    NovceptPlaybackService.currentPlaying = isPlaying
+    NovceptPlaybackService.currentArtwork = nowPlayingArtwork
+    NovceptPlaybackService.syncNotification(ctx)
   }
 
   private fun updateMediaSessionMetadata() {
     val session = mediaSession ?: return
     runCatching {
-      val meta = MediaMetadata.Builder()
+      val builder = MediaMetadata.Builder()
         .putString(MediaMetadata.METADATA_KEY_TITLE, nowPlayingTitle)
         .putString(MediaMetadata.METADATA_KEY_ARTIST, nowPlayingArtist)
         .putString(MediaMetadata.METADATA_KEY_ALBUM, nowPlayingAlbum)
         .putLong(MediaMetadata.METADATA_KEY_DURATION, (durationS * 1000.0).roundToInt().toLong())
-        .build()
-      session.setMetadata(meta)
+      nowPlayingArtwork?.let { builder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+      session.setMetadata(builder.build())
     }
   }
 
@@ -587,6 +760,7 @@ class NovceptAudioModule : Module() {
         .build()
       session.setPlaybackState(playbackState)
     }
+    syncForegroundNotification()
   }
 
   private fun currentPositionSeconds(): Double {
