@@ -1,7 +1,16 @@
-// LRCLIB Synced Lyrics + Best Parts chorus detector (identical to Novcept-PC).
+// LRCLIB Synced Lyrics + persistent local cache + Best Parts chorus detector (identical to Novcept-PC).
 import type { LyricLine, LyricsData, PeakWindow, Track } from "../types/music";
+import { getStringSync, setStringAsync } from "./storage";
 
 const LRC_RE = /\[(\d+):(\d+(?:\.\d+)?)\](.*)/;
+const LYRICS_STORAGE_KEY = "novcept.lyrics.v1";
+const LYRICS_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const LYRICS_MAX_ENTRIES = 120;
+
+interface CachedLyricsEntry {
+  data: LyricsData;
+  ts: number;
+}
 
 export function parseLrc(raw: string): LyricLine[] {
   const lines: LyricLine[] = [];
@@ -27,8 +36,47 @@ export function findActiveLyricIndex(lines: LyricLine[], positionS: number, offs
 }
 
 const lyricsCache = new Map<string, LyricsData>();
+let diskLoaded = false;
+
+function readDiskEntries(): Record<string, CachedLyricsEntry> {
+  try {
+    const raw = getStringSync(LYRICS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, CachedLyricsEntry>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function hydrateDiskLyrics() {
+  if (diskLoaded) return;
+  diskLoaded = true;
+  const entries = readDiskEntries();
+  const now = Date.now();
+  for (const [id, entry] of Object.entries(entries)) {
+    if (entry?.data && now - (entry.ts || 0) < LYRICS_TTL_MS) {
+      lyricsCache.set(id, entry.data);
+    }
+  }
+}
+
+function saveDiskLyric(id: string, data: LyricsData) {
+  if (!data.synced?.length && !data.plain && !data.instrumental) return;
+  try {
+    const entries = readDiskEntries();
+    entries[id] = { data, ts: Date.now() };
+    const keys = Object.keys(entries);
+    if (keys.length > LYRICS_MAX_ENTRIES) {
+      keys.sort((a, b) => (entries[a]?.ts || 0) - (entries[b]?.ts || 0));
+      for (const k of keys.slice(0, keys.length - LYRICS_MAX_ENTRIES)) delete entries[k];
+    }
+    void setStringAsync(LYRICS_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // ignore
+  }
+}
 
 export async function loadTrackLyrics(track: Track): Promise<LyricsData> {
+  hydrateDiskLyrics();
   if (lyricsCache.has(track.id)) return lyricsCache.get(track.id)!;
 
   let syncedLyrics: string | null = null;
@@ -72,6 +120,7 @@ export async function loadTrackLyrics(track: Track): Promise<LyricsData> {
     instrumental,
   };
   lyricsCache.set(track.id, parsed);
+  saveDiskLyric(track.id, parsed);
   return parsed;
 }
 

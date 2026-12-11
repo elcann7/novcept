@@ -56,7 +56,13 @@ function describe(error: { message?: string; code?: string; status?: number } | 
   if (code === "weak_password" || /password.*(at least|short|weak)/i.test(msg)) {
     return "Choose a stronger password (at least 8 characters).";
   }
-  if (code === "email_address_invalid" || code === "validation_failed" || /invalid.*email/i.test(msg)) {
+  if (code === "provider_disabled" || /provider.*(not enabled|disabled)|unsupported provider/i.test(msg)) {
+    return "This sign-in method isn't enabled in Supabase yet.";
+  }
+  if (code === "manual_linking_disabled" || /manual linking/i.test(msg)) {
+    return "Linking accounts isn't enabled in Supabase yet (enable Manual Linking).";
+  }
+  if (code === "email_address_invalid" || /invalid.*email/i.test(msg)) {
     return "Enter a valid email address.";
   }
   if (!error.status && /fetch|network|failed/i.test(msg)) {

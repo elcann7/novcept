@@ -183,17 +183,17 @@ const WaveLyricLine = React.memo(function WaveLyricLine({
     if (Math.abs(rel) > 10) return;
     const absRel = Math.abs(rel);
     const leading = (rel < 0 && waveDelta > 0) || (rel > 0 && waveDelta < 0);
-    // Gentle, unhurried staggered wave glide (Apple Music / Liner pace)
-    const initialOffset = leading ? -waveDelta * 0.1 : waveDelta * Math.min(0.52, 0.18 + absRel * 0.065);
+    // Exact Liner cascading wave-glide physics (cubic-bezier 0.86, 0, 0.2, 1)
+    const initialOffset = leading ? -waveDelta * 0.12 : waveDelta * Math.min(0.62, 0.22 + absRel * 0.075);
     const duration = leading
-      ? 640 + Math.min(absRel, 5) * 28
-      : 700 + Math.log(absRel + 2) * 105 + absRel * 34;
+      ? 750 + Math.min(absRel, 6) * 20
+      : 750 + Math.log(absRel + 2) * 80 + (absRel + 1) * 20;
 
     ty.setValue(initialOffset);
     Animated.timing(ty, {
       toValue: 0,
       duration,
-      easing: Easing.bezier(0.25, 0.9, 0.3, 1),
+      easing: Easing.bezier(0.86, 0, 0.2, 1),
       useNativeDriver: true,
     }).start();
   }, [waveTick, waveDelta, activeIdx, index, ty]);
@@ -236,12 +236,14 @@ const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Tra
   const lyricsLoading = useAppStore((s) => s.lyricsLoading);
   const lyricsOffsetS = useAppStore((s) => s.lyricsOffsetS);
   const lyricsSize = useAppStore((s) => s.lyricsSize);
+  const playbackRate = useAppStore((s) => s.effects.rate);
   const setLyricsOffsetS = useAppStore((s) => s.setLyricsOffsetS);
   const seekTo = useAppStore((s) => s.seekTo);
 
   const lyricsRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const lineYRef = useRef<Record<number, number>>({});
   const prevIdxRef = useRef<number>(-1);
+  const userScrollingUntilRef = useRef<number>(0);
   const [wave, setWave] = useState({ tick: 0, delta: 0 });
   const lyricFontSize = lyricsSize === "small" ? 20 : lyricsSize === "large" ? 28 : 24;
 
@@ -250,25 +252,34 @@ const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Tra
     return findActiveLyricIndex(lyrics.synced, position, lyricsOffsetS);
   }, [lyrics, position, lyricsOffsetS]);
 
+  // Anticipate scroll 450ms ahead (matching PC & Liner SCROLL_TIME_OFFSET_MS)
+  const scrollLyricIdx = useMemo(() => {
+    if (!lyrics?.synced?.length) return -1;
+    const rate = playbackRate > 0.25 && playbackRate <= 3 ? playbackRate : 1;
+    return findActiveLyricIndex(lyrics.synced, position + 0.45 * rate, lyricsOffsetS);
+  }, [lyrics, position, lyricsOffsetS, playbackRate]);
+
   useEffect(() => {
-    if (activeLyricIdx < 0) return;
+    if (scrollLyricIdx < 0) return;
     const prev = prevIdxRef.current;
-    prevIdxRef.current = activeLyricIdx;
-    const y = lineYRef.current[activeLyricIdx];
+    prevIdxRef.current = scrollLyricIdx;
+    if (Date.now() < userScrollingUntilRef.current) return;
+    const y = lineYRef.current[scrollLyricIdx];
     const prevY = prev >= 0 ? lineYRef.current[prev] : undefined;
     if (typeof y === "number") {
       lyricsRef.current?.scrollTo({ y: Math.max(0, y - 165), animated: true });
     }
-    if (prev >= 0 && prev !== activeLyricIdx) {
-      const rawDelta = typeof y === "number" && typeof prevY === "number" ? y - prevY : (activeLyricIdx - prev) * 44;
+    if (prev >= 0 && prev !== scrollLyricIdx) {
+      const rawDelta = typeof y === "number" && typeof prevY === "number" ? y - prevY : (scrollLyricIdx - prev) * 44;
       const clamped = Math.max(-72, Math.min(72, rawDelta));
       setWave((w) => ({ tick: w.tick + 1, delta: clamped }));
     }
-  }, [activeLyricIdx]);
+  }, [scrollLyricIdx]);
 
   useEffect(() => {
     lineYRef.current = {};
     prevIdxRef.current = -1;
+    userScrollingUntilRef.current = 0;
     setWave({ tick: 0, delta: 0 });
   }, [track?.id]);
 
@@ -276,6 +287,7 @@ const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Tra
     lineYRef.current[i] = y;
   }).current;
   const onPressLine = useRef((timeS: number) => {
+    userScrollingUntilRef.current = 0;
     useAppStore.getState().seekTo(Math.max(0, timeS + useAppStore.getState().lyricsOffsetS));
   }).current;
 
@@ -316,7 +328,14 @@ const LyricsTabView = React.memo(function LyricsTabView({ track }: { track?: Tra
         ) : null}
       </View>
 
-      <ScrollView ref={lyricsRef} contentContainerStyle={styles.lyricsScroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={lyricsRef}
+        onScrollBeginDrag={() => {
+          userScrollingUntilRef.current = Date.now() + 4500;
+        }}
+        contentContainerStyle={styles.lyricsScroll}
+        showsVerticalScrollIndicator={false}
+      >
         {lyricsLoading ? (
           <Text style={[styles.lyricsMuted, { color: p.text2 }]}>Loading lyrics…</Text>
         ) : lyrics?.instrumental ? (

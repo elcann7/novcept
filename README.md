@@ -5,7 +5,8 @@
 <h1 align="center">Novcept</h1>
 
 <p align="center">
-  A cross-platform music player built for speed, real-time audio acoustics, and seamless sync across <strong>Windows</strong>, <strong>Android</strong>, and <strong>iOS</strong>.
+  A cross-platform music player built for speed, real-time audio acoustics, and seamless sync across <strong>Windows</strong>, <strong>Android</strong>, and <strong>iOS</strong>.<br />
+  <a href="https://novcept.com"><strong>novcept.com</strong></a> · <a href="https://github.com/elcann7/novcept/releases/latest"><strong>Latest Release</strong></a>
 </p>
 
 <p align="center">
