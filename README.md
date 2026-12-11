@@ -2,10 +2,6 @@
 
 A cross-platform music player built for speed, real-time audio acoustics, and seamless sync across **iOS**, **Android**, and **Windows**.
 
-<p align="center">
-  <img src="docs/screenshots/home.jpg" alt="Novcept Home & Your Wave" width="100%" />
-</p>
-
 ## Downloads
 
 Grab the latest builds from [**Releases**](https://github.com/elcann7/novcept/releases/latest):
@@ -26,13 +22,6 @@ Grab the latest builds from [**Releases**](https://github.com/elcann7/novcept/re
 - **Rotating Genre Hubs** — Dedicated Browse genre pages (`Pop`, `Hip-hop`, `Azərbaycan`, `Türkçe pop`, `Electronic`, `Rock`, `R&B`, `Chill`) with fresh shuffled mixes on every visit.
 - **Offline Downloads & Smart Cache** — Save tracks for offline listening with configurable cache limits.
 - **Bidirectional Cloud Sync** — Sign in with `@username` or email (Supabase) to sync playlists, Liked Songs, taste signals, profile avatar/banner, and listening stats across devices.
-
-## Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/lyrics.jpg" alt="Time-Synced Lyrics" width="49%" />
-  <img src="docs/screenshots/fx.jpg" alt="Playback FX & Hall Reverb" width="49%" />
-</p>
 
 ## Tech Stack
 
