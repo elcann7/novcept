@@ -213,18 +213,16 @@ export function PulsingEqBars({ color = "#F5F5F7" }: { color?: string }) {
 }
 
 /** Novcept squircle monogram — exact vector from Novcept-PC/src/components/NovceptLogo.tsx */
+const LOGO_MARK = require("../../assets/logo-mark.png");
+
 export function NovceptLogo({ size = 26, color = "#F5F5F7" }: { size?: number; color?: string }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-      <Rect x="1.5" y="1.5" width="29" height="29" rx="9" stroke={color} strokeOpacity={0.26} strokeWidth={1.5} />
-      <Path
-        d="M10.5 22V10l11 12V10"
-        stroke={color}
-        strokeWidth={2.4}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </Svg>
+    <Image
+      source={LOGO_MARK}
+      style={{ width: size, height: size }}
+      tintColor={color}
+      contentFit="contain"
+    />
   );
 }
 

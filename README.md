@@ -1,6 +1,12 @@
-# Novcept
+<p align="center">
+  <img src="assets/icon.png" alt="Novcept Logo" width="88" style="border-radius: 20px;" />
+</p>
 
-A cross-platform music player built for speed, real-time audio acoustics, and seamless sync across **Windows**, **Android**, and **iOS**.
+<h1 align="center">Novcept</h1>
+
+<p align="center">
+  A cross-platform music player built for speed, real-time audio acoustics, and seamless sync across <strong>Windows</strong>, <strong>Android</strong>, and <strong>iOS</strong>.
+</p>
 
 <p align="center">
   <img src="docs/screenshots/home.png" alt="Novcept Home & Your Wave" width="100%" />
