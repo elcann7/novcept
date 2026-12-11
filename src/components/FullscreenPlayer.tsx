@@ -154,19 +154,28 @@ const WaveLyricLine = React.memo(function WaveLyricLine({
 }) {
   const isActive = index === activeIdx;
   const dist = activeIdx >= 0 ? Math.abs(index - activeIdx) : index;
-  const opacity = isActive ? 1 : dist === 1 ? 0.54 : dist === 2 ? 0.34 : 0.2;
+  const targetOpacity = isActive ? 1 : dist === 1 ? 0.54 : dist === 2 ? 0.34 : 0.2;
 
   const ty = useRef(new Animated.Value(0)).current;
-  const sc = useRef(new Animated.Value(isActive ? 1.03 : 1)).current;
+  const sc = useRef(new Animated.Value(isActive ? 1.035 : 1)).current;
+  const op = useRef(new Animated.Value(targetOpacity)).current;
 
   useEffect(() => {
-    Animated.spring(sc, {
-      toValue: isActive ? 1.03 : 1,
-      stiffness: 260,
-      damping: 26,
-      useNativeDriver: true,
-    }).start();
-  }, [isActive, sc]);
+    Animated.parallel([
+      Animated.timing(sc, {
+        toValue: isActive ? 1.035 : 1,
+        duration: 580,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }),
+      Animated.timing(op, {
+        toValue: targetOpacity,
+        duration: 560,
+        easing: Easing.bezier(0.22, 1, 0.36, 1),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [isActive, targetOpacity, sc, op]);
 
   useEffect(() => {
     if (waveTick === 0 || Math.abs(waveDelta) < 2) return;
@@ -174,17 +183,17 @@ const WaveLyricLine = React.memo(function WaveLyricLine({
     if (Math.abs(rel) > 10) return;
     const absRel = Math.abs(rel);
     const leading = (rel < 0 && waveDelta > 0) || (rel > 0 && waveDelta < 0);
-    // Trailing lines start slightly offset and catch up with distance-staggered wave easing
-    const initialOffset = leading ? -waveDelta * 0.14 : waveDelta * Math.min(0.68, 0.22 + absRel * 0.085);
+    // Gentle, unhurried staggered wave glide (Apple Music / Liner pace)
+    const initialOffset = leading ? -waveDelta * 0.1 : waveDelta * Math.min(0.52, 0.18 + absRel * 0.065);
     const duration = leading
-      ? 420 + Math.min(absRel, 5) * 20
-      : 460 + Math.log(absRel + 2) * 84 + absRel * 26;
+      ? 640 + Math.min(absRel, 5) * 28
+      : 700 + Math.log(absRel + 2) * 105 + absRel * 34;
 
     ty.setValue(initialOffset);
     Animated.timing(ty, {
       toValue: 0,
       duration,
-      easing: Easing.bezier(0.22, 1, 0.36, 1),
+      easing: Easing.bezier(0.25, 0.9, 0.3, 1),
       useNativeDriver: true,
     }).start();
   }, [waveTick, waveDelta, activeIdx, index, ty]);
@@ -195,6 +204,10 @@ const WaveLyricLine = React.memo(function WaveLyricLine({
       style={{
         paddingTop: stanzaGap ? 22 : 10,
         paddingBottom: 6,
+        paddingLeft: 4,
+        paddingRight: 16,
+        opacity: op,
+        transformOrigin: "left center",
         transform: [{ translateY: ty }, { scale: sc }],
       }}
     >
@@ -206,7 +219,6 @@ const WaveLyricLine = React.memo(function WaveLyricLine({
             lineHeight: fontSize * 1.28,
             letterSpacing: -0.4,
             color,
-            opacity,
           }}
         >
           {text || "· · ·"}
