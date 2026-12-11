@@ -18,6 +18,7 @@ export interface NovceptNativeAudioModule {
   setSpeedAndPitch(rate: number, linked: boolean, semitones: number): void;
   setReverb(wetMixPercent: number, roomSize: number, decay: number): void;
   setEqualizer(enabled: boolean, gains: number[]): void;
+  prefetch?(uri: string, userAgent: string | null): void;
   addListener(eventName: "onStatus", listener: (ev: { position: number; duration: number; playing: boolean; buffering: boolean }) => void): EventSubscription;
   addListener(eventName: "onEnded", listener: () => void): EventSubscription;
   addListener(eventName: "onRemoteCommand", listener: (ev: { command: string; position?: number }) => void): EventSubscription;

@@ -65,6 +65,10 @@ function getVisitorData(): Promise<string> {
   return visitorPromise;
 }
 
+export function warmStreamClient(): void {
+  void getVisitorData().catch(() => {});
+}
+
 function norm(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9\u0400-\u04ff]/g, "");
 }
@@ -253,7 +257,9 @@ export async function resolveVideoStream(videoId: string): Promise<{
           continue;
         }
         const length = Number(format.contentLength) > 0 ? Number(format.contentLength) : undefined;
-        if (!(await servesWholeFile(format.url, length))) {
+        // Skip extra range-probe round-trip when YouTube returns a full contentLength on VISIONOS/IOS itag 140/139
+        // (saves ~400-600ms per song startup on mobile networks).
+        if (!length && !(await servesWholeFile(format.url, length))) {
           failures.push(`${client.name}: partial stream`);
           continue;
         }

@@ -25,7 +25,11 @@ public final class NovceptAudioModule: Module {
   private var loadGeneration: Int = 0
   private var timer: Timer?
   private var activeDownloadTask: URLSessionDownloadTask?
-  private var tempFileURL: URL?
+  private var prefetchTask: URLSessionDownloadTask?
+  private var prefetchUri: String?
+  private var cachedStreamFiles: [String: URL] = [:]
+  private var cachedStreamOrder: [String] = []
+  private let cacheLock = NSLock()
 
   private var currentRate: Float = 1.0
   private var currentLinked: Bool = true
@@ -54,6 +58,7 @@ public final class NovceptAudioModule: Module {
 
     OnCreate {
       DispatchQueue.main.async {
+        UIApplication.shared.beginReceivingRemoteControlEvents()
         self.setupRemoteCommands()
         self.setupAudioNotifications()
       }
@@ -63,6 +68,7 @@ public final class NovceptAudioModule: Module {
       DispatchQueue.main.async {
         self.stopTimer()
         self.activeDownloadTask?.cancel()
+        self.prefetchTask?.cancel()
         self.playerNode.stop()
         self.engine.stop()
         if let obs = self.interruptionObserver {
@@ -220,6 +226,12 @@ public final class NovceptAudioModule: Module {
           idx < gains.count ? Float(max(-12.0, min(12.0, gains[idx]))) : 0.0
         }
         self.applyEqualizer()
+      }
+    }
+
+    Function("prefetch") { (uri: String, userAgent: String?) in
+      DispatchQueue.main.async {
+        self.startPrefetch(uri: uri, userAgent: userAgent)
       }
     }
   }
@@ -408,11 +420,105 @@ public final class NovceptAudioModule: Module {
     }
   }
 
-  // MARK: - File Resolution
+  // MARK: - File Resolution & Instant Prefetch Cache
+
+  private func stableCacheKey(_ uri: String) -> String {
+    var h: UInt64 = 14695981039346656037
+    for b in uri.utf8 {
+      h ^= UInt64(b)
+      h = h &* 1099511628211
+    }
+    return String(format: "%016llx", h)
+  }
+
+  private func streamCacheDir() -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("novcept-stream", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }
+
+  private func cachedFileIfPresent(for uri: String) -> URL? {
+    let key = stableCacheKey(uri)
+    cacheLock.lock()
+    defer { cacheLock.unlock() }
+    if let url = cachedStreamFiles[key], FileManager.default.fileExists(atPath: url.path) {
+      return url
+    }
+    let diskUrl = streamCacheDir().appendingPathComponent("\(key).m4a")
+    if FileManager.default.fileExists(atPath: diskUrl.path) {
+      cachedStreamFiles[key] = diskUrl
+      return diskUrl
+    }
+    return nil
+  }
+
+  private func storeCachedFile(key: String, tmpUrl: URL) throws -> URL {
+    cacheLock.lock()
+    defer { cacheLock.unlock() }
+    let dest = streamCacheDir().appendingPathComponent("\(key).m4a")
+    if FileManager.default.fileExists(atPath: dest.path) {
+      try? FileManager.default.removeItem(at: dest)
+    }
+    try FileManager.default.moveItem(at: tmpUrl, to: dest)
+    cachedStreamFiles[key] = dest
+    cachedStreamOrder.removeAll { $0 == key }
+    cachedStreamOrder.append(key)
+    while cachedStreamOrder.count > 8 {
+      let oldest = cachedStreamOrder.removeFirst()
+      if let oldUrl = cachedStreamFiles.removeValue(forKey: oldest), oldUrl != dest {
+        try? FileManager.default.removeItem(at: oldUrl)
+      }
+    }
+    return dest
+  }
+
+  private func startPrefetch(uri: String, userAgent: String?) {
+    if uri.hasPrefix("file://") { return }
+    if cachedFileIfPresent(for: uri) != nil { return }
+    if prefetchUri == uri { return }
+    guard let remoteURL = URL(string: uri) else { return }
+
+    prefetchTask?.cancel()
+    prefetchUri = uri
+    let key = stableCacheKey(uri)
+
+    var req = URLRequest(url: remoteURL)
+    if let ua = userAgent, !ua.isEmpty {
+      req.setValue(ua, forHTTPHeaderField: "User-Agent")
+    }
+
+    var bgTask: UIBackgroundTaskIdentifier = .invalid
+    bgTask = UIApplication.shared.beginBackgroundTask(withName: "NovceptPrefetch") {
+      if bgTask != .invalid {
+        UIApplication.shared.endBackgroundTask(bgTask)
+        bgTask = .invalid
+      }
+    }
+
+    let task = URLSession.shared.downloadTask(with: req) { [weak self] tmpUrl, _, err in
+      defer {
+        DispatchQueue.main.async {
+          if self?.prefetchUri == uri { self?.prefetchUri = nil }
+          if bgTask != .invalid {
+            UIApplication.shared.endBackgroundTask(bgTask)
+            bgTask = .invalid
+          }
+        }
+      }
+      guard err == nil, let tmpUrl = tmpUrl, let self = self else { return }
+      _ = try? self.storeCachedFile(key: key, tmpUrl: tmpUrl)
+    }
+    prefetchTask = task
+    task.resume()
+  }
 
   private func resolveToLocalFile(uri: String, userAgent: String?, completion: @escaping (Result<URL, Error>) -> Void) {
     if uri.hasPrefix("file://"), let url = URL(string: uri) {
       completion(.success(url))
+      return
+    }
+    if let cached = cachedFileIfPresent(for: uri) {
+      completion(.success(cached))
       return
     }
     guard let remoteURL = URL(string: uri) else {
@@ -420,27 +526,39 @@ public final class NovceptAudioModule: Module {
       return
     }
 
+    let key = stableCacheKey(uri)
     var req = URLRequest(url: remoteURL)
     if let ua = userAgent, !ua.isEmpty {
       req.setValue(ua, forHTTPHeaderField: "User-Agent")
     }
 
+    var bgTask: UIBackgroundTaskIdentifier = .invalid
+    bgTask = UIApplication.shared.beginBackgroundTask(withName: "NovceptStreamDownload") {
+      if bgTask != .invalid {
+        UIApplication.shared.endBackgroundTask(bgTask)
+        bgTask = .invalid
+      }
+    }
+
     let task = URLSession.shared.downloadTask(with: req) { [weak self] tmpUrl, _, err in
+      defer {
+        DispatchQueue.main.async {
+          if bgTask != .invalid {
+            UIApplication.shared.endBackgroundTask(bgTask)
+            bgTask = .invalid
+          }
+        }
+      }
       if let err = err {
         completion(.failure(err))
         return
       }
-      guard let tmpUrl = tmpUrl else {
+      guard let tmpUrl = tmpUrl, let self = self else {
         completion(.failure(NSError(domain: "NovceptAudio", code: 2, userInfo: [NSLocalizedDescriptionKey: "Empty audio download"])))
         return
       }
-      let destDir = FileManager.default.temporaryDirectory.appendingPathComponent("novcept-stream", isDirectory: true)
-      try? FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
-      let dest = destDir.appendingPathComponent("\(UUID().uuidString).m4a")
       do {
-        if let prev = self?.tempFileURL { try? FileManager.default.removeItem(at: prev) }
-        try FileManager.default.moveItem(at: tmpUrl, to: dest)
-        self?.tempFileURL = dest
+        let dest = try self.storeCachedFile(key: key, tmpUrl: tmpUrl)
         completion(.success(dest))
       } catch {
         completion(.failure(error))
@@ -494,11 +612,23 @@ public final class NovceptAudioModule: Module {
       MPMediaItemPropertyPlaybackDuration: durationS,
       MPNowPlayingInfoPropertyElapsedPlaybackTime: currentPositionSeconds(),
       MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(currentRate) : 0.0,
+      MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+      MPNowPlayingInfoPropertyIsLiveStream: false,
     ]
     if let art = nowPlayingArtwork {
       info[MPMediaItemPropertyArtwork] = art
     }
-    MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    let center = MPNowPlayingInfoCenter.default()
+    center.nowPlayingInfo = info
+    center.playbackState = isPlaying ? .playing : .paused
+
+    let cmd = MPRemoteCommandCenter.shared()
+    cmd.playCommand.isEnabled = true
+    cmd.pauseCommand.isEnabled = true
+    cmd.togglePlayPauseCommand.isEnabled = true
+    cmd.nextTrackCommand.isEnabled = true
+    cmd.previousTrackCommand.isEnabled = true
+    cmd.changePlaybackPositionCommand.isEnabled = durationS > 1.0
   }
 
   private func setupRemoteCommands() {

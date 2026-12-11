@@ -250,6 +250,15 @@ class MobileAudioEngine {
     }
   }
 
+  prefetch(uri: string, headers?: Record<string, string>) {
+    if (!uri || !NovceptNativeAudio?.prefetch) return;
+    try {
+      NovceptNativeAudio.prefetch(uri, headers?.["User-Agent"] || null);
+    } catch {
+      // ignore if native module doesn't implement prefetch
+    }
+  }
+
   private applyFallbackRate() {
     if (!this.player) return;
     try {

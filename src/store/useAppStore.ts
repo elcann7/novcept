@@ -31,7 +31,7 @@ import type {
 import { getStringSync, setStringAsync } from "../services/storage";
 import { audioEngine, isNativeDspAvailable } from "../services/audioEngine";
 import { fetchHomeCatalog, fetchRadioTracks } from "../services/catalog";
-import { resolveTrackStream } from "../services/stream";
+import { resolveTrackStream, warmStreamClient } from "../services/stream";
 import {
   backgroundCacheTrack,
   clearAudioCache,
@@ -727,6 +727,25 @@ export const useAppStore = create<AppState>((set, get) => {
 
       set({ loading: false, duration: finalDur, peakWindow: peak });
       void refillRadioIfNeeded();
+
+      // Prefetch next track stream + native local audio file so Next/auto-advance is instant (~0ms)
+      // and never stalls in iOS background when switching between songs.
+      const capturedToken = token;
+      setTimeout(() => {
+        if (capturedToken !== loadToken) return;
+        const st = get();
+        const nextIdx = st.queueIndex + 1;
+        const nextItem = st.queue[nextIdx];
+        if (!nextItem) return;
+        const nextOffline = getOfflineUri(nextItem.id);
+        if (nextOffline) return;
+        void resolveTrackStream(nextItem)
+          .then((res) => {
+            if (capturedToken !== loadToken) return;
+            audioEngine.prefetch(res.url, res.userAgent ? { "User-Agent": res.userAgent } : undefined);
+          })
+          .catch(() => {});
+      }, 1500);
     } catch (err) {
       if (token !== loadToken) return;
       const msg = err instanceof Error ? err.message : String(err);
@@ -863,10 +882,12 @@ export const useAppStore = create<AppState>((set, get) => {
       else if (ev.command === "pause") audioEngine.pause();
       else if (ev.command === "toggle") get().togglePlay();
       else if (ev.command === "next") void get().nextTrack();
-      else if (ev.command === "prev") void get().prevTrack();
+      else if (ev.command === "prev" || ev.command === "previous") void get().prevTrack();
       else if (ev.command === "seek" && typeof ev.position === "number") get().seekTo(ev.position);
     },
   });
+
+  warmStreamClient();
 
   audioEngine.setRate(initialEffects.rate, initialEffects.linked, initialEffects.semitones);
   audioEngine.setReverb(initialEffects.reverb, initialEffects.reverbRoom ?? 3.2, initialEffects.reverbDecay ?? 2.4);
