@@ -1,7 +1,7 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { ArrowDownToLine, HardDriveDownload, Heart, LayoutGrid, List, Pin, Play, Plus } from "lucide-react-native";
+import { ArrowDownToLine, HardDriveDownload, Heart, LayoutGrid, Link2, List, Pin, Play, Plus, X } from "lucide-react-native";
 import { useAppStore } from "../store/useAppStore";
 import { Artwork, SectionHeader, SpringPressable, usePalette } from "../components/NovceptKit";
 import { formatBytes } from "../theme/tokens";
@@ -23,9 +23,27 @@ export function LibraryScreen() {
   const deletePlaylist = useAppStore((s) => s.deletePlaylist);
   const playTracks = useAppStore((s) => s.playTracks);
   const openActionSheet = useAppStore((s) => s.openActionSheet);
+  const importPlaylistFromUrl = useAppStore((s) => s.importPlaylistFromUrl);
 
   const [filter, setFilter] = useState<"all" | "playlists" | "mixes">("all");
   const [view, setView] = useState<"grid" | "list">("grid");
+  const [importOpen, setImportOpen] = useState(false);
+  const [importUrl, setImportUrl] = useState("");
+  const [importing, setImporting] = useState(false);
+
+  const runImport = async () => {
+    if (!importUrl.trim() || importing) return;
+    setImporting(true);
+    try {
+      const res = await importPlaylistFromUrl(importUrl);
+      if (res.ok) {
+        setImportUrl("");
+        setImportOpen(false);
+      }
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const openPlMenu = (pl: Playlist) => {
     openActionSheet({
@@ -72,16 +90,81 @@ export function LibraryScreen() {
             {playlists.length} playlists · {liked.length} liked · {downloadedTracks.length} downloaded
           </Text>
         </View>
-        <SpringPressable
-          onPress={() => setCreatePlaylistModalOpen(true)}
-          haptic
-          scaleTo={0.94}
-          style={[styles.newBtn, { backgroundColor: p.accent }]}
-        >
-          <Plus size={15} color={p.ink} />
-          <Text style={{ fontSize: 13, fontWeight: "700", color: p.ink }}>New</Text>
-        </SpringPressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <SpringPressable
+            onPress={() => setImportOpen(true)}
+            haptic
+            scaleTo={0.94}
+            style={[styles.newBtn, { backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: p.line }]}
+          >
+            <Link2 size={14} color={p.text} />
+            <Text style={{ fontSize: 13, fontWeight: "700", color: p.text }}>Import</Text>
+          </SpringPressable>
+          <SpringPressable
+            onPress={() => setCreatePlaylistModalOpen(true)}
+            haptic
+            scaleTo={0.94}
+            style={[styles.newBtn, { backgroundColor: p.accent }]}
+          >
+            <Plus size={15} color={p.ink} />
+            <Text style={{ fontSize: 13, fontWeight: "700", color: p.ink }}>New</Text>
+          </SpringPressable>
+        </View>
       </View>
+
+      <Modal visible={importOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setImportOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: p.bg, padding: 20 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+            <Text style={{ fontSize: 19, fontWeight: "800", color: p.text }}>Import Playlist</Text>
+            <Pressable onPress={() => setImportOpen(false)} hitSlop={10}>
+              <X size={20} color={p.text2} />
+            </Pressable>
+          </View>
+          <Text style={{ fontSize: 13, color: p.text3, lineHeight: 19, marginBottom: 14 }}>
+            Paste a public Spotify, YouTube, or novcept.com playlist link to copy its tracks into Novcept.
+          </Text>
+          <TextInput
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={importUrl}
+            onChangeText={setImportUrl}
+            onSubmitEditing={() => void runImport()}
+            placeholder="https://open.spotify.com/playlist/..."
+            placeholderTextColor={p.text3}
+            style={{
+              height: 46,
+              borderRadius: 11,
+              borderWidth: 1,
+              borderColor: p.lineStrong,
+              backgroundColor: "rgba(255,255,255,0.04)",
+              color: p.text,
+              paddingHorizontal: 14,
+              fontSize: 14,
+            }}
+          />
+          <Pressable
+            disabled={!importUrl.trim() || importing}
+            onPress={() => void runImport()}
+            style={{
+              height: 46,
+              borderRadius: 11,
+              backgroundColor: p.accent,
+              alignItems: "center",
+              justifyContent: "center",
+              flexDirection: "row",
+              gap: 8,
+              marginTop: 14,
+              opacity: !importUrl.trim() || importing ? 0.5 : 1,
+            }}
+          >
+            {importing ? <ActivityIndicator size="small" color={p.ink} /> : <Link2 size={15} color={p.ink} />}
+            <Text style={{ fontSize: 14, fontWeight: "700", color: p.ink }}>
+              {importing ? "Importing songs…" : "Import Playlist"}
+            </Text>
+          </Pressable>
+        </View>
+      </Modal>
 
       {/* Filter + View Mode */}
       <View style={styles.controlsRow}>

@@ -3,7 +3,7 @@
 // liked songs, playlists (+ covers & tracks), and listening history (playLog & recent).
 import { File } from "expo-file-system";
 import { supabase } from "./supabase";
-import type { Artist, PlayLogEntry, Playlist, ProfileSections, ThemeSurface, Track } from "../types/music";
+import type { Artist, PlayLogEntry, Playlist, ProfileSections, SharedPlaylistData, ThemeSurface, Track } from "../types/music";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HANDLE_RE = /^[a-z0-9_.]{3,20}$/;
@@ -475,6 +475,7 @@ async function performSync(
     title: string;
     description: string | null;
     cover_url: string | null;
+    is_public?: boolean;
     pinned: boolean;
     created_at: string;
     updated_at: string;
@@ -544,6 +545,7 @@ async function performSync(
         title: pl.name.slice(0, 120),
         description: pl.description || null,
         cover_url: coverUrl && /^https?:\/\//i.test(coverUrl) ? coverUrl : null,
+        is_public: Boolean(pl.isPublic),
         pinned: Boolean(pl.pinned),
         created_at: new Date(pl.createdAt || nowMs).toISOString(),
         updated_at: new Date(pl.updatedAt || nowMs).toISOString(),
@@ -644,6 +646,12 @@ async function performSync(
     }
   }
   if (playsToPush.length) {
+    const replaceIds = playsToPush
+      .map((e) => playClientId(e.trackId, e.at))
+      .filter((cid) => remotePlayByClientId.has(cid));
+    for (let i = 0; i < replaceIds.length; i += 100) {
+      await supabase.from("plays").delete().eq("user_id", uid).in("client_id", replaceIds.slice(i, i + 100));
+    }
     const rows = playsToPush.map((e) => ({
       user_id: uid,
       client_id: playClientId(e.trackId, e.at),
@@ -655,7 +663,7 @@ async function performSync(
     for (let i = 0; i < rows.length; i += 200) {
       await supabase
         .from("plays")
-        .upsert(rows.slice(i, i + 200), { onConflict: "user_id,client_id", ignoreDuplicates: false });
+        .upsert(rows.slice(i, i + 200), { onConflict: "user_id,client_id", ignoreDuplicates: true });
     }
   }
 
@@ -690,6 +698,7 @@ async function performSync(
         cover: rp.cover_url || undefined,
         tracks,
         pinned: Boolean(rp.pinned),
+        isPublic: Boolean(rp.is_public),
         createdAt: Date.parse(rp.created_at) || nowMs,
         updatedAt: Date.parse(rp.updated_at) || nowMs,
       };
@@ -764,4 +773,94 @@ async function performSync(
   if (clearedDeletedPlaylists.length) patch.clearDeletedPlaylists = clearedDeletedPlaylists;
 
   return { ok: true, patch };
+}
+
+export async function publishPlaylistForShare(
+  uid: string,
+  pl: Playlist,
+  makePublic = true,
+): Promise<{ ok: boolean; cloudId?: string; shareUrl?: string; coverUrl?: string; error?: string }> {
+  if (!supabase || !uid) return { ok: false, error: "Sign in to share playlists" };
+  try {
+    const cid = playlistCloudId(pl.id);
+    const nowMs = Date.now();
+    let coverUrl = pl.cover || pl.tracks[0]?.artwork || null;
+    let uploadedCover: string | undefined;
+    if (pl.cover && !/^https?:\/\//i.test(pl.cover)) {
+      const uploaded = await uploadLocalImage(uid, `pl-${cid}`, pl.cover);
+      if (uploaded) {
+        coverUrl = uploaded;
+        uploadedCover = uploaded;
+      }
+    }
+    const syncable = pl.tracks.filter(canSyncTrack);
+    const { error } = await supabase.rpc("sync_playlist", {
+      p_playlist: {
+        id: cid,
+        title: pl.name.slice(0, 120),
+        description: pl.description || null,
+        cover_url: coverUrl && /^https?:\/\//i.test(coverUrl) ? coverUrl : null,
+        is_public: makePublic,
+        pinned: Boolean(pl.pinned),
+        created_at: new Date(pl.createdAt || nowMs).toISOString(),
+        updated_at: new Date(Math.max(pl.updatedAt || nowMs, nowMs)).toISOString(),
+        deleted_at: null,
+      },
+      p_tracks: syncable.map((t) => ({
+        ...trackToRow(t),
+        added_at: new Date(nowMs).toISOString(),
+      })),
+    });
+    if (error) return { ok: false, error: error.message };
+    return {
+      ok: true,
+      cloudId: cid,
+      shareUrl: `https://novcept.com/p/${cid}`,
+      coverUrl: uploadedCover,
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+export async function fetchPublicPlaylist(cloudId: string): Promise<SharedPlaylistData | null> {
+  if (!supabase || !UUID_RE.test(cloudId)) return null;
+  const id = cloudId.toLowerCase();
+  const { data: pl } = await supabase
+    .from("playlists")
+    .select("id,owner_id,title,description,cover_url,updated_at,is_public,deleted_at")
+    .eq("id", id)
+    .eq("is_public", true)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!pl) return null;
+
+  const [{ data: items }, { data: owner }] = await Promise.all([
+    supabase
+      .from("playlist_tracks")
+      .select("position,video_id")
+      .eq("playlist_id", id)
+      .order("position", { ascending: true }),
+    supabase
+      .from("profiles")
+      .select("handle,display_name,avatar_url")
+      .eq("id", pl.owner_id)
+      .maybeSingle(),
+  ]);
+
+  const orderedIds = ((items || []) as Array<{ position: number; video_id: string }>).map((it) => it.video_id);
+  const trackMap = await fetchTrackMap(orderedIds);
+  const tracks = orderedIds.map((vid) => trackMap.get(vid)).filter((t): t is Track => Boolean(t));
+
+  return {
+    id: pl.id,
+    name: pl.title || "Untitled Playlist",
+    description: pl.description || "",
+    cover: pl.cover_url || tracks[0]?.artwork || undefined,
+    tracks,
+    ownerName: owner?.display_name || (owner?.handle ? `@${owner.handle}` : "Novcept Listener"),
+    ownerHandle: owner?.handle ? `@${owner.handle}` : "",
+    ownerAvatar: owner?.avatar_url || null,
+    updatedAt: Date.parse(pl.updated_at) || Date.now(),
+  };
 }

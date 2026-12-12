@@ -4,6 +4,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -18,6 +19,7 @@ import {
   Play,
   Plus,
   Search,
+  Share2,
   Shuffle,
   Trash2,
   X,
@@ -323,6 +325,25 @@ export function PlaylistScreen({ id }: { id: string }) {
   const removeTrackFromPlaylist = useAppStore((s) => s.removeTrackFromPlaylist);
   const deletePlaylist = useAppStore((s) => s.deletePlaylist);
   const downloadPlaylist = useAppStore((s) => s.downloadPlaylist);
+  const sharePlaylist = useAppStore((s) => s.sharePlaylist);
+  const [sharing, setSharing] = useState(false);
+
+  const handleShare = async () => {
+    if (!playlist || sharing) return;
+    setSharing(true);
+    try {
+      const res = await sharePlaylist(playlist.id);
+      if (res.ok && res.url) {
+        await Share.share({
+          title: playlist.name,
+          message: `${playlist.name} — listen on Novcept\n${res.url}`,
+          url: res.url,
+        });
+      }
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const [addOpen, setAddOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -368,7 +389,7 @@ export function PlaylistScreen({ id }: { id: string }) {
       >
         <CollectionHero
           cover={<Artwork uri={playlist.cover || playlist.tracks[0]?.artwork} size={176} radius={14} iconSize={44} />}
-          label="Playlist"
+          label={playlist.isPublic ? "Public Playlist" : "Playlist"}
           title={playlist.name}
           meta={`${songsMeta(playlist.tracks)}${playlist.description ? ` · ${playlist.description}` : ""}`}
           actions={
@@ -382,6 +403,9 @@ export function PlaylistScreen({ id }: { id: string }) {
                 }}
               >
                 <Shuffle size={18} color="#fff" />
+              </RoundAction>
+              <RoundAction disabled={sharing} onPress={() => void handleShare()}>
+                {sharing ? <ActivityIndicator size="small" color="#fff" /> : <Share2 size={17} color="#fff" />}
               </RoundAction>
               <RoundAction onPress={() => setAddOpen(true)}>
                 <Plus size={19} color="#fff" />

@@ -111,6 +111,9 @@ function RootShell() {
           case "playlist":
             router.push(`/(tabs)/${active}/playlist/${encodeURIComponent(next.id)}` as never);
             break;
+          case "sharedPlaylist":
+            router.push(`/p/${encodeURIComponent(next.id)}` as never);
+            break;
           case "album":
             router.push(`/(tabs)/${active}/album/${encodeURIComponent(next.id)}` as never);
             break;
@@ -131,6 +134,7 @@ function RootShell() {
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: p.bg } }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="p/[id]" options={{ headerShown: false }} />
       </Stack>
 
       <FullscreenPlayer />

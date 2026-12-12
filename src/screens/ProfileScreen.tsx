@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
@@ -23,6 +24,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Share2,
   SlidersHorizontal,
   UserRound,
   X,
@@ -285,6 +287,25 @@ export function ProfileScreen() {
             <SlidersHorizontal size={14} color={p.text} />
             <Text style={[styles.ghostBtnText, { color: p.text }]}>{customizing ? "Done" : "Edit"}</Text>
           </SpringPressable>
+          {authUser && handle ? (
+            <SpringPressable
+              onPress={() => {
+                const clean = handle.replace(/^@+/, "").trim().toLowerCase();
+                if (!clean) return;
+                const url = `https://novcept.com/@${clean}`;
+                void Share.share({
+                  title: `${name} on Novcept`,
+                  message: `${name} (@${clean}) on Novcept\n${url}`,
+                  url,
+                });
+              }}
+              haptic
+              scaleTo={0.92}
+              style={[styles.iconGhostBtn, { borderColor: "rgba(255,255,255,0.12)" }]}
+            >
+              <Share2 size={15} color={p.text} />
+            </SpringPressable>
+          ) : null}
           <SpringPressable
             onPress={() => navigate({ name: "settings" })}
             haptic

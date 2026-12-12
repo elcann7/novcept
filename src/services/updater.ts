@@ -33,7 +33,7 @@ function getCurrentAppVersion(): string {
   return (
     Constants.expoConfig?.version ||
     (Constants as unknown as { nativeAppVersion?: string }).nativeAppVersion ||
-    "3.6.0"
+    "3.7.0"
   );
 }
 

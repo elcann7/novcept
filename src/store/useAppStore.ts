@@ -24,6 +24,7 @@ import type {
   ProfileSections,
   RouteView,
   RowDensity,
+  SharedPlaylistData,
   TabKey,
   ThemeSurface,
   Track,
@@ -53,7 +54,7 @@ import {
   signOut as supabaseSignOut,
   userFromSupabase,
 } from "../services/supabase";
-import { clearCloudPlays, playlistCloudId, runCloudSync } from "../services/cloudSync";
+import { clearCloudPlays, playlistCloudId, publishPlaylistForShare, runCloudSync } from "../services/cloudSync";
 
 export const DEFAULT_EFFECTS: EffectsState = {
   rate: 1,
@@ -465,6 +466,10 @@ export interface AppState {
   renamePlaylist: (id: string, name: string, description?: string, cover?: string | null) => void;
   deletePlaylist: (id: string) => void;
   togglePinPlaylist: (id: string) => void;
+  sharePlaylist: (id: string) => Promise<{ ok: boolean; url?: string; error?: string }>;
+  setPlaylistPublic: (id: string, isPublic: boolean) => Promise<void>;
+  saveSharedPlaylist: (shared: SharedPlaylistData) => Playlist;
+  importPlaylistFromUrl: (url: string) => Promise<{ ok: boolean; error?: string }>;
   addTrackToPlaylist: (playlistId: string, track: Track) => boolean;
   removeTrackFromPlaylist: (playlistId: string, index: number) => void;
 
@@ -1466,6 +1471,110 @@ export const useAppStore = create<AppState>((set, get) => {
       });
       persist();
       scheduleSync();
+    },
+    sharePlaylist: async (id) => {
+      const s = get();
+      const pl = s.playlists.find((p) => p.id === id);
+      if (!pl) return { ok: false, error: "Playlist not found" };
+      if (!s.authUser) {
+        s.setAuthModalOpen(true);
+        s.showToast("Sign in to share playlists via novcept.com");
+        return { ok: false, error: "Sign in required" };
+      }
+      const now = Date.now();
+      const updated: Playlist = { ...pl, isPublic: true, updatedAt: now };
+      const res = await publishPlaylistForShare(s.authUser.id, updated, true);
+      if (!res.ok || !res.shareUrl) {
+        s.showToast(res.error || "Could not create share link");
+        return { ok: false, error: res.error };
+      }
+      set({
+        playlists: get().playlists.map((p) =>
+          p.id === id
+            ? { ...p, isPublic: true, ...(res.coverUrl ? { cover: res.coverUrl } : {}), updatedAt: now }
+            : p,
+        ),
+      });
+      persist();
+      return { ok: true, url: res.shareUrl };
+    },
+    setPlaylistPublic: async (id, isPublic) => {
+      const s = get();
+      const pl = s.playlists.find((p) => p.id === id);
+      if (!pl) return;
+      const now = Date.now();
+      const updated: Playlist = { ...pl, isPublic, updatedAt: now };
+      set({ playlists: s.playlists.map((p) => (p.id === id ? updated : p)) });
+      persist();
+      if (s.authUser) await publishPlaylistForShare(s.authUser.id, updated, isPublic);
+      s.showToast(isPublic ? "Playlist is now public" : "Playlist set to private");
+    },
+    saveSharedPlaylist: (shared) => {
+      const now = Date.now();
+      const pl: Playlist = {
+        id: `pl-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        name: shared.name,
+        description: shared.description || (shared.ownerHandle ? `Shared by ${shared.ownerHandle}` : ""),
+        cover: shared.cover,
+        tracks: [...shared.tracks],
+        pinned: true,
+        isPublic: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      set({ playlists: [pl, ...get().playlists] });
+      persist();
+      scheduleSync();
+      get().navigate({ name: "playlist", id: pl.id });
+      get().showToast(`Saved “${pl.name}” to your Library`);
+      return pl;
+    },
+    importPlaylistFromUrl: async (rawUrl) => {
+      const url = rawUrl.trim();
+      if (!url) return { ok: false, error: "Paste a Spotify, YouTube, or novcept.com playlist link" };
+      try {
+        const res = await fetch("https://novcept.com/api/import-playlist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          source?: string;
+          name?: string;
+          description?: string;
+          cover?: string;
+          tracks?: Track[];
+        };
+        if (!res.ok || !data.ok || !Array.isArray(data.tracks) || data.tracks.length === 0) {
+          const msg = data.error || "Could not import playlist";
+          get().showToast(msg);
+          return { ok: false, error: msg };
+        }
+        const now = Date.now();
+        const pl: Playlist = {
+          id: `pl-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          name: (data.name || "Imported Playlist").slice(0, 120),
+          description: data.description || "",
+          cover: data.cover || data.tracks[0]?.artwork || undefined,
+          tracks: data.tracks,
+          pinned: true,
+          isPublic: false,
+          createdAt: now,
+          updatedAt: now,
+        };
+        set({ playlists: [pl, ...get().playlists] });
+        persist();
+        scheduleSync();
+        get().navigate({ name: "playlist", id: pl.id });
+        get().showToast(`Imported “${pl.name}” (${pl.tracks.length} songs)`);
+        return { ok: true };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Network error importing playlist";
+        get().showToast(msg);
+        return { ok: false, error: msg };
+      }
     },
     addTrackToPlaylist: (playlistId, track) => {
       const pl = get().playlists.find((p) => p.id === playlistId);

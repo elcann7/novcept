@@ -43,7 +43,20 @@ export interface Playlist {
   cover?: string;
   tracks: Track[];
   pinned?: boolean;
+  isPublic?: boolean;
   createdAt: number;
+  updatedAt: number;
+}
+
+export interface SharedPlaylistData {
+  id: string;
+  name: string;
+  description: string;
+  cover?: string;
+  tracks: Track[];
+  ownerName: string;
+  ownerHandle: string;
+  ownerAvatar?: string | null;
   updatedAt: number;
 }
 
@@ -161,6 +174,7 @@ export type RouteView =
   | { name: "cached" }
   | { name: "downloads" }
   | { name: "playlist"; id: string }
+  | { name: "sharedPlaylist"; id: string }
   | { name: "mix"; id: string }
   | { name: "album"; id: string; album?: Album }
   | { name: "artist"; id: string; artist?: Artist }
