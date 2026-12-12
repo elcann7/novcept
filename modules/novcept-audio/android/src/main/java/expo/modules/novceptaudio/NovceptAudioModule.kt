@@ -22,6 +22,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import androidx.core.content.FileProvider
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -71,6 +72,8 @@ class NovceptAudioModule : Module() {
   private var nowPlayingArtwork: Bitmap? = null
   private val cachedStreamOrder = ArrayDeque<String>()
   @Volatile private var prefetchingKey: String? = null
+  @Volatile private var apkDownloadCancelled = false
+  @Volatile private var activeApkConnection: HttpURLConnection? = null
 
   private val eqFreqsHz = floatArrayOf(32f, 64f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
 
@@ -121,7 +124,7 @@ class NovceptAudioModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("NovceptAudio")
 
-    Events("onStatus", "onEnded", "onRemoteCommand")
+    Events("onStatus", "onEnded", "onRemoteCommand", "onUpdateProgress")
 
     OnCreate {
       mainHandler.post {
@@ -352,6 +355,143 @@ class NovceptAudioModule : Module() {
       val ctx = appContext.reactContext ?: return@Function
       startPrefetch(ctx, uri, userAgent)
     }
+
+    Function("cancelApkDownload") {
+      apkDownloadCancelled = true
+      runCatching { activeApkConnection?.disconnect() }
+      activeApkConnection = null
+    }
+
+    AsyncFunction("downloadApk") { urlStr: String, expectedSize: Double ->
+      val ctx = appContext.reactContext ?: throw IllegalStateException("React context unavailable")
+      if (!isTrustedApkUrl(urlStr)) throw IllegalArgumentException("Untrusted update URL")
+
+      apkDownloadCancelled = false
+      val updateDir = File(ctx.cacheDir, "novcept-updates")
+      if (!updateDir.exists()) updateDir.mkdirs()
+      val targetFile = File(updateDir, "Novcept-Update.apk")
+      val partFile = File(updateDir, "Novcept-Update.apk.part")
+      if (partFile.exists()) runCatching { partFile.delete() }
+
+      var currentUrl = urlStr
+      var conn: HttpURLConnection? = null
+      var hops = 0
+      while (hops <= 6) {
+        if (apkDownloadCancelled) throw IllegalStateException("Download cancelled")
+        if (!isTrustedApkUrl(currentUrl)) throw IllegalArgumentException("Untrusted redirect URL")
+        val c = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+          instanceFollowRedirects = false
+          connectTimeout = 20_000
+          readTimeout = 30_000
+          setRequestProperty("User-Agent", "Novcept-Android-Updater")
+        }
+        activeApkConnection = c
+        val code = c.responseCode
+        if (code in 301..308 && code != 304) {
+          val loc = c.getHeaderField("Location")
+          c.disconnect()
+          if (loc.isNullOrBlank()) throw IllegalStateException("Redirect missing location")
+          currentUrl = URL(URL(currentUrl), loc).toString()
+          hops++
+          continue
+        }
+        if (code != 200) {
+          c.disconnect()
+          throw IllegalStateException("HTTP $code downloading update")
+        }
+        conn = c
+        break
+      }
+
+      val activeConn = conn ?: throw IllegalStateException("Too many redirects")
+      try {
+        val headerLen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+          activeConn.contentLengthLong
+        } else {
+          activeConn.contentLength.toLong()
+        }
+        val totalBytes = if (headerLen > 0L) headerLen else expectedSize.toLong().coerceAtLeast(0L)
+        var receivedBytes = 0L
+        var lastEmit = 0L
+
+        activeConn.inputStream.use { input ->
+          FileOutputStream(partFile).use { output ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+              if (apkDownloadCancelled) throw IllegalStateException("Download cancelled")
+              val n = input.read(buf)
+              if (n <= 0) break
+              output.write(buf, 0, n)
+              receivedBytes += n
+              val now = System.currentTimeMillis()
+              if (now - lastEmit >= 120L || (totalBytes > 0L && receivedBytes >= totalBytes)) {
+                lastEmit = now
+                val pct = if (totalBytes > 0L) ((receivedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
+                mainHandler.post {
+                  sendEvent(
+                    "onUpdateProgress",
+                    mapOf(
+                      "receivedBytes" to receivedBytes.toDouble(),
+                      "totalBytes" to totalBytes.toDouble(),
+                      "percent" to pct
+                    )
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        val finalSize = partFile.length()
+        if (finalSize < 5_000_000L || (expectedSize > 0.0 && finalSize != expectedSize.toLong())) {
+          runCatching { partFile.delete() }
+          throw IllegalStateException("Downloaded APK is incomplete")
+        }
+        if (targetFile.exists()) runCatching { targetFile.delete() }
+        if (!partFile.renameTo(targetFile)) {
+          partFile.copyTo(targetFile, overwrite = true)
+          runCatching { partFile.delete() }
+        }
+        mainHandler.post {
+          sendEvent(
+            "onUpdateProgress",
+            mapOf("receivedBytes" to finalSize.toDouble(), "totalBytes" to finalSize.toDouble(), "percent" to 100)
+          )
+        }
+        return@AsyncFunction targetFile.absolutePath
+      } catch (e: Exception) {
+        runCatching { partFile.delete() }
+        throw e
+      } finally {
+        activeApkConnection = null
+        runCatching { activeConn.disconnect() }
+      }
+    }
+
+    Function("installApk") { filePath: String ->
+      val ctx = appContext.reactContext ?: return@Function false
+      val file = File(filePath)
+      if (!file.exists()) return@Function false
+      val authority = "${ctx.packageName}.novcept.updater.provider"
+      val contentUri = FileProvider.getUriForFile(ctx, authority, file)
+      val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(contentUri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      ctx.startActivity(intent)
+      return@Function true
+    }
+  }
+
+  private fun isTrustedApkUrl(rawUrl: String): Boolean {
+    return runCatching {
+      val u = URL(rawUrl)
+      if (!u.protocol.equals("https", ignoreCase = true)) return false
+      val host = u.host.lowercase()
+      if (host == "github.com") u.path.startsWith("/elcann7/novcept/releases/download/")
+      else host.endsWith(".githubusercontent.com")
+    }.getOrDefault(false)
   }
 
   private fun pauseInternal() {

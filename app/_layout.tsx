@@ -1,12 +1,14 @@
 import React, { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { AppState, StyleSheet, Text, View } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { registerRouterBridge, useAppStore } from "../src/store/useAppStore";
 import { usePalette } from "../src/components/NovceptKit";
 import { FullscreenPlayer } from "../src/components/FullscreenPlayer";
+import { UpdateBanner } from "../src/components/UpdateBanner";
 import { ActionSheetModal, AuthModal, CreatePlaylistModal, FxSheet, WaveSettingsModal } from "../src/components/Overlays";
+import { useMobileUpdater } from "../src/services/updater";
 import type { RouteView, TabKey } from "../src/types/music";
 
 function ToastOverlay() {
@@ -35,12 +37,28 @@ function RootShell() {
   const refreshDownloadsList = useAppStore((s) => s.refreshDownloadsList);
   const refreshCacheList = useAppStore((s) => s.refreshCacheList);
 
-  // Boot catalog, cloud session, downloads & cache once
+  // Boot catalog, cloud session, downloads & cache once + silent update check + foreground sync
   useEffect(() => {
     void loadCatalog();
     void refreshAuthSession();
     void refreshDownloadsList();
     void refreshCacheList();
+
+    const updateTimer = setTimeout(() => void useMobileUpdater.getState().checkForUpdates(true), 4500);
+    let lastFgSyncAt = Date.now();
+    const appStateSub = AppState.addEventListener("change", (next) => {
+      if (next !== "active") return;
+      const st = useAppStore.getState();
+      if (!st.authUser || !st.cloudSync || st.syncStatus === "syncing") return;
+      const now = Date.now();
+      if (now - lastFgSyncAt < 45_000) return;
+      lastFgSyncAt = now;
+      void st.syncNow(true);
+    });
+    return () => {
+      clearTimeout(updateTimer);
+      appStateSub.remove();
+    };
   }, [loadCatalog, refreshAuthSession, refreshDownloadsList, refreshCacheList]);
 
   // Keep store activeTab synchronized with native iOS UITabBarController selection
@@ -121,6 +139,7 @@ function RootShell() {
       <WaveSettingsModal />
       <FxSheet />
       <ActionSheetModal />
+      <UpdateBanner />
       <ToastOverlay />
     </View>
   );

@@ -155,6 +155,7 @@ export interface CloudSyncSnapshot {
   deletedLikes: Record<string, number>;
   deletedPlaylists: Record<string, number>;
   profileUpdatedAt: number;
+  historyClearedAt: number;
 }
 
 export interface CloudSyncPatch {
@@ -179,10 +180,12 @@ export interface CloudSyncPatch {
   waveDiscovery?: "familiar" | "balanced" | "fresh";
   clearDeletedLikes?: string[];
   clearDeletedPlaylists?: string[];
+  historyClearedAt?: number;
 }
 
 interface NovceptExtMeta {
   updatedAt?: number;
+  historyClearedAt?: number;
   bannerUrl?: string | null;
   pinnedTrack?: Track | null;
   pinnedArtists?: Artist[];
@@ -234,10 +237,25 @@ async function upsertTracks(tracks: Track[]) {
 
 let inFlight: Promise<{ ok: boolean; error?: string; patch?: CloudSyncPatch }> | null = null;
 
-export async function clearCloudPlays(uid: string): Promise<void> {
+export async function clearCloudPlays(uid: string, clearedAt: number = Date.now()): Promise<void> {
   if (!supabase || !uid) return;
   try {
     await supabase.from("plays").delete().eq("user_id", uid);
+  } catch {
+    // ignore
+  }
+  try {
+    const { data: userRes } = await supabase.auth.getUser();
+    const prevExt = (userRes.user?.user_metadata?.novcept_ext || {}) as NovceptExtMeta;
+    const nextClearedAt = Math.max(clearedAt, Number(prevExt.historyClearedAt || 0));
+    await supabase.auth.updateUser({
+      data: {
+        novcept_ext: {
+          ...prevExt,
+          historyClearedAt: nextClearedAt,
+        },
+      },
+    });
   } catch {
     // ignore
   }
@@ -329,10 +347,19 @@ async function performSync(
   const { data: userRes } = await supabase.auth.getUser();
   const remoteExt = (userRes.user?.user_metadata?.novcept_ext || {}) as NovceptExtMeta;
   const remoteExtAt = Number(remoteExt.updatedAt || 0);
+  const remoteHistoryClearedAt = Number(remoteExt.historyClearedAt || 0);
+  const localHistoryClearedAt = Number(snap.historyClearedAt || 0);
+  const effectiveClearedAt = Math.max(localHistoryClearedAt, remoteHistoryClearedAt);
 
+  if (effectiveClearedAt > localHistoryClearedAt) {
+    patch.historyClearedAt = effectiveClearedAt;
+  }
+
+  let extWritten = false;
   if (snap.profileUpdatedAt > remoteExtAt) {
     const nextExt: NovceptExtMeta = {
       updatedAt: Math.max(snap.profileUpdatedAt, remoteExtAt + 1),
+      historyClearedAt: effectiveClearedAt,
       bannerUrl: bannerUrl && /^https?:\/\//i.test(bannerUrl) ? bannerUrl : remoteExt.bannerUrl ?? null,
       pinnedTrack: snap.pinnedTrack && canSyncTrack(snap.pinnedTrack) ? snap.pinnedTrack : null,
       pinnedArtists: snap.pinnedArtists.slice(0, 6),
@@ -346,6 +373,7 @@ async function performSync(
       waveDiscovery: snap.waveDiscovery,
     };
     await supabase.auth.updateUser({ data: { novcept_ext: nextExt } });
+    extWritten = true;
   } else if (remoteExtAt > 0) {
     if (remoteExt.bannerUrl !== undefined) patch.profileBanner = remoteExt.bannerUrl;
     if (remoteExt.pinnedTrack !== undefined) patch.pinnedTrack = remoteExt.pinnedTrack;
@@ -360,6 +388,19 @@ async function performSync(
     if (remoteExt.themeSurface) patch.themeSurface = remoteExt.themeSurface;
     if (typeof remoteExt.ambientGlow === "number") patch.ambientGlow = remoteExt.ambientGlow;
     if (remoteExt.waveDiscovery) patch.waveDiscovery = remoteExt.waveDiscovery;
+  }
+
+  if (localHistoryClearedAt > remoteHistoryClearedAt) {
+    if (!extWritten) {
+      await supabase.auth.updateUser({
+        data: { novcept_ext: { ...remoteExt, historyClearedAt: effectiveClearedAt } },
+      });
+    }
+    await supabase
+      .from("plays")
+      .delete()
+      .eq("user_id", uid)
+      .lte("started_at", new Date(effectiveClearedAt).toISOString());
   }
 
   // ── 2. LIKED SONGS ───────────────────────────────────────────────────────
@@ -532,27 +573,55 @@ async function performSync(
     }
   }
 
-  // ── 4. PLAYS ─────────────────────────────────────────────────────────────
+  // ── 4. PLAYS (ACCOUNT-LEVEL TRUTH) ───────────────────────────────────────
   const { data: remotePlaysData } = await supabase
     .from("plays")
     .select("client_id,video_id,started_at,listened_ms,skipped")
     .eq("user_id", uid)
     .order("started_at", { ascending: false })
-    .limit(500);
+    .limit(1000);
 
-  const remotePlays = (remotePlaysData || []) as Array<{
+  const rawRemotePlays = (remotePlaysData || []) as Array<{
     client_id: string;
     video_id: string;
     started_at: string;
     listened_ms: number;
     skipped: boolean;
   }>;
-  const remotePlayClientIds = new Set(remotePlays.map((p) => p.client_id));
-  const localPlayClientIds = new Set(snap.playLog.map((p) => playClientId(p.trackId, p.at)));
 
-  const playsToPush = snap.playLog
-    .slice(0, 400)
-    .filter((e) => e.trackId && e.trackId.length <= 32 && !remotePlayClientIds.has(playClientId(e.trackId, e.at)));
+  const staleRemoteExists = effectiveClearedAt > 0 && rawRemotePlays.some((r) => (Date.parse(r.started_at) || 0) <= effectiveClearedAt);
+  if (staleRemoteExists) {
+    await supabase
+      .from("plays")
+      .delete()
+      .eq("user_id", uid)
+      .lte("started_at", new Date(effectiveClearedAt).toISOString());
+  }
+
+  const remotePlays = effectiveClearedAt > 0
+    ? rawRemotePlays.filter((r) => (Date.parse(r.started_at) || 0) > effectiveClearedAt)
+    : rawRemotePlays;
+
+  const keptLocalLog = effectiveClearedAt > 0
+    ? snap.playLog.filter((e) => e.at > effectiveClearedAt)
+    : snap.playLog;
+  const localWasPruned = keptLocalLog.length !== snap.playLog.length || (effectiveClearedAt > localHistoryClearedAt && snap.recent.length > 0 && keptLocalLog.length === 0);
+
+  const remotePlayByClientId = new Map(remotePlays.map((p) => [p.client_id, p]));
+  const localPlayClientIds = new Set(keptLocalLog.map((p) => playClientId(p.trackId, p.at)));
+
+  const playsToPush: PlayLogEntry[] = [];
+  for (const e of keptLocalLog.slice(0, 1000)) {
+    if (!e.trackId || e.trackId.length > 32) continue;
+    const cid = playClientId(e.trackId, e.at);
+    const maxMs = Math.max(30, e.durationS || 240) * 1000;
+    const clampedMs = Math.min(Math.max(0, Math.round(e.playedMs || 0)), maxMs);
+    if (clampedMs < 12_000) continue;
+    const rem = remotePlayByClientId.get(cid);
+    if (!rem || clampedMs > (rem.listened_ms || 0) + 4000) {
+      playsToPush.push({ ...e, playedMs: clampedMs });
+    }
+  }
 
   for (const e of playsToPush) {
     tracksToUpload.push({
@@ -586,7 +655,7 @@ async function performSync(
     for (let i = 0; i < rows.length; i += 200) {
       await supabase
         .from("plays")
-        .upsert(rows.slice(i, i + 200), { onConflict: "user_id,client_id", ignoreDuplicates: true });
+        .upsert(rows.slice(i, i + 200), { onConflict: "user_id,client_id", ignoreDuplicates: false });
     }
   }
 
@@ -630,53 +699,65 @@ async function performSync(
     patch.playlists = nextPlaylists;
   }
 
-  if (playsToPull.length) {
-    const existingKeys = new Set(snap.playLog.map((e) => `${e.trackId}|${Math.floor(e.at / 60_000)}`));
-    const pulledLog: PlayLogEntry[] = [];
-    for (const r of playsToPull) {
-      if ((r.listened_ms || 0) < 12_000) continue;
-      const t = trackMap.get(r.video_id);
-      if (!t) continue;
-      const at = Date.parse(r.started_at) || nowMs;
-      const k = `${t.id}|${Math.floor(at / 60_000)}`;
-      if (existingKeys.has(k)) continue;
-      existingKeys.add(k);
-      const maxMs = Math.max(30, t.durationS || 240) * 1000;
-      pulledLog.push({
-        trackId: t.id,
-        title: t.title,
-        artist: t.artist,
-        artistId: t.artistId,
-        artwork: t.artwork,
-        durationS: t.durationS || 180,
-        playedMs: Math.min(r.listened_ms || 30_000, maxMs),
-        at,
-      });
+  let updatedLocalPlayMs = false;
+  const syncedLocalLog = keptLocalLog.map((e) => {
+    const rem = remotePlayByClientId.get(playClientId(e.trackId, e.at));
+    const maxMs = Math.max(30, e.durationS || 240) * 1000;
+    const localMs = Math.min(e.playedMs || 0, maxMs);
+    if (rem && (rem.listened_ms || 0) > localMs + 4000) {
+      updatedLocalPlayMs = true;
+      return { ...e, playedMs: Math.min(rem.listened_ms, maxMs) };
     }
-    if (pulledLog.length) {
-      const mergedLog = [...snap.playLog, ...pulledLog].sort((a, b) => b.at - a.at).slice(0, 1000);
-      patch.playLog = mergedLog;
+    return localMs !== e.playedMs ? { ...e, playedMs: localMs } : e;
+  });
 
-      const seen = new Set<string>();
-      const nextRecent: Track[] = [];
-      for (const e of mergedLog) {
-        if (seen.has(e.trackId)) continue;
-        seen.add(e.trackId);
-        const existing = snap.recent.find((r) => r.id === e.trackId) || trackMap.get(e.trackId);
-        nextRecent.push(
-          existing || {
-            id: e.trackId,
-            title: e.title,
-            artist: e.artist,
-            artistId: e.artistId,
-            artwork: e.artwork,
-            durationS: e.durationS,
-          },
-        );
-        if (nextRecent.length >= 60) break;
-      }
-      patch.recent = nextRecent;
+  const existingKeys = new Set(syncedLocalLog.map((e) => `${e.trackId}|${Math.floor(e.at / 60_000)}`));
+  const pulledLog: PlayLogEntry[] = [];
+  for (const r of playsToPull) {
+    if ((r.listened_ms || 0) < 12_000) continue;
+    const t = trackMap.get(r.video_id);
+    if (!t) continue;
+    const at = Date.parse(r.started_at) || nowMs;
+    if (effectiveClearedAt > 0 && at <= effectiveClearedAt) continue;
+    const k = `${t.id}|${Math.floor(at / 60_000)}`;
+    if (existingKeys.has(k)) continue;
+    existingKeys.add(k);
+    const maxMs = Math.max(30, t.durationS || 240) * 1000;
+    pulledLog.push({
+      trackId: t.id,
+      title: t.title,
+      artist: t.artist,
+      artistId: t.artistId,
+      artwork: t.artwork,
+      durationS: t.durationS || 180,
+      playedMs: Math.min(r.listened_ms || 30_000, maxMs),
+      at,
+    });
+  }
+
+  if (localWasPruned || updatedLocalPlayMs || pulledLog.length > 0) {
+    const mergedLog = [...syncedLocalLog, ...pulledLog].sort((a, b) => b.at - a.at).slice(0, 1000);
+    patch.playLog = mergedLog;
+
+    const seen = new Set<string>();
+    const nextRecent: Track[] = [];
+    for (const e of mergedLog) {
+      if (seen.has(e.trackId)) continue;
+      seen.add(e.trackId);
+      const existing = snap.recent.find((r) => r.id === e.trackId) || trackMap.get(e.trackId);
+      nextRecent.push(
+        existing || {
+          id: e.trackId,
+          title: e.title,
+          artist: e.artist,
+          artistId: e.artistId,
+          artwork: e.artwork,
+          durationS: e.durationS,
+        },
+      );
+      if (nextRecent.length >= 60) break;
     }
+    patch.recent = nextRecent;
   }
 
   if (clearedDeletedLikes.length) patch.clearDeletedLikes = clearedDeletedLikes;

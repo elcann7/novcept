@@ -19,9 +19,16 @@ export interface NovceptNativeAudioModule {
   setReverb(wetMixPercent: number, roomSize: number, decay: number): void;
   setEqualizer(enabled: boolean, gains: number[]): void;
   prefetch?(uri: string, userAgent: string | null): void;
+  downloadApk?(url: string, expectedSize: number): Promise<string>;
+  cancelApkDownload?(): void;
+  installApk?(filePath: string): boolean;
   addListener(eventName: "onStatus", listener: (ev: { position: number; duration: number; playing: boolean; buffering: boolean }) => void): EventSubscription;
   addListener(eventName: "onEnded", listener: () => void): EventSubscription;
   addListener(eventName: "onRemoteCommand", listener: (ev: { command: string; position?: number }) => void): EventSubscription;
+  addListener(
+    eventName: "onUpdateProgress",
+    listener: (ev: { receivedBytes: number; totalBytes: number; percent: number }) => void,
+  ): EventSubscription;
 }
 
 export const NovceptNativeAudio: NovceptNativeAudioModule | null =

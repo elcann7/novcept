@@ -165,7 +165,10 @@ export function ProfileScreen() {
     });
     for (const e of playLog) {
       const idx = days.findIndex((d) => e.at >= d.ts && e.at < d.ts + 86400_000);
-      if (idx >= 0) days[idx]!.min += (e.playedMs || 0) / 60_000;
+      if (idx >= 0) {
+        const clampedMs = Math.min(e.playedMs || 0, Math.max(30, e.durationS || 240) * 1000);
+        days[idx]!.min += clampedMs / 60_000;
+      }
     }
     const max = Math.max(...days.map((d) => d.min), 1);
     return { days: days.map((d) => ({ ...d, min: Math.round(d.min), raw: d.min })), max };

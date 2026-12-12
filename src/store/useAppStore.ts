@@ -118,6 +118,8 @@ interface PersistedData {
   deletedLikes?: Record<string, number>;
   deletedPlaylists?: Record<string, number>;
   profileUpdatedAt?: number;
+  historyClearedAt?: number;
+  lastSignedInUid?: string | null;
 }
 
 export type SettingsPatch = Partial<
@@ -194,6 +196,8 @@ function savePersisted(getState: () => AppState) {
         deletedLikes: s.deletedLikes,
         deletedPlaylists: s.deletedPlaylists,
         profileUpdatedAt: s.profileUpdatedAt,
+        historyClearedAt: s.historyClearedAt,
+        lastSignedInUid: s.lastSignedInUid,
       };
       setStringAsync(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -496,6 +500,8 @@ export interface AppState {
   deletedLikes: Record<string, number>;
   deletedPlaylists: Record<string, number>;
   profileUpdatedAt: number;
+  historyClearedAt: number;
+  lastSignedInUid: string | null;
   syncNow: (silent?: boolean) => Promise<void>;
 }
 
@@ -522,7 +528,9 @@ let listenTrackKey = "";
 let activeListenSec = 0;
 let lastListenTickMs = 0;
 let lastPlayLogSyncSec = 0;
+let lastCloudPlaySyncSec = 0;
 let loggedEntryAt = 0;
+let playLogDirty = false;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let catalogToken = 0;
 let syncDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -802,10 +810,15 @@ export const useAppStore = create<AppState>((set, get) => {
       if (cur && !s.loading) {
         const key = `${s.queueIndex}:${cur.id}`;
         if (listenTrackKey !== key) {
+          if (playLogDirty) {
+            playLogDirty = false;
+            scheduleSync();
+          }
           listenTrackKey = key;
           activeListenSec = 0;
           lastListenTickMs = snap.playing ? Date.now() : 0;
           lastPlayLogSyncSec = 0;
+          lastCloudPlaySyncSec = 0;
           loggedEntryAt = 0;
         }
         if (snap.playing) {
@@ -823,6 +836,8 @@ export const useAppStore = create<AppState>((set, get) => {
             loggedTrackKey = key;
             loggedEntryAt = now;
             lastPlayLogSyncSec = activeListenSec;
+            lastCloudPlaySyncSec = activeListenSec;
+            playLogDirty = false;
             const recentlyLogged = s.playLog.some((e) => e.trackId === cur.id && Math.abs(now - e.at) < 60_000);
             if (!recentlyLogged) {
               const entry: PlayLogEntry = {
@@ -850,9 +865,19 @@ export const useAppStore = create<AppState>((set, get) => {
               ),
             });
             persist();
+            playLogDirty = true;
+            if (activeListenSec - lastCloudPlaySyncSec >= 30) {
+              lastCloudPlaySyncSec = activeListenSec;
+              playLogDirty = false;
+              scheduleSync();
+            }
           }
         } else {
           lastListenTickMs = 0;
+          if (playLogDirty) {
+            playLogDirty = false;
+            scheduleSync();
+          }
         }
       } else {
         lastListenTickMs = 0;
@@ -1503,19 +1528,31 @@ export const useAppStore = create<AppState>((set, get) => {
     },
     clearHistory: () => {
       const uid = get().authUser?.id;
-      set({ recent: [], playLog: [], searchHistory: [] });
+      const clearedAt = Date.now();
+      playLogDirty = false;
+      loggedTrackKey = "";
+      loggedEntryAt = 0;
+      set({ recent: [], playLog: [], searchHistory: [], historyClearedAt: clearedAt });
       persist();
-      if (uid) void clearCloudPlays(uid);
-      get().showToast("Listening history cleared");
+      if (uid) void clearCloudPlays(uid, clearedAt);
+      get().showToast(uid ? "Listening history cleared across your account" : "Listening history cleared");
     },
 
     authUser: null,
     connectedProviders: [],
     applyAuthSession: (session) => {
       const prevId = get().authUser?.id ?? null;
+      const lastUid = get().lastSignedInUid;
       const user = session?.user ?? null;
       const authUser = userFromSupabase(user);
-      set({ authUser, connectedProviders: providersFromSupabase(user) });
+      const switchedAccount = Boolean(authUser && lastUid && authUser.id !== lastUid);
+      set({
+        authUser,
+        connectedProviders: providersFromSupabase(user),
+        ...(authUser ? { lastSignedInUid: authUser.id } : {}),
+        ...(switchedAccount ? { playLog: [], recent: [], historyClearedAt: 0 } : {}),
+      });
+      if (switchedAccount) persist();
       if (authUser?.avatarUrl && !get().profileAvatar) {
         set({ profileAvatar: authUser.avatarUrl });
         persist();
@@ -1543,6 +1580,8 @@ export const useAppStore = create<AppState>((set, get) => {
     deletedLikes: persisted.deletedLikes || {},
     deletedPlaylists: persisted.deletedPlaylists || {},
     profileUpdatedAt: persisted.profileUpdatedAt || 0,
+    historyClearedAt: persisted.historyClearedAt || 0,
+    lastSignedInUid: persisted.lastSignedInUid ?? null,
     syncNow: async (silent = false) => {
       const s = get();
       if (!s.authUser) return;
@@ -1570,6 +1609,7 @@ export const useAppStore = create<AppState>((set, get) => {
         deletedLikes: s.deletedLikes,
         deletedPlaylists: s.deletedPlaylists,
         profileUpdatedAt: s.profileUpdatedAt,
+        historyClearedAt: s.historyClearedAt,
       });
       if (!res.ok) {
         set({ syncStatus: "error", syncError: res.error || "Sync failed" });
@@ -1587,9 +1627,10 @@ export const useAppStore = create<AppState>((set, get) => {
         ...(p.liked ? { liked: p.liked } : {}),
         ...(p.tasteLiked ? { tasteLiked: p.tasteLiked } : {}),
         ...(p.disliked ? { disliked: p.disliked } : {}),
-        ...(p.recent ? { recent: p.recent } : {}),
+        ...(p.recent !== undefined ? { recent: p.recent } : {}),
         ...(p.playlists ? { playlists: p.playlists } : {}),
-        ...(p.playLog ? { playLog: p.playLog } : {}),
+        ...(p.playLog !== undefined ? { playLog: p.playLog } : {}),
+        ...(p.historyClearedAt !== undefined ? { historyClearedAt: p.historyClearedAt } : {}),
         ...(p.displayName !== undefined ? { displayName: p.displayName } : {}),
         ...(p.handle !== undefined ? { handle: p.handle } : {}),
         ...(p.profileAvatar !== undefined ? { profileAvatar: p.profileAvatar } : {}),

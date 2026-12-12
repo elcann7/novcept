@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { Check, RefreshCw, Trash2 } from "lucide-react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ArrowDownToLine, Check, ExternalLink, RefreshCw, Trash2 } from "lucide-react-native";
 import { useAppStore } from "../store/useAppStore";
 import { ScreenBackHeader, usePalette } from "../components/NovceptKit";
+import { useMobileUpdater } from "../services/updater";
 import { formatBytes } from "../theme/tokens";
 import type { ThemeSurface } from "../types/music";
 
@@ -14,6 +15,7 @@ const SURFACE_OPTIONS: { id: ThemeSurface; label: string; hex: string }[] = [
 
 export function SettingsScreen() {
   const p = usePalette();
+  const updater = useMobileUpdater();
   const displayName = useAppStore((s) => s.displayName);
   const handle = useAppStore((s) => s.handle);
   const profileBio = useAppStore((s) => s.profileBio);
@@ -411,7 +413,7 @@ export function SettingsScreen() {
           <View style={[styles.row, { borderTopWidth: 1, borderTopColor: p.line }]}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.rowTitle, { color: p.text }]}>Listening History</Text>
-              <Text style={[styles.rowDesc, { color: p.text3 }]}>Clear local recent tracks & chart log</Text>
+              <Text style={[styles.rowDesc, { color: p.text3 }]}>Clear recent tracks & playtime across your account</Text>
             </View>
             <Pressable
               onPress={clearHistory}
@@ -423,8 +425,91 @@ export function SettingsScreen() {
           </View>
         </View>
 
+        <Text style={[styles.eyebrow, { color: p.text3, marginTop: 22 }]}>UPDATES</Text>
+        <View style={[styles.card, { borderColor: p.line }]}>
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: p.text }]}>Novcept v{updater.currentVersion}</Text>
+              <Text style={[styles.rowDesc, { color: p.text3 }]}>
+                {updater.phase === "checking"
+                  ? "Checking GitHub Releases…"
+                  : updater.phase === "downloading"
+                    ? `Downloading v${updater.latestVersion} (${updater.percent}%)…`
+                    : updater.phase === "ready"
+                      ? `v${updater.latestVersion} downloaded — tap Install`
+                      : updater.phase === "available"
+                        ? `v${updater.latestVersion} is available`
+                        : updater.phase === "upToDate"
+                          ? "You are on the latest version"
+                          : updater.phase === "error"
+                            ? updater.error || "Update check failed"
+                            : "Automatic update checks from novcept releases"}
+              </Text>
+            </View>
+            {Platform.OS === "android" && updater.phase === "available" ? (
+              <Pressable
+                onPress={() => void updater.startAndroidUpdate()}
+                style={[styles.pillBtn, { backgroundColor: p.text, flexDirection: "row", alignItems: "center", gap: 6 }]}
+              >
+                <ArrowDownToLine size={13} color={p.bg} />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: p.bg }}>Update</Text>
+              </Pressable>
+            ) : Platform.OS === "android" && updater.phase === "downloading" ? (
+              <Pressable
+                onPress={updater.cancelAndroidUpdate}
+                style={[styles.ghostBtn, { borderColor: p.line, paddingHorizontal: 12 }]}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.text2 }}>Cancel ({updater.percent}%)</Text>
+              </Pressable>
+            ) : Platform.OS === "android" && updater.phase === "ready" ? (
+              <Pressable
+                onPress={updater.installDownloadedApk}
+                style={[styles.pillBtn, { backgroundColor: p.text, flexDirection: "row", alignItems: "center", gap: 6 }]}
+              >
+                <RefreshCw size={13} color={p.bg} />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: p.bg }}>Install</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                disabled={updater.phase === "checking"}
+                onPress={() => void updater.checkForUpdates(false)}
+                style={[styles.ghostBtn, { borderColor: p.line, paddingHorizontal: 12, opacity: updater.phase === "checking" ? 0.5 : 1 }]}
+              >
+                <RefreshCw size={13} color={p.text2} />
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p.text2 }}>
+                  {updater.phase === "checking" ? "Checking…" : "Check"}
+                </Text>
+              </Pressable>
+            )}
+          </View>
+
+          {Platform.OS === "ios" ? (
+            <View style={[styles.row, { borderTopWidth: 1, borderTopColor: p.line }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: p.text }]}>SideStore / AltStore Source</Text>
+                <Text style={[styles.rowDesc, { color: p.text3 }]}>Add once for 1-tap iOS updates</Text>
+              </View>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                <Pressable
+                  onPress={() => void updater.openIosUpdater("sidestore")}
+                  style={[styles.ghostBtn, { borderColor: p.line, paddingHorizontal: 10 }]}
+                >
+                  <ExternalLink size={12} color={p.text} />
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: p.text }}>SideStore</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void updater.openIosUpdater("altstore")}
+                  style={[styles.ghostBtn, { borderColor: p.line, paddingHorizontal: 10 }]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: p.text2 }}>AltStore</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
         <Text style={{ textAlign: "center", fontSize: 12, color: p.text3, marginTop: 24 }}>
-          Novcept Mobile v3.2 · Native iOS Liquid Glass · AVAudioEngine DSP
+          Novcept Mobile v{updater.currentVersion} · {Platform.OS === "ios" ? "AVAudioEngine DSP" : "Native Android DSP"}
         </Text>
       </ScrollView>
     </View>

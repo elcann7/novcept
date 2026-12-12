@@ -1,8 +1,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <application>
     <service
       android:name="expo.modules.novceptaudio.NovceptPlaybackService"
       android:exported="false"
       android:foregroundServiceType="mediaPlayback" />
+    <provider
+      android:name="androidx.core.content.FileProvider"
+      android:authorities="${applicationId}.novcept.updater.provider"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/novcept_update_paths" />
+    </provider>
   </application>
 </manifest>
