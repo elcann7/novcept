@@ -40,7 +40,6 @@ const CLIENTS: PlayerClient[] = [
 ];
 
 const AAC_ITAGS = [140, 139];
-const PROBE_FROM_END = 100;
 
 let visitorPromise: Promise<string> | null = null;
 const videoIdCache = new Map<string, string>();
@@ -241,13 +240,21 @@ function pickPlayableFormat(data: any): { url: string; contentLength?: string; a
   return null;
 }
 
-async function servesWholeFile(url: string, length?: number): Promise<boolean> {
-  const start = length && length > PROBE_FROM_END ? length - PROBE_FROM_END : 0;
+async function servesWholeFile(url: string, userAgent?: string): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await fetch(url, { headers: { range: `bytes=${start}-${start + 99}` } });
-    return res.status === 206 || res.status === 200;
+    const headers: Record<string, string> = { range: "bytes=0-" };
+    if (userAgent) headers["user-agent"] = userAgent;
+    const res = await fetch(url, { headers, signal: controller.signal });
+    const ct = (res.headers.get("content-type") || "").toLowerCase();
+    const ok = (res.status === 206 || res.status === 200) && (!ct || ct.startsWith("audio/") || ct.startsWith("video/mp4"));
+    controller.abort();
+    return ok;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -279,10 +286,8 @@ export async function resolveVideoStream(videoId: string): Promise<{
           failures.push(`${client.name}: no playable mp4/aac url`);
           continue;
         }
-        const length = Number(format.contentLength) > 0 ? Number(format.contentLength) : undefined;
-        // Skip extra range-probe round-trip when YouTube returns a full contentLength on VISIONOS/IOS
-        if (!length && !(await servesWholeFile(format.url, length))) {
-          failures.push(`${client.name}: partial stream`);
+        if (!(await servesWholeFile(format.url, client.userAgent))) {
+          failures.push(`${client.name}: rejected upstream`);
           continue;
         }
         const params = new URL(format.url).searchParams;
