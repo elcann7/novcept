@@ -25,12 +25,19 @@ import android.os.PowerManager
 import androidx.core.content.FileProvider
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -38,6 +45,8 @@ import kotlin.math.roundToInt
 class NovceptAudioModule : Module() {
   private val mainHandler = Handler(Looper.getMainLooper())
   private val ioExecutor = Executors.newCachedThreadPool()
+  private val chunkExecutor = Executors.newFixedThreadPool(6)
+  private val activeChunkConnections = CopyOnWriteArrayList<HttpURLConnection>()
   private val loadGeneration = AtomicInteger(0)
   private val playerLock = Any()
   private val cacheLock = Any()
@@ -134,6 +143,8 @@ class NovceptAudioModule : Module() {
     }
 
     OnDestroy {
+      cancelActiveChunks()
+      runCatching { chunkExecutor.shutdownNow() }
       mainHandler.post {
         stopTimer()
         releasePlayer()
@@ -152,6 +163,7 @@ class NovceptAudioModule : Module() {
 
     AsyncFunction("load") { uri: String, startAt: Double, autoplay: Boolean, title: String, artist: String, album: String, artworkUrl: String?, userAgent: String? ->
       val gen = loadGeneration.incrementAndGet()
+      cancelActiveChunks()
       nowPlayingTitle = title
       nowPlayingArtist = artist
       nowPlayingAlbum = album
@@ -164,6 +176,23 @@ class NovceptAudioModule : Module() {
       mainHandler.post { emitStatus() }
 
       val ctx = appContext.reactContext ?: throw IllegalStateException("React context unavailable")
+      val isRemote = uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)
+
+      // Download remote YouTube streams via parallel 512 KB &range= chunks (same fast path as iOS Swift):
+      // bypasses single-stream CDN throttling AND avoids Android MediaPlayer dropping User-Agent across 302 redirects!
+      val localFile: File? = if (isRemote) {
+        try {
+          resolveToLocalFile(ctx, uri, userAgent, gen)
+        } catch (_: Exception) {
+          if (gen != loadGeneration.get()) return@AsyncFunction -1.0
+          null
+        }
+      } else null
+
+      if (gen != loadGeneration.get()) {
+        return@AsyncFunction -1.0
+      }
+
       val nextPlayer = MediaPlayer()
       nextPlayer.setAudioAttributes(
         AudioAttributes.Builder()
@@ -174,13 +203,9 @@ class NovceptAudioModule : Module() {
       runCatching { nextPlayer.setWakeMode(ctx, PowerManager.PARTIAL_WAKE_LOCK) }
 
       try {
-        val cachedFile = if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
-          cachedFileIfPresent(ctx, uri)
-        } else null
-
-        if (cachedFile != null) {
-          nextPlayer.setDataSource(cachedFile.absolutePath)
-        } else if (uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true)) {
+        if (localFile != null) {
+          nextPlayer.setDataSource(localFile.absolutePath)
+        } else if (isRemote) {
           val headers = mutableMapOf<String, String>()
           if (!userAgent.isNullOrBlank()) {
             headers["User-Agent"] = userAgent
@@ -750,11 +775,270 @@ class NovceptAudioModule : Module() {
     return dir
   }
 
+  private fun cancelActiveChunks() {
+    val snapshot = activeChunkConnections.toList()
+    activeChunkConnections.clear()
+    for (c in snapshot) {
+      runCatching { c.disconnect() }
+    }
+  }
+
+  private fun isValidAudioFile(file: File): Boolean {
+    if (!file.exists() || file.length() <= 8192L) return false
+    return runCatching {
+      val head = ByteArray(12)
+      FileInputStream(file).use { input ->
+        if (input.read(head) < 12) return@runCatching false
+      }
+      val b0 = head[0].toInt() and 0xff
+      val b1 = head[1].toInt() and 0xff
+      val b2 = head[2].toInt() and 0xff
+      val b3 = head[3].toInt() and 0xff
+      val isMp4 = head[4] == 'f'.code.toByte() && head[5] == 't'.code.toByte() && head[6] == 'y'.code.toByte() && head[7] == 'p'.code.toByte()
+      val isWebm = b0 == 0x1a && b1 == 0x45 && b2 == 0xdf && b3 == 0xa3
+      val isMp3 = (b0 == 0x49 && b1 == 0x44 && b2 == 0x33) || (b0 == 0xff && (b1 and 0xe0) == 0xe0)
+      val isOgg = b0 == 0x4f && b1 == 0x67 && b2 == 0x67 && b3 == 0x53
+      val isFlac = b0 == 0x66 && b1 == 0x4c && b2 == 0x61 && b3 == 0x43
+      val isWav = b0 == 0x52 && b1 == 0x49 && b2 == 0x46 && b3 == 0x46
+      isMp4 || isWebm || isMp3 || isOgg || isFlac || isWav
+    }.getOrDefault(false)
+  }
+
+  private fun extractContentLength(uri: String): Long? {
+    val m = Regex("[?&]clen=(\\d+)").find(uri) ?: return null
+    val v = m.groupValues[1].toLongOrNull() ?: return null
+    return if (v in 65_536L..150_000_000L) v else null
+  }
+
+  private fun openHttpWithRedirects(
+    rawUrl: String,
+    userAgent: String?,
+    connectMs: Int,
+    readMs: Int,
+    trackActive: Boolean
+  ): HttpURLConnection {
+    var currentUrl = rawUrl
+    var hops = 0
+    while (hops <= 5) {
+      val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = false
+        connectTimeout = connectMs
+        readTimeout = readMs
+        if (!userAgent.isNullOrBlank()) {
+          setRequestProperty("User-Agent", userAgent)
+        }
+      }
+      if (trackActive) activeChunkConnections.add(conn)
+      val code = try {
+        conn.responseCode
+      } catch (e: Exception) {
+        if (trackActive) activeChunkConnections.remove(conn)
+        runCatching { conn.disconnect() }
+        throw e
+      }
+      if (code in 301..308 && code != 304) {
+        val loc = conn.getHeaderField("Location")
+        if (trackActive) activeChunkConnections.remove(conn)
+        runCatching { conn.disconnect() }
+        if (loc.isNullOrBlank()) throw IllegalStateException("Redirect missing location")
+        currentUrl = URL(URL(currentUrl), loc).toString()
+        hops++
+        continue
+      }
+      if (code !in 200..299) {
+        if (trackActive) activeChunkConnections.remove(conn)
+        runCatching { conn.disconnect() }
+        throw IllegalStateException("HTTP $code")
+      }
+      val ct = (conn.contentType ?: "").lowercase()
+      if (ct.startsWith("text/") || ct.contains("json")) {
+        if (trackActive) activeChunkConnections.remove(conn)
+        runCatching { conn.disconnect() }
+        throw IllegalStateException("Unexpected content-type $ct")
+      }
+      return conn
+    }
+    throw IllegalStateException("Too many redirects")
+  }
+
+  private fun commitCachedFile(ctx: Context, key: String, partFile: File): File {
+    if (!isValidAudioFile(partFile)) {
+      runCatching { partFile.delete() }
+      throw IllegalStateException("Downloaded audio header invalid")
+    }
+    val dir = streamCacheDir(ctx)
+    val dest = File(dir, "$key.m4a")
+    synchronized(cacheLock) {
+      if (dest.exists()) runCatching { dest.delete() }
+      if (!partFile.renameTo(dest)) {
+        partFile.copyTo(dest, overwrite = true)
+        runCatching { partFile.delete() }
+      }
+      cachedStreamOrder.remove(key)
+      cachedStreamOrder.addLast(key)
+      while (cachedStreamOrder.size > 8) {
+        val oldest = cachedStreamOrder.removeFirst()
+        if (oldest != key) {
+          runCatching { File(dir, "$oldest.m4a").delete() }
+        }
+      }
+    }
+    return dest
+  }
+
+  private fun downloadChunked(
+    ctx: Context,
+    uri: String,
+    clen: Long,
+    key: String,
+    userAgent: String?,
+    gen: Int?,
+    trackActive: Boolean
+  ): File {
+    val chunkSize = 512L * 1024L
+    val ranges = ArrayList<Pair<Long, Long>>()
+    var offset = 0L
+    while (offset < clen) {
+      val end = minOf(clen - 1L, offset + chunkSize - 1L)
+      ranges.add(offset to end)
+      offset = end + 1L
+    }
+
+    val dir = streamCacheDir(ctx)
+    val partFile = File(dir, "$key.${System.nanoTime()}.part")
+    val raf = RandomAccessFile(partFile, "rw")
+    val writeLock = Any()
+    var rafClosed = false
+    val firstError = AtomicReference<Throwable?>(null)
+    val latch = CountDownLatch(ranges.size)
+    val sep = if (uri.contains("?")) "&" else "?"
+
+    try {
+      raf.setLength(clen)
+      for ((start, end) in ranges) {
+        chunkExecutor.execute {
+          try {
+            if (firstError.get() != null || (gen != null && gen != loadGeneration.get())) return@execute
+            val chunkUrl = "$uri${sep}range=$start-$end"
+            var lastErr: Throwable? = null
+            var bytes: ByteArray? = null
+            for (attempt in 0 until 2) {
+              if (firstError.get() != null || (gen != null && gen != loadGeneration.get())) return@execute
+              var conn: HttpURLConnection? = null
+              try {
+                conn = openHttpWithRedirects(chunkUrl, userAgent, 10_000, 15_000, trackActive)
+                val out = ByteArrayOutputStream((end - start + 1).toInt().coerceAtLeast(1024))
+                conn.inputStream.use { input ->
+                  val buf = ByteArray(32 * 1024)
+                  while (true) {
+                    if (firstError.get() != null || (gen != null && gen != loadGeneration.get())) return@execute
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                  }
+                }
+                val data = out.toByteArray()
+                if (data.isEmpty()) throw IllegalStateException("Empty chunk")
+                bytes = data
+                break
+              } catch (e: Throwable) {
+                lastErr = e
+              } finally {
+                if (conn != null) {
+                  if (trackActive) activeChunkConnections.remove(conn)
+                  runCatching { conn.disconnect() }
+                }
+              }
+            }
+            val chunkBytes = bytes ?: throw (lastErr ?: IllegalStateException("Chunk download failed"))
+            synchronized(writeLock) {
+              if (!rafClosed) {
+                raf.seek(start)
+                raf.write(chunkBytes)
+              }
+            }
+          } catch (e: Throwable) {
+            firstError.compareAndSet(null, e)
+          } finally {
+            latch.countDown()
+          }
+        }
+      }
+
+      val completed = latch.await(30L, TimeUnit.SECONDS)
+      if (!completed) throw IllegalStateException("Chunk download timed out")
+      if (gen != null && gen != loadGeneration.get()) throw IllegalStateException("Cancelled")
+      firstError.get()?.let { throw it }
+    } catch (e: Throwable) {
+      synchronized(writeLock) {
+        rafClosed = true
+        runCatching { raf.close() }
+      }
+      runCatching { partFile.delete() }
+      throw e
+    }
+    synchronized(writeLock) {
+      rafClosed = true
+      runCatching { raf.close() }
+    }
+    return commitCachedFile(ctx, key, partFile)
+  }
+
+  private fun downloadSingle(
+    ctx: Context,
+    uri: String,
+    key: String,
+    userAgent: String?,
+    gen: Int?,
+    trackActive: Boolean
+  ): File {
+    val dir = streamCacheDir(ctx)
+    val partFile = File(dir, "$key.${System.nanoTime()}.part")
+    var conn: HttpURLConnection? = null
+    try {
+      conn = openHttpWithRedirects(uri, userAgent, 10_000, 20_000, trackActive)
+      conn.inputStream.use { input ->
+        FileOutputStream(partFile).use { output ->
+          val buf = ByteArray(32 * 1024)
+          while (true) {
+            if (gen != null && gen != loadGeneration.get()) throw IllegalStateException("Cancelled")
+            val n = input.read(buf)
+            if (n <= 0) break
+            output.write(buf, 0, n)
+          }
+        }
+      }
+      return commitCachedFile(ctx, key, partFile)
+    } catch (e: Throwable) {
+      runCatching { partFile.delete() }
+      throw e
+    } finally {
+      if (conn != null) {
+        if (trackActive) activeChunkConnections.remove(conn)
+        runCatching { conn.disconnect() }
+      }
+    }
+  }
+
+  private fun resolveToLocalFile(ctx: Context, uri: String, userAgent: String?, gen: Int): File {
+    cachedFileIfPresent(ctx, uri)?.let { return it }
+    val key = stableCacheKey(uri)
+    val clen = extractContentLength(uri)
+    return if (clen != null) {
+      downloadChunked(ctx, uri, clen, key, userAgent, gen, trackActive = true)
+    } else {
+      downloadSingle(ctx, uri, key, userAgent, gen, trackActive = true)
+    }
+  }
+
   private fun cachedFileIfPresent(ctx: Context, uri: String): File? {
     val key = stableCacheKey(uri)
     synchronized(cacheLock) {
       val f = File(streamCacheDir(ctx), "$key.m4a")
-      return if (f.exists() && f.length() > 8192L) f else null
+      if (!f.exists()) return null
+      if (isValidAudioFile(f)) return f
+      runCatching { f.delete() }
+      return null
     }
   }
 
@@ -767,36 +1051,12 @@ class NovceptAudioModule : Module() {
 
     ioExecutor.execute {
       try {
-        val conn = URL(uri).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 20_000
-        if (!userAgent.isNullOrBlank()) {
-          conn.setRequestProperty("User-Agent", userAgent)
+        val clen = extractContentLength(uri)
+        if (clen != null) {
+          downloadChunked(ctx, uri, clen, key, userAgent, gen = null, trackActive = false)
+        } else {
+          downloadSingle(ctx, uri, key, userAgent, gen = null, trackActive = false)
         }
-        conn.connect()
-        if (conn.responseCode in 200..299) {
-          val dir = streamCacheDir(ctx)
-          val tmp = File(dir, "$key.part")
-          val dest = File(dir, "$key.m4a")
-          conn.inputStream.use { input ->
-            FileOutputStream(tmp).use { output ->
-              input.copyTo(output, bufferSize = 32 * 1024)
-            }
-          }
-          synchronized(cacheLock) {
-            if (dest.exists()) dest.delete()
-            tmp.renameTo(dest)
-            cachedStreamOrder.remove(key)
-            cachedStreamOrder.addLast(key)
-            while (cachedStreamOrder.size > 8) {
-              val oldest = cachedStreamOrder.removeFirst()
-              if (oldest != key) {
-                File(dir, "$oldest.m4a").delete()
-              }
-            }
-          }
-        }
-        conn.disconnect()
       } catch (_: Exception) {
         // best-effort prefetch
       } finally {

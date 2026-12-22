@@ -32,7 +32,7 @@ import type {
 import { getStringSync, setStringAsync } from "../services/storage";
 import { audioEngine, isNativeDspAvailable } from "../services/audioEngine";
 import { fetchHomeCatalog, fetchRadioTracks } from "../services/catalog";
-import { resolveTrackStream, warmStreamClient } from "../services/stream";
+import { invalidateVideoStreamCache, resolveTrackStream, warmStreamClient } from "../services/stream";
 import {
   backgroundCacheTrack,
   clearAudioCache,
@@ -715,12 +715,31 @@ export const useAppStore = create<AppState>((set, get) => {
         startAt = peak.start;
       }
 
-      const dur = await audioEngine.load(uri, {
-        startAt,
-        autoplay,
-        track: enriched,
-        headers: userAgent ? { "User-Agent": userAgent } : undefined,
-      });
+      let dur: number;
+      try {
+        dur = await audioEngine.load(uri, {
+          startAt,
+          autoplay,
+          track: enriched,
+          headers: userAgent ? { "User-Agent": userAgent } : undefined,
+        });
+      } catch (firstErr) {
+        if (token !== loadToken) return;
+        // Self-heal once: evict stale cached stream URL (or fall back from bad offline file) and resolve fresh
+        invalidateVideoStreamCache(videoId);
+        const fresh = await resolveTrackStream(track);
+        if (token !== loadToken) return;
+        uri = fresh.url;
+        streamDur = fresh.durationS || streamDur;
+        userAgent = fresh.userAgent;
+        videoId = fresh.videoId || videoId;
+        dur = await audioEngine.load(uri, {
+          startAt,
+          autoplay,
+          track: videoId ? { ...track, videoId } : enriched,
+          headers: userAgent ? { "User-Agent": userAgent } : undefined,
+        });
+      }
       if (token !== loadToken) return;
 
       // Guard against iOS AVPlayer reporting 2x duration on fragmented YouTube AAC fMP4 streams

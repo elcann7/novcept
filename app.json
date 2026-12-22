@@ -2,7 +2,7 @@
   "expo": {
     "name": "Novcept",
     "slug": "novcept",
-    "version": "3.7.1",
+    "version": "3.7.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "novcept",
@@ -17,7 +17,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.novcept.mobile",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "infoPlist": {
         "UIBackgroundModes": ["audio"],
         "NSPhotoLibraryUsageDescription": "Allow Novcept to pick a profile photo, banner, or playlist cover.",
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "com.novcept.mobile",
-      "versionCode": 16,
+      "versionCode": 17,
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
